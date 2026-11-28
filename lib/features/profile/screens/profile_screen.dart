@@ -399,6 +399,22 @@ class _ProfileScreenState extends State<ProfileScreen>
     );
   }
 
+  Future<void> _openProtectedRoute(
+    String routeName,
+    String actionDescription,
+  ) async {
+    final authed = await TravelerAuthGate.requireLogin(
+      context,
+      actionDescription: actionDescription,
+      storageService: _storageService,
+    );
+    if (authed && mounted) {
+      await _loadUser();
+      if (!mounted) return;
+      Navigator.pushNamed(context, routeName);
+    }
+  }
+
   Future<void> _onMenuTap(String title) async {
     if (_isGuest) {
       final authed = await TravelerAuthGate.requireLogin(
@@ -549,6 +565,117 @@ class _ProfileScreenState extends State<ProfileScreen>
                           subtitle: 'Get help or contact our team',
                           interval: const Interval(0.52, 0.97, curve: Curves.easeOutCubic),
                           onTap: () => _onMenuTap('Help & Support'),
+                        ),
+                        const SizedBox(height: 10),
+
+                        _buildAnimatedMenuCard(
+                          key: const Key('menu_homestay_bookings'),
+                          icon: Icons.home_work_outlined,
+                          title: 'My Homestay Bookings',
+                          subtitle: 'View and manage your homestay requests',
+                          interval: const Interval(0.55, 0.98, curve: Curves.easeOutCubic),
+                          onTap: () => _openProtectedRoute(
+                            '/homestay/bookings',
+                            'view your homestay bookings',
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+
+                        _buildAnimatedMenuCard(
+                          key: const Key('menu_guide_bookings'),
+                          icon: Icons.tour_outlined,
+                          title: 'My Tour Guide Bookings',
+                          subtitle: 'View and manage your tour guide requests',
+                          interval: const Interval(0.56, 0.98, curve: Curves.easeOutCubic),
+                          onTap: () => _openProtectedRoute(
+                            '/tour-guide/bookings',
+                            'view your tour guide bookings',
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+
+                        _buildAnimatedMenuCard(
+                          key: const Key('menu_rental_bookings'),
+                          icon: Icons.two_wheeler_outlined,
+                          title: 'My Vehicle Rental Bookings',
+                          subtitle: 'View and manage your vehicle rentals',
+                          interval: const Interval(0.57, 0.99, curve: Curves.easeOutCubic),
+                          onTap: () => _openProtectedRoute(
+                            '/rental/bookings',
+                            'view your vehicle rental bookings',
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+
+                        _buildAnimatedMenuCard(
+                          key: const Key('menu_activity_bookings'),
+                          icon: Icons.terrain_outlined,
+                          title: 'My Activity Bookings',
+                          subtitle: 'View and manage your activity sessions',
+                          interval: const Interval(0.58, 0.99, curve: Curves.easeOutCubic),
+                          onTap: () => _openProtectedRoute(
+                            '/activity/bookings',
+                            'view your activity bookings',
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+
+                        _buildAnimatedMenuCard(
+                          key: const Key('menu_eco_bookings'),
+                          icon: Icons.eco_outlined,
+                          title: 'My Eco Bookings',
+                          subtitle: 'View and manage your eco reservations',
+                          interval: const Interval(0.59, 0.99, curve: Curves.easeOutCubic),
+                          onTap: () => _openProtectedRoute(
+                            '/eco/bookings',
+                            'view your eco-tourism bookings',
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+
+                        _buildAnimatedMenuCard(
+                          key: const Key('menu_artisan_reservations'),
+                          icon: Icons.storefront_outlined,
+                          title: 'My Artisan Reservations',
+                          subtitle: 'Track handcrafted pickup reservations',
+                          interval: const Interval(0.58, 0.99, curve: Curves.easeOutCubic),
+                          onTap: () => _openProtectedRoute(
+                            '/artisan/reservations',
+                            'view your artisan reservations',
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+
+                        _buildAnimatedMenuCard(
+                          key: const Key('menu_artisan_wishlist'),
+                          icon: Icons.favorite_border_rounded,
+                          title: 'Artisan Wishlist',
+                          subtitle: 'Your saved artisan crafts and items',
+                          interval: const Interval(0.60, 1.0, curve: Curves.easeOutCubic),
+                          onTap: () => _openProtectedRoute(
+                            '/artisan/wishlist',
+                            'view your saved artisan wishlist',
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+
+                        _buildAnimatedMenuCard(
+                          key: const Key('menu_interactive_map'),
+                          icon: Icons.map_outlined,
+                          title: 'Interactive Map',
+                          subtitle: 'Discover verified places across Sri Lanka',
+                          interval: const Interval(0.60, 1.0, curve: Curves.easeOutCubic),
+                          onTap: () => Navigator.pushNamed(context, '/map'),
+                        ),
+                        const SizedBox(height: 10),
+
+                        _buildAnimatedMenuCard(
+                          key: const Key('menu_live_weather'),
+                          icon: Icons.wb_sunny_outlined,
+                          title: 'Live Weather',
+                          subtitle: 'Current conditions and 5-day forecast',
+                          interval: const Interval(0.60, 1.0, curve: Curves.easeOutCubic),
+                          onTap: () => Navigator.pushNamed(context, '/weather'),
                         ),
 
                         const SizedBox(height: 22),

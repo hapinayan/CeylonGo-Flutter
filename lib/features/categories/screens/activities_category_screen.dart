@@ -1,105 +1,122 @@
 import 'package:flutter/material.dart';
 
-import '../data/category_demo_data.dart';
-import '../widgets/category_page_scaffold.dart';
+import '../../../core/services/secure_storage_service.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../auth/widgets/traveler_auth_gate.dart';
 
-class ActivitiesCategoryScreen extends StatefulWidget {
-  const ActivitiesCategoryScreen({super.key});
+/// Activities Category Screen.
+///
+/// Honest backend-contract status:
+/// `CeylonGo-Backend` currently exposes public activity slots
+/// (`GET /api/v1/activities/{activity_id}/slots`) and authenticated traveler
+/// bookings (`POST /api/v1/activity-bookings`, `GET /api/v1/activity-bookings/me`,
+/// `POST /api/v1/activity-bookings/{booking_id}/cancel`), but does NOT yet expose
+/// public activity discovery (`GET /api/v1/activities`) or activity detail
+/// (`GET /api/v1/activities/{activity_id}`) endpoints.
+class ActivitiesCategoryScreen extends StatelessWidget {
+  final SecureStorageService? storageService;
 
-  @override
-  State<ActivitiesCategoryScreen> createState() =>
-      _ActivitiesCategoryScreenState();
-}
+  const ActivitiesCategoryScreen({super.key, this.storageService});
 
-class _ActivitiesCategoryScreenState extends State<ActivitiesCategoryScreen> {
-  final TextEditingController _searchController = TextEditingController();
-  String _selectedCategory = 'All';
-
-  static const _categories = [
-    'All',
-    'Hiking',
-    'Surfing',
-    'Cycling',
-    'Cultural Experiences',
-  ];
-
-  @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
-  }
-
-  List<ActivityDemo> get _filteredItems {
-    final query = _searchController.text.trim().toLowerCase();
-    return CategoryDemoData.activities.where((item) {
-      if (_selectedCategory != 'All' && item.category != _selectedCategory) {
-        return false;
-      }
-      if (query.isNotEmpty &&
-          !item.name.toLowerCase().contains(query) &&
-          !item.location.toLowerCase().contains(query) &&
-          !item.category.toLowerCase().contains(query)) {
-        return false;
-      }
-      return true;
-    }).toList();
+  Future<void> _openMyActivityBookings(BuildContext context) async {
+    final storage = storageService ?? SecureStorageService();
+    final authed = await TravelerAuthGate.requireLogin(
+      context,
+      actionDescription: 'view your activity bookings',
+      storageService: storage,
+    );
+    if (!context.mounted || !authed) return;
+    Navigator.pushNamed(context, '/activity/bookings');
   }
 
   @override
   Widget build(BuildContext context) {
-    final items = _filteredItems;
-    return CategoryPageScaffold(
-      title: 'Activities',
-      subtitle: 'Adventures & cultural experiences',
-      searchHint: 'Search hiking, surfing, cycling...',
-      searchController: _searchController,
-      onSearchChanged: (_) => setState(() {}),
-      onClearFilters: () {
-        setState(() {
-          _searchController.clear();
-          _selectedCategory = 'All';
-        });
-      },
-      filterBars: [
-        CategoryChipFilterRow(
-          options: _categories,
-          selected: _selectedCategory,
-          onSelected: (val) => setState(() => _selectedCategory = val),
+    return Scaffold(
+      backgroundColor: Colors.white,
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        foregroundColor: AppTheme.primaryNavy,
+        elevation: 0,
+        leading: IconButton(
+          key: const Key('category_back_btn'),
+          onPressed: () => Navigator.pop(context),
+          icon: const Icon(
+            Icons.arrow_back_rounded,
+            color: AppTheme.primaryNavy,
+            size: 24,
+          ),
         ),
-      ],
-      itemCount: items.length,
-      itemBuilder: (context, index) {
-        final item = items[index];
-        return CategoryListingCard(
-          title: item.name,
-          location: '${item.location} • ${item.duration}',
-          imageUrl: item.imageUrl,
-          fallbackIcon: Icons.terrain_rounded,
-          badgeText: item.category,
-          badgeColor: const Color(0xFF0284C7),
-          metaText: item.description,
-          priceText: CategoryDemoData.formatLkr(item.priceLkr),
-          primaryButtonLabel: 'View Details',
-          onPrimaryTap: () => showCategoryDemoNotice(
-            context,
-            title: item.name,
-            subtitle:
-                '${item.location} • ${item.duration} • ${CategoryDemoData.formatLkr(item.priceLkr)}',
-            description: item.description,
-            icon: Icons.terrain_rounded,
+        title: const Text(
+          'Activities',
+          style: TextStyle(
+            fontFamily: 'Inter',
+            fontWeight: FontWeight.w800,
+            color: AppTheme.primaryNavy,
           ),
-          secondaryButtonLabel: 'Book Activity',
-          onSecondaryTap: () => showCategoryDemoNotice(
-            context,
-            title: 'Activity Booking Preview',
-            subtitle: '${item.name} • ${CategoryDemoData.formatLkr(item.priceLkr)}',
-            description:
-                'Activity slot selection and payment will be enabled when backend booking is connected.',
-            icon: Icons.event_available_outlined,
+        ),
+      ),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 72,
+                height: 72,
+                decoration: BoxDecoration(
+                  color: AppTheme.primarySubtle,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: const Icon(
+                  Icons.terrain_rounded,
+                  size: 38,
+                  color: AppTheme.primaryNavy,
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Public Activity Discovery Pending Backend API',
+                key: Key('activities_backend_blocker_title'),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: 'Inter',
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: AppTheme.primaryNavy,
+                ),
+              ),
+              const SizedBox(height: 10),
+              const Text(
+                'Live public activity listings (GET /api/v1/activities) and activity details are not yet available in the backend API. '
+                'You can still view or cancel your existing activity bookings.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: 'Inter',
+                  fontSize: 13.5,
+                  color: AppTheme.textSecondary,
+                  height: 1.45,
+                ),
+              ),
+              const SizedBox(height: 20),
+              ElevatedButton.icon(
+                key: const Key('activities_open_my_bookings_btn'),
+                onPressed: () => _openMyActivityBookings(context),
+                icon: const Icon(Icons.event_note_outlined),
+                label: const Text('My Activity Bookings'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppTheme.primaryNavy,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size(220, 46),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+            ],
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 }
-

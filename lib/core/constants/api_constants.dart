@@ -67,6 +67,85 @@ class ApiConstants {
   static String communityPostMediaItemEndpoint(int postId, int mediaId) =>
       '$apiV1/community/posts/$postId/media/$mediaId';
 
+  // Homestay Discovery & Booking Endpoints (FastAPI /api/v1/homestays, /api/v1/bookings)
+  static String get homestaysEndpoint => '$apiV1/homestays';
+  static String homestayDetailEndpoint(int homestayId) =>
+      '$apiV1/homestays/$homestayId';
+  static String homestayContactEndpoint(int homestayId) =>
+      '$apiV1/homestays/$homestayId/contact';
+  static String homestayAvailabilityEndpoint(int homestayId) =>
+      '$apiV1/homestays/$homestayId/availability';
+  static String homestayPricePreviewEndpoint(int homestayId) =>
+      '$apiV1/homestays/$homestayId/price-preview';
+  static String get bookingsEndpoint => '$apiV1/bookings';
+  static String get myBookingsEndpoint => '$apiV1/bookings/me';
+  static String cancelBookingEndpoint(int bookingId) =>
+      '$apiV1/bookings/$bookingId/cancel';
+
+  // Tour Guide Discovery & Booking Endpoints (Read-Only FastAPI contracts)
+  static String get tourGuidesEndpoint => '$apiV1/tour-guides';
+  static String get tourGuideCategoriesEndpoint =>
+      '$apiV1/tour-guides/categories';
+  static String tourGuideDetailEndpoint(int guideId) =>
+      '$apiV1/tour-guides/$guideId';
+  static String tourGuideAvailabilityEndpoint(int guideId) =>
+      '$apiV1/tour-guides/$guideId/availability';
+  static String tourGuidePricePreviewEndpoint(int guideId) =>
+      '$apiV1/tour-guides/$guideId/price-preview';
+  static String tourGuideContactEndpoint(int guideId) =>
+      '$apiV1/tour-guides/$guideId/contact';
+  static String tourGuideBookingsEndpoint(int guideId) =>
+      '$apiV1/tour-guides/$guideId/bookings';
+  static String get myTourGuideBookingsEndpoint =>
+      '$apiV1/tour-guide-bookings/me';
+  static String tourGuideBookingDetailEndpoint(int bookingId) =>
+      '$apiV1/tour-guide-bookings/$bookingId';
+  static String cancelTourGuideBookingEndpoint(int bookingId) =>
+      '$apiV1/tour-guide-bookings/$bookingId/cancel';
+
+  // Vehicle Rental Discovery & Booking Endpoints (Read-Only FastAPI contracts)
+  static String get rentalVehiclesEndpoint => '$apiV1/rental-vehicles';
+  static String get rentalVehicleCategoriesEndpoint =>
+      '$apiV1/rental-vehicles/categories';
+  static String rentalVehicleDetailEndpoint(int vehicleId) =>
+      '$apiV1/rental-vehicles/$vehicleId';
+  static String rentalVehicleLocationsEndpoint(int vehicleId) =>
+      '$apiV1/rental-vehicles/$vehicleId/locations';
+  static String rentalVehicleAvailabilityEndpoint(int vehicleId) =>
+      '$apiV1/rental-vehicles/$vehicleId/availability';
+  static String rentalVehicleQuoteEndpoint(int vehicleId) =>
+      '$apiV1/rental-vehicles/$vehicleId/calculate-quote';
+  static String rentalVehicleProviderContactEndpoint(int vehicleId) =>
+      '$apiV1/rental-vehicles/$vehicleId/provider-contact';
+  static String get rentalBookingValidateDatesEndpoint =>
+      '$apiV1/rental-bookings/validate-dates';
+  static String get rentalBookingsEndpoint => '$apiV1/rental-bookings';
+  static String get myRentalBookingsEndpoint => '$apiV1/rental-bookings/me';
+  static String cancelRentalBookingEndpoint(int bookingId) =>
+      '$apiV1/rental-bookings/$bookingId/cancel';
+
+  // Activity Slots & Bookings Endpoints (Read-Only FastAPI contracts)
+  // Note: Public GET /api/v1/activities listing & detail endpoints do not exist in backend.
+  static String activitySlotsEndpoint(int activityId) =>
+      '$apiV1/activities/$activityId/slots';
+  static String get activityBookingsEndpoint => '$apiV1/activity-bookings';
+  static String get myActivityBookingsEndpoint => '$apiV1/activity-bookings/me';
+  static String cancelActivityBookingEndpoint(int bookingId) =>
+      '$apiV1/activity-bookings/$bookingId/cancel';
+
+  // Eco-Tourism Discovery, Availability & Reservations (Read-Only FastAPI contracts)
+  static String get ecoExperiencesEndpoint => '$apiV1/eco-experiences';
+  static String get ecoCategoriesEndpoint => '$apiV1/eco-experiences/categories';
+  static String get ecoDistrictsEndpoint => '$apiV1/eco-experiences/districts';
+  static String ecoExperienceDetailEndpoint(int experienceId) =>
+      '$apiV1/eco-experiences/$experienceId';
+  static String ecoExperienceAvailabilityEndpoint(int experienceId) =>
+      '$apiV1/eco-experiences/$experienceId/availability';
+  static String get ecoReservationsEndpoint => '$apiV1/eco-reservations';
+  static String get myEcoReservationsEndpoint => '$apiV1/eco-reservations/me';
+  static String cancelEcoReservationEndpoint(int bookingId) =>
+      '$apiV1/eco-reservations/$bookingId/cancel';
+
   // Provider Financial & Settlement Endpoints (Read-Only FastAPI contracts)
   static String get providerEarningsSummaryEndpoint =>
       '$apiV1/providers/me/earnings/summary';

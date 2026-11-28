@@ -8,6 +8,11 @@ import 'features/categories/screens/eco_tourism_category_screen.dart';
 import 'features/categories/screens/homestays_category_screen.dart';
 import 'features/categories/screens/local_guides_category_screen.dart';
 import 'features/categories/screens/rentals_category_screen.dart';
+import 'features/activities/screens/activity_booking_history_screen.dart';
+import 'features/eco_tourism/screens/eco_booking_history_screen.dart';
+import 'features/homestays/screens/homestay_booking_history_screen.dart';
+import 'features/tour_guides/screens/tour_guide_booking_history_screen.dart';
+import 'features/vehicle_rentals/screens/rental_vehicle_booking_history_screen.dart';
 import 'features/artisan/screens/artisan_business_detail_screen.dart';
 import 'features/artisan/screens/artisan_product_catalog_screen.dart';
 import 'features/artisan/screens/artisan_product_detail_screen.dart';
@@ -179,11 +184,36 @@ class CeylonGoApp extends StatefulWidget {
             authService: authService,
             storageService: storageService,
           ),
-      '/category/homestays': (context) => const HomestaysCategoryScreen(),
-      '/category/eco': (context) => const EcoTourismCategoryScreen(),
-      '/category/activities': (context) => const ActivitiesCategoryScreen(),
-      '/category/guides': (context) => const LocalGuidesCategoryScreen(),
-      '/category/rentals': (context) => const RentalsCategoryScreen(),
+      '/category/homestays': (context) => HomestaysCategoryScreen(
+            storageService: storageService,
+          ),
+      '/homestay/bookings': (context) => HomestayBookingHistoryScreen(
+            storageService: storageService,
+          ),
+      '/category/eco': (context) => EcoTourismCategoryScreen(
+            storageService: storageService,
+          ),
+      '/eco/bookings': (context) => EcoBookingHistoryScreen(
+            storageService: storageService,
+          ),
+      '/category/activities': (context) => ActivitiesCategoryScreen(
+            storageService: storageService,
+          ),
+      '/activity/bookings': (context) => ActivityBookingHistoryScreen(
+            storageService: storageService,
+          ),
+      '/category/guides': (context) => LocalGuidesCategoryScreen(
+            storageService: storageService,
+          ),
+      '/tour-guide/bookings': (context) => TourGuideBookingHistoryScreen(
+            storageService: storageService,
+          ),
+      '/category/rentals': (context) => RentalsCategoryScreen(
+            storageService: storageService,
+          ),
+      '/rental/bookings': (context) => RentalVehicleBookingHistoryScreen(
+            storageService: storageService,
+          ),
       '/vendor/login': (context) => VendorLoginScreen(
             authService: authService,
             providerService: providerService,

@@ -1,7 +1,15 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 import 'package:ceylongo/core/theme/app_theme.dart';
+import 'package:ceylongo/features/eco_tourism/services/eco_tourism_api_service.dart';
+import 'package:ceylongo/features/homestays/services/homestay_api_service.dart';
+import 'package:ceylongo/features/tour_guides/services/tour_guide_api_service.dart';
+import 'package:ceylongo/features/vehicle_rentals/services/rental_vehicle_api_service.dart';
 import 'package:ceylongo/features/artisan/services/artisan_demo_service.dart';
 import 'package:ceylongo/features/auth/models/user_model.dart';
 import 'package:ceylongo/features/categories/screens/activities_category_screen.dart';
@@ -29,14 +37,73 @@ void main() {
   });
 
   Widget createRoutedApp() {
+    final mockHomestayService = HomestayApiService(
+      client: MockClient((_) async {
+        return http.Response(
+          jsonEncode({'items': [], 'total': 0, 'page': 1, 'page_size': 10}),
+          200,
+        );
+      }),
+    );
+    final mockGuideService = TourGuideApiService(
+      client: MockClient((_) async {
+        return http.Response(
+          jsonEncode({
+            'items': [],
+            'total': 0,
+            'page': 1,
+            'page_size': 10,
+            'total_pages': 1,
+            'has_more': false,
+          }),
+          200,
+        );
+      }),
+    );
+    final mockRentalService = RentalVehicleApiService(
+      client: MockClient((_) async {
+        return http.Response(
+          jsonEncode({
+            'total': 0,
+            'page': 1,
+            'limit': 10,
+            'pages': 1,
+            'items': [],
+          }),
+          200,
+        );
+      }),
+    );
+    final mockEcoService = EcoTourismApiService(
+      client: MockClient((_) async {
+        return http.Response(
+          jsonEncode({
+            'items': [],
+            'total': 0,
+            'page': 1,
+            'page_size': 12,
+            'total_pages': 1,
+          }),
+          200,
+        );
+      }),
+    );
     return MaterialApp(
       theme: AppTheme.lightTheme,
       routes: {
-        '/category/homestays': (_) => const HomestaysCategoryScreen(),
-        '/category/eco': (_) => const EcoTourismCategoryScreen(),
+        '/category/homestays': (_) => HomestaysCategoryScreen(
+              homestayService: mockHomestayService,
+            ),
+        '/category/eco': (_) => EcoTourismCategoryScreen(
+              ecoService: mockEcoService,
+            ),
         '/category/activities': (_) => const ActivitiesCategoryScreen(),
-        '/category/guides': (_) => const LocalGuidesCategoryScreen(),
-        '/category/rentals': (_) => const RentalsCategoryScreen(),
+        '/category/guides': (_) => LocalGuidesCategoryScreen(
+              guideService: mockGuideService,
+            ),
+        '/category/rentals': (_) => RentalsCategoryScreen(
+              rentalService: mockRentalService,
+            ),
       },
       home: MainNavigationShell(
         initialIndex: 0,
@@ -81,21 +148,103 @@ void main() {
           await tester.tap(chip);
           await tester.pumpAndSettle();
 
-          expect(find.byType(CategoryPageScaffold), findsOneWidget);
-          expect(
-            find.descendant(
-              of: find.byType(CategoryPageScaffold),
-              matching: find.text(pageTitle),
-            ),
-            findsOneWidget,
-          );
-          expect(
-            find.descendant(
-              of: find.byType(CategoryPageScaffold),
-              matching: find.byType(HomeBottomNavigationBar),
-            ),
-            findsNothing,
-          );
+          if (keyName == 'category_filter_homestays') {
+            expect(find.byType(HomestaysCategoryScreen), findsOneWidget);
+            expect(
+              find.descendant(
+                of: find.byType(HomestaysCategoryScreen),
+                matching: find.text(pageTitle),
+              ),
+              findsOneWidget,
+            );
+            expect(
+              find.descendant(
+                of: find.byType(HomestaysCategoryScreen),
+                matching: find.byType(HomeBottomNavigationBar),
+              ),
+              findsNothing,
+            );
+          } else if (keyName == 'category_filter_eco') {
+            expect(find.byType(EcoTourismCategoryScreen), findsOneWidget);
+            expect(
+              find.descendant(
+                of: find.byType(EcoTourismCategoryScreen),
+                matching: find.text(pageTitle),
+              ),
+              findsOneWidget,
+            );
+            expect(
+              find.descendant(
+                of: find.byType(EcoTourismCategoryScreen),
+                matching: find.byType(HomeBottomNavigationBar),
+              ),
+              findsNothing,
+            );
+          } else if (keyName == 'category_filter_activities') {
+            expect(find.byType(ActivitiesCategoryScreen), findsOneWidget);
+            expect(
+              find.descendant(
+                of: find.byType(ActivitiesCategoryScreen),
+                matching: find.text(pageTitle),
+              ),
+              findsOneWidget,
+            );
+            expect(
+              find.descendant(
+                of: find.byType(ActivitiesCategoryScreen),
+                matching: find.byType(HomeBottomNavigationBar),
+              ),
+              findsNothing,
+            );
+          } else if (keyName == 'category_filter_guides') {
+            expect(find.byType(LocalGuidesCategoryScreen), findsOneWidget);
+            expect(
+              find.descendant(
+                of: find.byType(LocalGuidesCategoryScreen),
+                matching: find.text(pageTitle),
+              ),
+              findsOneWidget,
+            );
+            expect(
+              find.descendant(
+                of: find.byType(LocalGuidesCategoryScreen),
+                matching: find.byType(HomeBottomNavigationBar),
+              ),
+              findsNothing,
+            );
+          } else if (keyName == 'category_filter_rentals') {
+            expect(find.byType(RentalsCategoryScreen), findsOneWidget);
+            expect(
+              find.descendant(
+                of: find.byType(RentalsCategoryScreen),
+                matching: find.text(pageTitle),
+              ),
+              findsOneWidget,
+            );
+            expect(
+              find.descendant(
+                of: find.byType(RentalsCategoryScreen),
+                matching: find.byType(HomeBottomNavigationBar),
+              ),
+              findsNothing,
+            );
+          } else {
+            expect(find.byType(CategoryPageScaffold), findsOneWidget);
+            expect(
+              find.descendant(
+                of: find.byType(CategoryPageScaffold),
+                matching: find.text(pageTitle),
+              ),
+              findsOneWidget,
+            );
+            expect(
+              find.descendant(
+                of: find.byType(CategoryPageScaffold),
+                matching: find.byType(HomeBottomNavigationBar),
+              ),
+              findsNothing,
+            );
+          }
           expect(tester.takeException(), isNull);
 
           // Press Back -> returns to HomeScreen inside MainNavigationShell
@@ -112,10 +261,78 @@ void main() {
     testWidgets('Homestays page supports search, filters, and empty state', (
       WidgetTester tester,
     ) async {
+      final mockService = HomestayApiService(
+        client: MockClient((req) async {
+          final district = req.url.queryParameters['district'];
+          final name = req.url.queryParameters['name'];
+          final all = [
+            {
+              'id': 1,
+              'name': 'Traditional Villa with garden',
+              'location': 'Jaffna',
+              'district': 'Jaffna',
+              'price_per_night': 12500.0,
+              'max_guests': 4,
+              'is_active': true,
+              'approval_status': 'approved',
+              'verification_status': 'verified',
+              'images': [],
+              'amenities': [],
+            },
+            {
+              'id': 2,
+              'name': 'Ella Mountain Homestay',
+              'location': 'Ella',
+              'district': 'Ella',
+              'price_per_night': 18000.0,
+              'max_guests': 2,
+              'is_active': true,
+              'approval_status': 'approved',
+              'verification_status': 'verified',
+              'images': [],
+              'amenities': [],
+            },
+            {
+              'id': 3,
+              'name': 'Galle Fort Colonial Home',
+              'location': 'Galle',
+              'district': 'Galle',
+              'price_per_night': 22000.0,
+              'max_guests': 6,
+              'is_active': true,
+              'approval_status': 'approved',
+              'verification_status': 'verified',
+              'images': [],
+              'amenities': [],
+            },
+          ];
+          final filtered = all.where((item) {
+            if (district != null && item['district'] != district) return false;
+            if (name != null &&
+                !item['name']
+                    .toString()
+                    .toLowerCase()
+                    .contains(name.toLowerCase())) {
+              return false;
+            }
+            return true;
+          }).toList();
+          return http.Response(
+            jsonEncode({
+              'items': filtered,
+              'total': filtered.length,
+              'page': 1,
+              'page_size': 10,
+            }),
+            200,
+          );
+        }),
+      );
+
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.lightTheme,
-          home: const HomestaysCategoryScreen(),
+          home: HomestaysCategoryScreen(homestayService: mockService),
         ),
       );
       await tester.pumpAndSettle();
@@ -129,11 +346,12 @@ void main() {
       expect(find.text('Ella Mountain Homestay'), findsNothing);
 
       await tester.enterText(
-        find.byKey(const Key('category_search_field')),
+        find.byKey(const Key('homestays_search_field')),
         'zzzzzz',
       );
+      await tester.pump(const Duration(milliseconds: 350));
       await tester.pumpAndSettle();
-      expect(find.text('No matching listings found'), findsOneWidget);
+      expect(find.text('No homestays match your search.'), findsOneWidget);
 
       await tester.tap(find.text('Clear Filters'));
       await tester.pumpAndSettle();
@@ -149,21 +367,70 @@ void main() {
         tester.view.resetDevicePixelRatio();
       });
 
-      // Eco Tourism
+      // Eco Tourism (mocked EcoTourismApiService)
+      final mockEcoService = EcoTourismApiService(
+        client: MockClient((req) async {
+          final district = req.url.queryParameters['district'];
+          final all = [
+            {
+              'id': 1,
+              'provider_profile_id': 5,
+              'title': 'Knuckles Cloud Forest Eco Trek',
+              'eco_category': 'nature_trek',
+              'district': 'Matale',
+              'city': 'Knuckles',
+              'duration_hours': 5.0,
+              'pricing_type': 'per_person',
+              'base_price': 6500.0,
+              'currency': 'LKR',
+              'max_group_size': 8,
+              'has_verified_eco_badge': true,
+            },
+            {
+              'id': 2,
+              'provider_profile_id': 6,
+              'title': 'Sinharaja Rainforest Canopy Walk',
+              'eco_category': 'wildlife_conservation',
+              'district': 'Ratnapura',
+              'city': 'Deniyaya',
+              'duration_hours': 4.0,
+              'pricing_type': 'per_person',
+              'base_price': 5500.0,
+              'currency': 'LKR',
+              'max_group_size': 6,
+              'has_verified_eco_badge': true,
+            },
+          ];
+          final filtered = district == null
+              ? all
+              : all.where((e) => e['district'] == district).toList();
+          return http.Response(
+            jsonEncode({
+              'items': filtered,
+              'total': filtered.length,
+              'page': 1,
+              'page_size': 12,
+              'total_pages': 1,
+            }),
+            200,
+          );
+        }),
+      );
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.lightTheme,
-          home: const EcoTourismCategoryScreen(),
+          home: EcoTourismCategoryScreen(ecoService: mockEcoService),
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Knuckles Cloud Forest Eco Lodge'), findsOneWidget);
-      await tester.tap(find.text('Nature Experiences'));
+      expect(find.text('Knuckles Cloud Forest Eco Trek'), findsOneWidget);
+      await tester.ensureVisible(find.text('Ratnapura'));
+      await tester.tap(find.text('Ratnapura'));
       await tester.pumpAndSettle();
       expect(find.text('Sinharaja Rainforest Canopy Walk'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
-      // Activities
+      // Activities (honest backend-discovery-pending screen)
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.lightTheme,
@@ -171,22 +438,104 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Ella Rock Sunrise Hike'), findsOneWidget);
-      await tester.tap(
-        find.descendant(
-          of: find.byType(CategoryChipFilterRow),
-          matching: find.text('Surfing'),
-        ),
+      expect(
+        find.byKey(const Key('activities_backend_blocker_title')),
+        findsOneWidget,
       );
-      await tester.pumpAndSettle();
-      expect(find.text('Weligama Beginner Surf Lesson'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
-      // Local Guides
+      // Local Guides (mocked TourGuideApiService)
+      final mockGuideService = TourGuideApiService(
+        client: MockClient((req) async {
+          final lang = req.url.queryParameters['language'];
+          final all = [
+            {
+              'id': 1,
+              'business_name': 'Saman Heritage Tours',
+              'display_name': 'Saman Perera',
+              'bio': 'Experienced heritage guide in Kandy.',
+              'years_of_experience': 8,
+              'experience_is_verified': true,
+              'experience_label': '8 years experience',
+              'categories': ['cultural_heritage'],
+              'daily_rate': 12000.0,
+              'currency': 'LKR',
+              'base_city': 'Kandy',
+              'base_district': 'Kandy',
+              'is_available': true,
+              'is_verified': true,
+              'verification_status': 'verified',
+              'rating_average': 4.8,
+              'review_count': 14,
+              'max_group_size': 6,
+              'languages': [
+                {
+                  'language_code': 'en',
+                  'language_name': 'English',
+                  'proficiency_level': 'fluent',
+                  'is_primary': true,
+                },
+              ],
+              'service_areas': [],
+              'active_packages_count': 1,
+            },
+            {
+              'id': 2,
+              'business_name': 'Nirosha Jaffna Walks',
+              'display_name': 'Nirosha Selvam',
+              'bio': 'Tamil and English cultural guide.',
+              'years_of_experience': 5,
+              'experience_is_verified': false,
+              'experience_label': '5 years experience',
+              'categories': ['city_village'],
+              'daily_rate': 9500.0,
+              'currency': 'LKR',
+              'base_city': 'Jaffna',
+              'base_district': 'Jaffna',
+              'is_available': true,
+              'is_verified': false,
+              'verification_status': 'unverified',
+              'rating_average': 4.5,
+              'review_count': 5,
+              'max_group_size': 4,
+              'languages': [
+                {
+                  'language_code': 'ta',
+                  'language_name': 'Tamil',
+                  'proficiency_level': 'native',
+                  'is_primary': true,
+                },
+              ],
+              'service_areas': [],
+              'active_packages_count': 0,
+            },
+          ];
+          final filtered = lang == null
+              ? all
+              : all
+                  .where(
+                    (g) => (g['languages'] as List).any(
+                      (l) => l['language_name'] == lang,
+                    ),
+                  )
+                  .toList();
+          return http.Response(
+            jsonEncode({
+              'items': filtered,
+              'total': filtered.length,
+              'page': 1,
+              'page_size': 10,
+              'total_pages': 1,
+              'has_more': false,
+            }),
+            200,
+          );
+        }),
+      );
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.lightTheme,
-          home: const LocalGuidesCategoryScreen(),
+          home: LocalGuidesCategoryScreen(guideService: mockGuideService),
         ),
       );
       await tester.pumpAndSettle();
@@ -198,25 +547,84 @@ void main() {
       expect(find.text('Nirosha Selvam'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
-      // Rentals
+      // Rentals (mocked RentalVehicleApiService)
+      final mockRentalService = RentalVehicleApiService(
+        client: MockClient((req) async {
+          final vType = req.url.queryParameters['vehicle_type'];
+          final all = [
+            {
+              'id': 1,
+              'provider_id': 7,
+              'provider_business_name': 'Kandy Rides',
+              'is_provider_verified': true,
+              'vehicle_type': 'bike',
+              'vehicle_name': 'Honda Dio 110cc Scooter',
+              'price_per_day': 3500.0,
+              'currency': 'LKR',
+              'status': 'available',
+              'seating_capacity': 2,
+              'transmission': 'automatic',
+              'fuel_type': 'petrol',
+              'district': 'Kandy',
+              'city': 'Kandy',
+              'free_cancellation_hours': 24,
+              'is_insured': true,
+              'insurance_status': 'verified',
+              'fuel_policy': 'same_to_same',
+            },
+            {
+              'id': 2,
+              'provider_id': 8,
+              'provider_business_name': 'Galle Tuk Rentals',
+              'is_provider_verified': true,
+              'vehicle_type': 'tuk_tuk',
+              'vehicle_name': 'Bajaj RE Tuk-Tuk',
+              'price_per_day': 5500.0,
+              'currency': 'LKR',
+              'status': 'available',
+              'seating_capacity': 4,
+              'transmission': 'manual',
+              'fuel_type': 'petrol',
+              'district': 'Galle',
+              'city': 'Galle',
+              'free_cancellation_hours': 24,
+              'is_insured': true,
+              'insurance_status': 'verified',
+              'fuel_policy': 'same_to_same',
+            },
+          ];
+          final filtered = vType == null
+              ? all
+              : all.where((v) => v['vehicle_type'] == vType).toList();
+          return http.Response(
+            jsonEncode({
+              'total': filtered.length,
+              'page': 1,
+              'limit': 10,
+              'pages': 1,
+              'items': filtered,
+            }),
+            200,
+          );
+        }),
+      );
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.lightTheme,
-          home: const RentalsCategoryScreen(),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Suzuki Alto Compact Car'), findsOneWidget);
-      await tester.tap(
-        find.descendant(
-          of: find.byType(CategoryChipFilterRow),
-          matching: find.text('Scooters'),
+          home: RentalsCategoryScreen(rentalService: mockRentalService),
         ),
       );
       await tester.pumpAndSettle();
       expect(find.text('Honda Dio 110cc Scooter'), findsOneWidget);
+      await tester.drag(
+        find.text('Bikes & Scooters'),
+        const Offset(-180, 0),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tuk-Tuks'));
+      await tester.pumpAndSettle();
+      expect(find.text('Bajaj RE Tuk-Tuk'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });
 }
-
