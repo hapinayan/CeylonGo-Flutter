@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../../core/services/secure_storage_service.dart';
 import '../../auth/models/api_error.dart';
 import '../../auth/services/auth_service.dart';
+import '../../auth/widgets/traveler_auth_gate.dart';
 import '../../home/widgets/home_bottom_navigation_bar.dart';
 import '../models/community_api_models.dart';
 import '../models/community_author_model.dart';
@@ -263,7 +264,18 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
     );
   }
 
-  void _onOpenCreatePost() {
+  Future<void> _onOpenCreatePost() async {
+    if (widget.storageService != null && !_isRealMode) {
+      final authed = await TravelerAuthGate.requireLogin(
+        context,
+        actionDescription: 'create community posts and upload photos',
+        storageService: widget.storageService,
+      );
+      if (!authed || !mounted) return;
+      await _resolveStoredTravelerSession();
+      if (!mounted) return;
+    }
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,

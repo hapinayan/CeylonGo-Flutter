@@ -25,7 +25,6 @@ class _InMemoryStorage extends SecureStorageService {
   String? token;
   UserModel? user;
   Map<String, dynamic>? vendorDemoSession;
-  bool vendorOnboardingCompleted = false;
 
   @override
   Future<void> saveToken(String token) async => this.token = token;
@@ -49,13 +48,6 @@ class _InMemoryStorage extends SecureStorageService {
 
   @override
   Future<void> clearVendorDemoSession() async => vendorDemoSession = null;
-
-  @override
-  Future<bool> isVendorOnboardingCompleted() async => vendorOnboardingCompleted;
-
-  @override
-  Future<void> setVendorOnboardingCompleted({bool completed = true}) async =>
-      vendorOnboardingCompleted = completed;
 
   @override
   Future<void> clear() async {
@@ -131,7 +123,7 @@ void main() {
     });
 
     testWidgets(
-        'RoleSelection -> Continue as Traveler -> LoginScreen -> Change Role -> RoleSelection',
+        'RoleSelection -> Continue as Traveler -> Guest MainNavigationShell (no login required)',
         (WidgetTester tester) async {
       final storage = _InMemoryStorage();
       final authService = _StubAuthService();
@@ -146,21 +138,15 @@ void main() {
       await tester.tap(travelerBtn);
       await tester.pumpAndSettle();
 
-      expect(find.byType(LoginScreen), findsOneWidget);
-
-      final changeRoleBtn = find.byKey(const Key('traveler_change_role_btn'));
-      await tester.ensureVisible(changeRoleBtn);
-      await tester.tap(changeRoleBtn);
-      await tester.pumpAndSettle();
-
-      expect(find.byType(RoleSelectionScreen), findsOneWidget);
+      expect(find.byType(MainNavigationShell), findsOneWidget);
       expect(find.byType(LoginScreen), findsNothing);
+      expect(storage.token, isNull);
     });
 
     testWidgets(
         'RoleSelection -> Continue as Vendor -> VendorLoginScreen -> Change Role -> RoleSelection',
         (WidgetTester tester) async {
-      final storage = _InMemoryStorage()..vendorOnboardingCompleted = true;
+      final storage = _InMemoryStorage();
       final authService = _StubAuthService();
 
       await tester.pumpWidget(

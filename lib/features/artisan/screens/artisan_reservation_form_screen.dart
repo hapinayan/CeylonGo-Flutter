@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/services/secure_storage_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../auth/models/api_error.dart';
+import '../../auth/widgets/traveler_auth_gate.dart';
 import '../models/artisan_reservation_model.dart';
 import '../models/showcase_item_model.dart';
 import '../services/artisan_demo_service.dart';
@@ -127,11 +128,28 @@ class _ArtisanReservationFormScreenState
   Future<void> _submitReservation() async {
     if (_product == null) return;
 
-    // Check authentication
-    final hasToken = await _storageService.hasToken();
-    if (!hasToken) {
+    // Check actual Traveler authentication state.
+    final wasAuthenticated =
+        await TravelerAuthGate.isAuthenticatedTraveler(_storageService);
+    if (!wasAuthenticated) {
       if (!mounted) return;
-      _showLoginRequiredDialog();
+      final signedIn = await TravelerAuthGate.requireLogin(
+        context,
+        actionDescription: 'confirm your artisan pickup reservation',
+        storageService: _storageService,
+      );
+      if (!mounted) return;
+      if (signedIn) {
+        // Preserve booking form state and require explicit user confirmation.
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Signed in! Review your details and tap Confirm Reservation.',
+            ),
+            backgroundColor: AppTheme.primaryNavy,
+          ),
+        );
+      }
       return;
     }
 
@@ -168,41 +186,6 @@ class _ArtisanReservationFormScreenState
         });
       }
     }
-  }
-
-  void _showLoginRequiredDialog() {
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppTheme.backgroundWhite,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text(
-          'Login Required',
-          style: TextStyle(fontWeight: FontWeight.bold, color: AppTheme.primaryNavy),
-        ),
-        content: const Text(
-          'Please sign in to your CeylonGo traveler account to reserve artisan handcrafted items for in-store pickup.',
-          style: TextStyle(color: AppTheme.textSecondary),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              Navigator.pop(ctx);
-              Navigator.pushNamed(context, '/login');
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.accentOrange,
-              foregroundColor: AppTheme.backgroundWhite,
-            ),
-            child: const Text('Sign In'),
-          ),
-        ],
-      ),
-    );
   }
 
   @override
@@ -486,6 +469,7 @@ class _ArtisanReservationFormScreenState
                 ),
                 const SizedBox(height: 6),
                 TextField(
+                  key: const Key('reservation_notes_field'),
                   controller: _notesController,
                   maxLines: 3,
                   maxLength: 1000,
@@ -580,6 +564,7 @@ class _ArtisanReservationFormScreenState
             width: double.infinity,
             height: 48,
             child: ElevatedButton(
+              key: const Key('submit_reservation_btn'),
               onPressed: _isSubmitting || maxAvailable == 0 ? null : _submitReservation,
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppTheme.accentOrange,

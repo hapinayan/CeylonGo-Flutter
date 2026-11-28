@@ -11,7 +11,14 @@ import '../widgets/vendor_listing_image.dart';
 /// Displays a pure white header, 4 KPI statistic cards, 2 compact management
 /// shortcuts, recent booking requests, and the fixed 4-item Vendor Bottom Nav.
 class VendorDashboardScreen extends StatefulWidget {
-  const VendorDashboardScreen({super.key});
+  final bool showBottomNav;
+  final VoidCallback? onOpenBookings;
+
+  const VendorDashboardScreen({
+    super.key,
+    this.showBottomNav = true,
+    this.onOpenBookings,
+  });
 
   @override
   State<VendorDashboardScreen> createState() => _VendorDashboardScreenState();
@@ -61,7 +68,9 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
       ),
       child: Scaffold(
         backgroundColor: Colors.white,
-        bottomNavigationBar: const VendorBottomNavigationBar(currentIndex: 0),
+        bottomNavigationBar: widget.showBottomNav
+            ? const VendorBottomNavigationBar(currentIndex: 0)
+            : null,
         body: SafeArea(
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
@@ -190,7 +199,8 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
                     const SizedBox(width: 8),
                     InkWell(
                       key: const Key('vendor_view_all_bookings'),
-                      onTap: () => _navigateAndRefresh('/vendor/bookings'),
+                      onTap: widget.onOpenBookings ??
+                          () => _navigateAndRefresh('/vendor/bookings'),
                       child: const Text(
                         'View all →',
                         style: TextStyle(
@@ -209,7 +219,8 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 10),
                     child: GestureDetector(
-                      onTap: () => _navigateAndRefresh('/vendor/bookings'),
+                      onTap: widget.onOpenBookings ??
+                          () => _navigateAndRefresh('/vendor/bookings'),
                       child: Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(

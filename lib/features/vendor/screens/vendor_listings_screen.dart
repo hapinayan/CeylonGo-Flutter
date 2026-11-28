@@ -13,8 +13,13 @@ import '../widgets/vendor_listing_photo_section.dart';
 /// Active/Inactive toggle, and Delete with confirmation.
 class VendorListingsScreen extends StatefulWidget {
   final VendorPhotoPicker? photoPicker;
+  final bool showBottomNav;
 
-  const VendorListingsScreen({super.key, this.photoPicker});
+  const VendorListingsScreen({
+    super.key,
+    this.photoPicker,
+    this.showBottomNav = true,
+  });
 
   @override
   State<VendorListingsScreen> createState() => _VendorListingsScreenState();
@@ -233,7 +238,9 @@ class _VendorListingsScreenState extends State<VendorListingsScreen> {
         icon: const Icon(Icons.add_rounded),
         label: const Text('Add Listing'),
       ),
-      bottomNavigationBar: const VendorBottomNavigationBar(currentIndex: 1),
+      bottomNavigationBar: widget.showBottomNav
+          ? const VendorBottomNavigationBar(currentIndex: 1)
+          : null,
       body: Column(
         children: [
           Padding(

@@ -369,6 +369,15 @@ class ArtisanService {
   Future<ArtisanReservationModel> createReservation(
     ArtisanReservationCreatePayload payload,
   ) async {
+    final token = await _storage.getToken();
+    if (token == null || token.trim().isEmpty || token.startsWith('demo-')) {
+      throw const ApiError(
+        statusCode: 401,
+        code: 'UNAUTHORIZED',
+        message: 'Please sign in to your traveler account to reserve items.',
+      );
+    }
+
     final uri = Uri.parse('${ApiConstants.apiV1}/artisan-reservations');
     final headers = await _getAuthHeaders();
 
@@ -450,6 +459,15 @@ class ArtisanService {
     int id, {
     String? reason,
   }) async {
+    final token = await _storage.getToken();
+    if (token == null || token.trim().isEmpty || token.startsWith('demo-')) {
+      throw const ApiError(
+        statusCode: 401,
+        code: 'UNAUTHORIZED',
+        message: 'Please sign in to your traveler account to cancel a reservation.',
+      );
+    }
+
     final uri = Uri.parse('${ApiConstants.apiV1}/artisan-reservations/$id/cancel');
     final headers = await _getAuthHeaders();
     final payload = ArtisanReservationCancelPayload(cancellationReason: reason);

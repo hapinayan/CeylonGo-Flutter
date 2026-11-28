@@ -6,6 +6,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../artisan/services/artisan_demo_service.dart';
 import '../../auth/models/user_model.dart';
 import '../../auth/services/auth_service.dart';
+import '../../auth/widgets/traveler_auth_gate.dart';
 import '../../home/widgets/home_bottom_navigation_bar.dart';
 import '../models/traveler_profile_photo_models.dart';
 import '../services/traveler_profile_photo_picker.dart';
@@ -57,6 +58,7 @@ class _ProfileScreenState extends State<ProfileScreen>
   UserModel? _user;
   TravelerProfilePhotoData? _savedPhoto;
   bool _isLoading = true;
+  bool _isGuest = false;
   bool _isLoggingOut = false;
 
   double _backScale = 1.0;
@@ -132,6 +134,7 @@ class _ProfileScreenState extends State<ProfileScreen>
       if (cachedUser != null && mounted) {
         setState(() {
           _user = cachedUser;
+          _isGuest = false;
           _isLoading = false;
         });
         return;
@@ -148,6 +151,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                 email: 'demo@ceylongo.com',
                 role: 'traveler',
               );
+              _isGuest = false;
               _isLoading = false;
             });
           }
@@ -158,33 +162,26 @@ class _ProfileScreenState extends State<ProfileScreen>
         if (mounted) {
           setState(() {
             _user = verifiedUser;
+            _isGuest = false;
             _isLoading = false;
           });
           return;
         }
       }
 
-      // Default demo traveler session
+      // Unauthenticated Guest Traveler Mode (no fabricated user or token).
       if (mounted) {
         setState(() {
-          _user = const UserModel(
-            id: 'demo-user-001',
-            fullName: 'Kamal Perera',
-            email: 'demo@ceylongo.com',
-            role: 'traveler',
-          );
+          _user = null;
+          _isGuest = true;
           _isLoading = false;
         });
       }
     } catch (_) {
       if (mounted) {
         setState(() {
-          _user = const UserModel(
-            id: 'demo-user-001',
-            fullName: 'Kamal Perera',
-            email: 'demo@ceylongo.com',
-            role: 'traveler',
-          );
+          _user = null;
+          _isGuest = true;
           _isLoading = false;
         });
       }
@@ -361,7 +358,19 @@ class _ProfileScreenState extends State<ProfileScreen>
     );
   }
 
-  void _onEditProfile() {
+  Future<void> _onEditProfile() async {
+    if (_isGuest) {
+      final authed = await TravelerAuthGate.requireLogin(
+        context,
+        actionDescription: 'edit your traveler profile and photo',
+        storageService: _storageService,
+      );
+      if (authed && mounted) {
+        await _loadUser();
+      }
+      return;
+    }
+
     final key = _accountKey;
     if (key.isEmpty) return;
     final name = (_user?.fullName.isNotEmpty ?? false)
@@ -390,7 +399,18 @@ class _ProfileScreenState extends State<ProfileScreen>
     );
   }
 
-  void _onMenuTap(String title) {
+  Future<void> _onMenuTap(String title) async {
+    if (_isGuest) {
+      final authed = await TravelerAuthGate.requireLogin(
+        context,
+        actionDescription: 'access $title',
+        storageService: _storageService,
+      );
+      if (authed && mounted) {
+        await _loadUser();
+      }
+      return;
+    }
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -533,8 +553,11 @@ class _ProfileScreenState extends State<ProfileScreen>
 
                         const SizedBox(height: 22),
 
-                        // 5. Full-Width Log Out Button
-                        _buildLogoutButton(),
+                        // 5. Guest Auth Actions or Authenticated Log Out Button
+                        if (_isGuest)
+                          _buildGuestAuthCard()
+                        else
+                          _buildLogoutButton(),
 
                         const SizedBox(height: 16),
                       ],
@@ -703,13 +726,16 @@ class _ProfileScreenState extends State<ProfileScreen>
   /// Centered circular avatar with Navy initials, light-blue outline, and royal-blue edit button.
   /// Followed by bold Traveler Name, muted Email, and light-blue Demo Traveler badge.
   Widget _buildAvatarSection() {
-    final name = _user?.fullName.isNotEmpty ?? false
-        ? _user!.fullName
-        : 'Kamal Perera';
-    final email = _user?.email.isNotEmpty ?? false
-        ? _user!.email
-        : 'demo@ceylongo.com';
-    final isDemo = ArtisanDemoService.isDemoMode || email.contains('demo');
+    final name = _isGuest
+        ? 'Guest Traveler'
+        : (_user?.fullName.isNotEmpty ?? false
+            ? _user!.fullName
+            : 'Traveler');
+    final email = _isGuest
+        ? 'Sign in to access your account'
+        : (_user?.email.isNotEmpty ?? false ? _user!.email : '');
+    final isDemo = !_isGuest &&
+        (ArtisanDemoService.isDemoMode || email.contains('demo'));
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -863,9 +889,11 @@ class _ProfileScreenState extends State<ProfileScreen>
               ),
               const SizedBox(width: 4),
               Text(
-                isDemo
-                    ? 'Demo Traveler'
-                    : (_user?.role.toUpperCase() ?? 'TRAVELER'),
+                _isGuest
+                    ? 'Guest Mode'
+                    : (isDemo
+                        ? 'Demo Traveler'
+                        : (_user?.role.toUpperCase() ?? 'TRAVELER')),
                 style: const TextStyle(
                   fontFamily: 'Inter',
                   fontSize: 11,
@@ -1027,7 +1055,128 @@ class _ProfileScreenState extends State<ProfileScreen>
     );
   }
 
-  /// Section 7: Full-Width Log Out Button
+  /// Section 7: Full-Width Log Out Button (Authenticated) & Guest Sign-In Card
+  Widget _buildGuestAuthCard() {
+    return Container(
+      key: const Key('guest_profile_auth_card'),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF0F7FF),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFBFDBFE)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Browsing in Guest Mode',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontFamily: 'Inter',
+              fontSize: 15,
+              fontWeight: FontWeight.bold,
+              color: Color(0xFF082B5C),
+            ),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Sign in or create an account to confirm bookings, post in Community, and save your profile.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontFamily: 'Inter',
+              fontSize: 12.5,
+              color: Color(0xFF475569),
+              height: 1.35,
+            ),
+          ),
+          const SizedBox(height: 14),
+          SizedBox(
+            height: 44,
+            child: ElevatedButton(
+              key: const Key('guest_profile_signin_btn'),
+              onPressed: () async {
+                await Navigator.pushNamed(
+                  context,
+                  '/login',
+                  arguments: {'returnToCaller': true},
+                );
+                if (mounted) {
+                  await _loadUser();
+                }
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF082B5C),
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: const Text(
+                'Sign In',
+                style: TextStyle(
+                  fontFamily: 'Inter',
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 44,
+            child: OutlinedButton(
+              key: const Key('guest_profile_register_btn'),
+              onPressed: () async {
+                await Navigator.pushNamed(
+                  context,
+                  '/register',
+                  arguments: {'returnToCaller': true},
+                );
+                if (mounted) {
+                  await _loadUser();
+                }
+              },
+              style: OutlinedButton.styleFrom(
+                foregroundColor: const Color(0xFF082B5C),
+                side: const BorderSide(color: Color(0xFF082B5C)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: const Text(
+                'Create Account',
+                style: TextStyle(
+                  fontFamily: 'Inter',
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
+          TextButton(
+            key: const Key('guest_profile_switch_role_btn'),
+            onPressed: () {
+              Navigator.pushNamedAndRemoveUntil(
+                context,
+                '/role-selection',
+                (route) => false,
+              );
+            },
+            child: const Text(
+              'Switch Role (Traveler / Vendor)',
+              style: TextStyle(
+                fontFamily: 'Inter',
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFF073B91),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildLogoutButton() {
     return AnimatedScale(
       scale: _logoutScale,

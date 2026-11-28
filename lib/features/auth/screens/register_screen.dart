@@ -187,6 +187,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
           ),
         );
 
+        final args =
+            ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
+        final returnToCaller = args?['returnToCaller'] == true;
+
         // Navigate to Registration Successful screen
         Navigator.pushReplacementNamed(
           context,
@@ -194,6 +198,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
           arguments: {
             'user': response.user,
             'message': response.message,
+            if (returnToCaller) 'returnToCaller': true,
           },
         );
       }

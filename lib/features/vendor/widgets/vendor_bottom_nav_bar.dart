@@ -9,10 +9,12 @@ import '../../../core/theme/app_theme.dart';
 /// 3: More (/vendor/more)
 class VendorBottomNavigationBar extends StatelessWidget {
   final int currentIndex;
+  final ValueChanged<int>? onTabSelected;
 
   const VendorBottomNavigationBar({
     super.key,
     required this.currentIndex,
+    this.onTabSelected,
   });
 
   static const Color _royalBlue = Color(0xFF0A4DF5);
@@ -57,6 +59,10 @@ class VendorBottomNavigationBar extends StatelessWidget {
 
   void _onTap(BuildContext context, int index) {
     if (index == currentIndex) return;
+    if (onTabSelected != null) {
+      onTabSelected!(index);
+      return;
+    }
     final targetRoute = _items[index].route;
     if (index == 0) {
       Navigator.pushNamedAndRemoveUntil(

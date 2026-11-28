@@ -9,8 +9,13 @@ import '../widgets/vendor_bottom_nav_bar.dart';
 /// and Logout.
 class VendorMoreScreen extends StatelessWidget {
   final SecureStorageService? storageService;
+  final bool showBottomNav;
 
-  const VendorMoreScreen({super.key, this.storageService});
+  const VendorMoreScreen({
+    super.key,
+    this.storageService,
+    this.showBottomNav = true,
+  });
 
   static const List<({Key key, String title, IconData icon, String route})>
       _featureItems = [
@@ -105,7 +110,9 @@ class VendorMoreScreen extends StatelessWidget {
           ),
         ),
       ),
-      bottomNavigationBar: const VendorBottomNavigationBar(currentIndex: 3),
+      bottomNavigationBar: showBottomNav
+          ? const VendorBottomNavigationBar(currentIndex: 3)
+          : null,
       body: SafeArea(
         top: false,
         child: ListView(

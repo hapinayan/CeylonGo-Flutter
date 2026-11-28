@@ -9,7 +9,9 @@ import '../widgets/vendor_bottom_nav_bar.dart';
 /// Supports All, Pending, Accepted, Rejected, Completed filters,
 /// search, booking details, and simulated status transitions.
 class VendorBookingsScreen extends StatefulWidget {
-  const VendorBookingsScreen({super.key});
+  final bool showBottomNav;
+
+  const VendorBookingsScreen({super.key, this.showBottomNav = true});
 
   @override
   State<VendorBookingsScreen> createState() => _VendorBookingsScreenState();
@@ -112,7 +114,9 @@ class _VendorBookingsScreenState extends State<VendorBookingsScreen> {
 
     return Scaffold(
       backgroundColor: Colors.white,
-      bottomNavigationBar: const VendorBottomNavigationBar(currentIndex: 2),
+      bottomNavigationBar: widget.showBottomNav
+          ? const VendorBottomNavigationBar(currentIndex: 2)
+          : null,
       appBar: AppBar(
         backgroundColor: Colors.white,
         foregroundColor: AppTheme.primaryNavy,

@@ -92,6 +92,8 @@ class RegistrationSuccessScreen extends StatelessWidget {
                                 child: ElevatedButton(
                                   key: const Key('continue_to_home_button'),
                                   onPressed: () {
+                                    final returnToCaller =
+                                        args?['returnToCaller'] == true;
                                     // Existing authentication contract: newly registered traveler
                                     // signs in with credentials to establish authenticated session / JWT
                                     Navigator.pushReplacementNamed(
@@ -99,6 +101,8 @@ class RegistrationSuccessScreen extends StatelessWidget {
                                       '/login',
                                       arguments: {
                                         'email': resolvedUser?.email ?? '',
+                                        if (returnToCaller)
+                                          'returnToCaller': true,
                                       },
                                     );
                                   },
