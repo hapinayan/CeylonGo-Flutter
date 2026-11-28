@@ -6,7 +6,7 @@ trigger: always_on
 
 - Repository: `C:\ceylongo clone 18.11\CeylonGo-Flutter`
 - Target Branch: `feature/flutter-home-community-profile-artisan`
-- Repository-local Git Identity: `user.name = patithi`, `user.email = patithisharan@gmail.com` (never modify global Git configuration).
+- Repository-local Git Identity: `user.name = patihi`, `user.email = patithisharan@gmail.com` (never modify global Git configuration).
 - Remote: `origin`
 
 ## Workflow After Each Completed Flutter Development Task
