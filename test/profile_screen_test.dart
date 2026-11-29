@@ -149,14 +149,13 @@ void main() {
       await tester.tapAt(const Offset(20, 20));
       await settleScreen(tester);
 
-      // Settings button tap
+      // Settings button tap -> opens Account & Settings screen
       final settingsBtn = find.byKey(const Key('profile_settings_btn'));
       await tapAndSettle(tester, settingsBtn);
-      expect(find.text('App settings and preferences coming soon!'), findsOneWidget);
+      expect(find.text('Account & Settings'), findsOneWidget);
 
-      // Dismiss snackbar
-      ScaffoldMessenger.of(tester.element(find.byType(Scaffold))).hideCurrentSnackBar();
-      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await settleScreen(tester);
 
       // Edit avatar button tap -> opens Traveler Photo Editor Sheet
       final editAvatarBtn = find.byKey(const Key('profile_edit_avatar_btn'));
@@ -171,7 +170,7 @@ void main() {
 
       final menuPersonal = find.byKey(const Key('menu_personal_details'));
       await tapAndSettle(tester, menuPersonal);
-      expect(find.text('Personal Details is coming soon!'), findsOneWidget);
+      expect(find.byKey(const Key('profile_edit_backend_notice')), findsOneWidget);
     });
 
     testWidgets('Log out button shows confirmation dialog and navigates to /login on confirm',

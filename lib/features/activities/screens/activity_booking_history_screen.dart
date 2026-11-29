@@ -143,7 +143,10 @@ class _ActivityBookingHistoryScreenState
                         ),
                       ),
                     )
-                  : ListView.separated(
+                  : RefreshIndicator(
+                      onRefresh: _loadBookings,
+                      color: AppTheme.primaryNavy,
+                      child: ListView.separated(
                       padding: const EdgeInsets.all(16),
                       itemCount: _bookings.length,
                       separatorBuilder: (_, _) => const SizedBox(height: 12),
@@ -200,6 +203,18 @@ class _ActivityBookingHistoryScreenState
                                   color: AppTheme.textSecondary,
                                 ),
                               ),
+                              if (b.cancellationReason != null &&
+                                  b.cancellationReason!.trim().isNotEmpty) ...[
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Cancellation Reason: ${b.cancellationReason}',
+                                  style: const TextStyle(
+                                    fontFamily: 'Inter',
+                                    fontSize: 12,
+                                    color: AppTheme.errorRed,
+                                  ),
+                                ),
+                              ],
                               if (b.canCancel) ...[
                                 const SizedBox(height: 10),
                                 OutlinedButton(
@@ -218,6 +233,7 @@ class _ActivityBookingHistoryScreenState
                           ),
                         );
                       },
+                    ),
                     ),
     );
   }

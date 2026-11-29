@@ -2,19 +2,17 @@
 trigger: always_on
 ---
 
-# CeylonGo Flutter — Automatic Git Commit and GitHub Push Rules
+# CeylonGo Flutter — Git Commit and Push Rules (Manual Only)
 
 - Repository: `C:\ceylongo clone 18.11\CeylonGo-Flutter`
 - Target Branch: `feature/flutter-home-community-profile-artisan`
-- Repository-local Git Identity: `user.name = patihi`, `user.email = patithisharan@gmail.com` (never modify global Git configuration).
-- Remote: `origin`
+- Repository-local Git Identity: `user.name = patihi`, `user.email = patithisharan@gmail.com` (do not change Git identity, GitHub credentials, or remote configuration).
 
-## Workflow After Each Completed Flutter Development Task
-1. Finish implementing the requested changes (Flutter files only; Backend and Angular are strictly READ ONLY).
-2. Run `flutter analyze` and `flutter test` — proceed only if all checks pass.
-3. Run `git status` and `git diff --check`.
-4. Stage only reviewed task-related files explicitly (do not use `git add .`; never stage secrets, credentials, tokens, or build files).
-5. Run `git diff --cached --check`.
-6. Create one descriptive local Git commit (do not commit on read-only audits, explanations, or failed checks).
-7. Verify the new commit and current branch.
-8. Push with a normal, non-force `git push origin feature/flutter-home-community-profile-artisan` (never `--force`, never push to `main`/`master`, never reset/rebase, never change credentials; stop and report on auth/conflict errors).
+## Mandatory Rules
+1. **Automatic Git commits are DISABLED.**
+2. **Automatic GitHub pushes are DISABLED.**
+3. **Never execute `git add`, `git commit`, or `git push` without explicit user permission.**
+4. Continue Flutter development normally and run `flutter analyze` and `flutter test` when necessary.
+5. Keep all completed changes local and uncommitted until the user explicitly requests a commit.
+6. Preserve all existing commits and project files.
+7. Modify Flutter repository files only; FastAPI Backend (`CeylonGo-Backend`), Angular Frontend (`CeylonGo-Frontend`), and databases are strictly READ ONLY.

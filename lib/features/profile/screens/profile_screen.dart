@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../../core/services/secure_storage_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../artisan/services/artisan_demo_service.dart';
+import '../../auth/models/api_error.dart';
 import '../../auth/models/user_model.dart';
 import '../../auth/services/auth_service.dart';
 import '../../auth/widgets/traveler_auth_gate.dart';
@@ -12,6 +13,8 @@ import '../models/traveler_profile_photo_models.dart';
 import '../services/traveler_profile_photo_picker.dart';
 import '../services/traveler_profile_photo_storage.dart';
 import '../widgets/traveler_photo_editor_sheet.dart';
+import 'traveler_account_settings_screen.dart';
+import 'traveler_profile_details_screen.dart';
 
 /// CeylonGo Traveler Profile Screen
 /// Approved Full White Minimal Profile Page Design.
@@ -60,6 +63,7 @@ class _ProfileScreenState extends State<ProfileScreen>
   bool _isLoading = true;
   bool _isGuest = false;
   bool _isLoggingOut = false;
+  String? _loadErrorMessage;
 
   double _backScale = 1.0;
   double _notifScale = 1.0;
@@ -110,18 +114,34 @@ class _ProfileScreenState extends State<ProfileScreen>
   Future<void> _loadAvatarForUser() async {
     final key = _accountKey;
     if (key.isEmpty) return;
-    final loaded = await _photoStore.loadForAccount(key);
-    if (!mounted || key != _accountKey) return;
-    setState(() {
-      _savedPhoto = loaded;
-    });
+    try {
+      final loaded = await _photoStore.loadForAccount(key);
+      if (!mounted || key != _accountKey) return;
+      setState(() {
+        _savedPhoto = loaded;
+      });
+    } catch (_) {
+      // Ignore missing platform storage plugin in headless widget tests.
+    }
   }
 
   Future<void> _loadUser() async {
+    if (mounted && _user == null) {
+      setState(() {
+        _isLoading = true;
+        _loadErrorMessage = null;
+      });
+    } else if (mounted) {
+      setState(() {
+        _loadErrorMessage = null;
+      });
+    }
+
     if (widget.initialUser != null) {
       if (mounted) {
         setState(() {
           _user = widget.initialUser;
+          _isGuest = false;
           _isLoading = false;
         });
       }
@@ -131,42 +151,97 @@ class _ProfileScreenState extends State<ProfileScreen>
 
     try {
       final cachedUser = await _storageService.getUser();
+      final token = await _storageService.getToken();
+
+      if (token != null && token.trim().isNotEmpty) {
+        if (token.startsWith('demo-') || ArtisanDemoService.isDemoMode) {
+          if (mounted) {
+            setState(() {
+              _user = cachedUser ??
+                  const UserModel(
+                    id: 'demo-user-001',
+                    fullName: 'Kamal Perera',
+                    email: 'demo@ceylongo.com',
+                    role: 'traveler',
+                  );
+              _isGuest = false;
+              _isLoading = false;
+            });
+          }
+          await _loadAvatarForUser();
+          return;
+        }
+
+        if (cachedUser != null && mounted) {
+          setState(() {
+            _user = cachedUser;
+            _isGuest = false;
+            _isLoading = false;
+          });
+          _loadAvatarForUser();
+          return;
+        }
+
+        try {
+          final verifiedUser = await _authService.getMe(token.trim());
+          await _storageService.saveUser(verifiedUser);
+          if (mounted) {
+            setState(() {
+              _user = verifiedUser;
+              _isGuest = false;
+              _isLoading = false;
+            });
+          }
+          await _loadAvatarForUser();
+          return;
+        } on ApiError catch (e) {
+          if (e.statusCode == 401) {
+            await _storageService.clear();
+            if (mounted) {
+              setState(() {
+                _user = null;
+                _isGuest = true;
+                _isLoading = false;
+              });
+            }
+            return;
+          }
+          if (cachedUser != null) {
+            return;
+          }
+          if (mounted) {
+            setState(() {
+              _user = null;
+              _isGuest = false;
+              _isLoading = false;
+              _loadErrorMessage = e.message;
+            });
+          }
+          return;
+        } catch (_) {
+          if (cachedUser != null) {
+            return;
+          }
+          if (mounted) {
+            setState(() {
+              _user = null;
+              _isGuest = false;
+              _isLoading = false;
+              _loadErrorMessage = 'Unable to load profile right now.';
+            });
+          }
+          return;
+        }
+      }
+
       if (cachedUser != null && mounted) {
         setState(() {
           _user = cachedUser;
           _isGuest = false;
           _isLoading = false;
         });
+        await _loadAvatarForUser();
         return;
-      }
-
-      final token = await _storageService.getToken();
-      if (token != null && token.isNotEmpty) {
-        if (token.startsWith('demo-') || ArtisanDemoService.isDemoMode) {
-          if (mounted) {
-            setState(() {
-              _user = const UserModel(
-                id: 'demo-user-001',
-                fullName: 'Kamal Perera',
-                email: 'demo@ceylongo.com',
-                role: 'traveler',
-              );
-              _isGuest = false;
-              _isLoading = false;
-            });
-          }
-          return;
-        }
-
-        final verifiedUser = await _authService.getMe(token);
-        if (mounted) {
-          setState(() {
-            _user = verifiedUser;
-            _isGuest = false;
-            _isLoading = false;
-          });
-          return;
-        }
       }
 
       // Unauthenticated Guest Traveler Mode (no fabricated user or token).
@@ -181,12 +256,12 @@ class _ProfileScreenState extends State<ProfileScreen>
       if (mounted) {
         setState(() {
           _user = null;
-          _isGuest = true;
+          _isGuest = false;
           _isLoading = false;
+          _loadErrorMessage = 'Unable to load profile right now.';
         });
       }
     }
-    await _loadAvatarForUser();
   }
 
   String _getInitials(String name) {
@@ -348,14 +423,17 @@ class _ProfileScreenState extends State<ProfileScreen>
   }
 
   void _onSettingsTap() {
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('App settings and preferences coming soon!'),
-        backgroundColor: Color(0xFF082B5C),
-        duration: Duration(seconds: 2),
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => TravelerAccountSettingsScreen(
+          initialUser: _user,
+          storageService: _storageService,
+        ),
       ),
-    );
+    ).then((_) {
+      if (mounted) _loadUser();
+    });
   }
 
   Future<void> _onEditProfile() async {
@@ -427,6 +505,23 @@ class _ProfileScreenState extends State<ProfileScreen>
       }
       return;
     }
+    if (title == 'Personal Details') {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => TravelerProfileDetailsScreen(
+            initialUser: widget.initialUser ?? _user,
+            authService: _authService,
+            storageService: _storageService,
+            photoStore: _photoStore,
+            photoPicker: _photoPicker,
+          ),
+        ),
+      ).then((_) {
+        if (mounted) _loadAvatarForUser();
+      });
+      return;
+    }
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -491,7 +586,32 @@ class _ProfileScreenState extends State<ProfileScreen>
               ? const Center(
                   child: CircularProgressIndicator(color: AppTheme.accentOrange),
                 )
-              : FadeTransition(
+              : (_user == null && !_isGuest && _loadErrorMessage != null)
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              _loadErrorMessage!,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontFamily: 'Inter',
+                                color: AppTheme.textSecondary,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            ElevatedButton(
+                              key: const Key('profile_load_retry_btn'),
+                              onPressed: _loadUser,
+                              child: const Text('Retry'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  : FadeTransition(
                   opacity: fadeAnimation,
                   child: SingleChildScrollView(
                     physics: const BouncingScrollPhysics(),

@@ -6,6 +6,7 @@ import '../../auth/models/api_error.dart';
 import '../../auth/widgets/traveler_auth_gate.dart';
 import '../models/rental_vehicle_models.dart';
 import '../services/rental_vehicle_api_service.dart';
+import 'rental_license_verification_screen.dart';
 import 'rental_vehicle_booking_history_screen.dart';
 
 class RentalVehicleBookingScreen extends StatefulWidget {
@@ -54,6 +55,8 @@ class _RentalVehicleBookingScreenState
   RentalDateValidationModel? _dateValidation;
   RentalQuoteModel? _quote;
   RentalBookingModel? _createdBooking;
+  RentalEligibilityModel? _eligibility;
+  bool _eligibilityRejectedByServer = false;
 
   @override
   void initState() {
@@ -76,6 +79,42 @@ class _RentalVehicleBookingScreenState
     } else {
       _loadLocationsOnly();
     }
+    _loadEligibilitySilently();
+  }
+
+  Future<void> _loadEligibilitySilently() async {
+    if (_vehicleType == 'bicycle') return;
+    final token = await _storageService.getToken();
+    final user = await _storageService.getUser();
+    final role = user?.role.trim().toLowerCase();
+    final hasTraveler = token != null &&
+        token.trim().isNotEmpty &&
+        !token.trim().startsWith('demo-') &&
+        role != 'provider' &&
+        role != 'vendor' &&
+        role != 'admin';
+    if (!hasTraveler) return;
+    try {
+      final res = await _service.getMyEligibility();
+      if (!mounted) return;
+      setState(() => _eligibility = res);
+    } catch (_) {
+      // Leave null when endpoint is unavailable or unmocked in isolated tests.
+    }
+  }
+
+  Future<void> _openLicenseVerification() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => RentalLicenseVerificationScreen(
+          rentalService: _service,
+          storageService: _storageService,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    await _loadEligibilitySilently();
   }
 
   Future<void> _loadVehicleAndLocations() async {
@@ -273,6 +312,8 @@ class _RentalVehicleBookingScreenState
       if (!mounted) return;
       if (authed) {
         // Never auto-submit after login; require explicit user confirmation.
+        await _loadEligibilitySilently();
+        if (!mounted) return;
         setState(() {
           _infoMessage =
               'Signed in! Review your rental details and tap Confirm Rental Booking to submit.';
@@ -282,10 +323,37 @@ class _RentalVehicleBookingScreenState
       return;
     }
 
+    if (_vehicleType != 'bicycle' && _eligibility != null) {
+      final e = _eligibility!;
+      if (!e.isEligibleForVehicle(_vehicleType)) {
+        final msg = e.isPending
+            ? 'Your driving license is currently Pending Admin Review. Motorized bookings unlock once approved.'
+            : e.isRejected
+                ? 'Your driving license was rejected${e.rejectionReason?.isNotEmpty == true ? ': ${e.rejectionReason}' : ''}. Please resubmit.'
+                : (_isTukTuk && e.isApproved && !e.isEligibleForTuktuks)
+                    ? 'Foreign drivers renting a tuk-tuk require an International Driving Permit (IDP) or AAC recognition permit.'
+                    : 'An approved driving license is required before booking motorized vehicles.';
+        setState(() {
+          _errorMessage = msg;
+          _eligibilityRejectedByServer = true;
+        });
+        return;
+      }
+      if (!e.coversReturnDate(_returnDate)) {
+        setState(() {
+          _errorMessage =
+              'Your driving license expires before the selected return date (${_formatDate(_returnDate)}).';
+          _eligibilityRejectedByServer = true;
+        });
+        return;
+      }
+    }
+
     setState(() {
       _submitting = true;
       _errorMessage = null;
       _infoMessage = null;
+      _eligibilityRejectedByServer = false;
     });
 
     try {
@@ -308,8 +376,15 @@ class _RentalVehicleBookingScreenState
       });
     } on ApiError catch (e) {
       if (!mounted) return;
+      final lowerMsg = e.message.toLowerCase();
+      final isEligErr = e.statusCode == 403 ||
+          lowerMsg.contains('license') ||
+          lowerMsg.contains('permit') ||
+          lowerMsg.contains('date of birth') ||
+          lowerMsg.contains('age');
       setState(() {
         _errorMessage = e.message;
+        _eligibilityRejectedByServer = isEligErr;
         _submitting = false;
       });
     } catch (_) {
@@ -456,6 +531,68 @@ class _RentalVehicleBookingScreenState
                       ],
                     ),
                   ),
+                  if (_vehicleType != 'bicycle' &&
+                      (_eligibility != null || _eligibilityRejectedByServer)) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      key: const Key('rental_eligibility_banner'),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppTheme.primarySubtle,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: (_eligibility != null &&
+                                  _eligibility!.isEligibleForVehicle(_vehicleType) &&
+                                  _eligibility!.coversReturnDate(_returnDate))
+                              ? AppTheme.successGreen.withAlpha(90)
+                              : AppTheme.primaryNavy.withAlpha(60),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            (_eligibility != null &&
+                                    _eligibility!.isEligibleForVehicle(_vehicleType) &&
+                                    _eligibility!.coversReturnDate(_returnDate))
+                                ? Icons.verified_user_outlined
+                                : Icons.badge_outlined,
+                            color: (_eligibility != null &&
+                                    _eligibility!.isEligibleForVehicle(_vehicleType) &&
+                                    _eligibility!.coversReturnDate(_returnDate))
+                                ? AppTheme.successGreen
+                                : AppTheme.primaryNavy,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              _eligibility == null
+                                  ? 'Driving license verification required for motorized rentals.'
+                                  : (_eligibility!.isEligibleForVehicle(_vehicleType) &&
+                                          _eligibility!.coversReturnDate(_returnDate))
+                                      ? 'License Verified (${_eligibility!.driverLicenseNumberMasked})'
+                                      : 'License Status: ${_eligibility!.verificationStatus.toUpperCase()}',
+                              style: const TextStyle(
+                                fontFamily: 'Inter',
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: AppTheme.textPrimary,
+                              ),
+                            ),
+                          ),
+                          TextButton(
+                            key: const Key('rental_verify_license_btn'),
+                            onPressed: _openLicenseVerification,
+                            child: Text(
+                              (_eligibility != null &&
+                                      _eligibility!.isApproved)
+                                  ? 'Details'
+                                  : 'Verify License',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 16),
                   Row(
                     children: [

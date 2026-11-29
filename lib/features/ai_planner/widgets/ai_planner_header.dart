@@ -131,7 +131,7 @@ class AiPlannerHeader extends StatelessWidget {
                             ),
                           ),
                           child: const Text(
-                            'AI Chatbot',
+                            'Demo / Offline Planner',
                             style: TextStyle(
                               fontFamily: 'Inter',
                               fontSize: 10.5,
@@ -144,7 +144,7 @@ class AiPlannerHeader extends StatelessWidget {
                     ),
                     const SizedBox(height: 3),
                     const Text(
-                      'Chat with our AI and plan your perfect Sri Lanka trip.',
+                      'Offline demo trip planner — responses are simulated locally.',
                       style: TextStyle(
                         fontFamily: 'Inter',
                         fontSize: 12,

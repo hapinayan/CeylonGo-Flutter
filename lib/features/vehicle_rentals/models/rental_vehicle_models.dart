@@ -852,3 +852,150 @@ class RentalBookingHistoryListResponseModel {
     );
   }
 }
+
+class RentalEligibilityModel {
+  final int id;
+  final int userId;
+  final String driverLicenseNumberMasked;
+  final String licenseCountry;
+  final DateTime licenseExpiryDate;
+  final String? dateOfBirthMasked;
+  final bool hasIdp;
+  final String? idpNumberMasked;
+  final bool hasRecognitionPermit;
+  final String? recognitionPermitNumberMasked;
+  final String verificationStatus;
+  final DateTime? reviewedAt;
+  final String? rejectionReason;
+  final bool isEligibleForMotorcycles;
+  final bool isEligibleForTuktuks;
+  final bool isEligibleForBicycles;
+  final DateTime? createdAt;
+
+  const RentalEligibilityModel({
+    required this.id,
+    required this.userId,
+    required this.driverLicenseNumberMasked,
+    required this.licenseCountry,
+    required this.licenseExpiryDate,
+    this.dateOfBirthMasked,
+    required this.hasIdp,
+    this.idpNumberMasked,
+    this.hasRecognitionPermit = false,
+    this.recognitionPermitNumberMasked,
+    required this.verificationStatus,
+    this.reviewedAt,
+    this.rejectionReason,
+    required this.isEligibleForMotorcycles,
+    required this.isEligibleForTuktuks,
+    this.isEligibleForBicycles = true,
+    this.createdAt,
+  });
+
+  String get normalizedStatus => verificationStatus.trim().toLowerCase();
+  bool get isApproved => normalizedStatus == 'approved';
+  bool get isPending => normalizedStatus == 'pending';
+  bool get isRejected => normalizedStatus == 'rejected';
+  bool get isExpired => normalizedStatus == 'expired';
+  bool get isUnregistered => normalizedStatus == 'unregistered';
+
+  bool isEligibleForVehicle(String vehicleType) {
+    final type = vehicleType.trim().toLowerCase();
+    if (type == 'bicycle') return isEligibleForBicycles;
+    if (type == 'tuk_tuk') return isEligibleForTuktuks;
+    return isEligibleForMotorcycles;
+  }
+
+  bool coversReturnDate(DateTime returnDate) {
+    final expiry = DateTime(
+      licenseExpiryDate.year,
+      licenseExpiryDate.month,
+      licenseExpiryDate.day,
+    );
+    final ret = DateTime(returnDate.year, returnDate.month, returnDate.day);
+    return !expiry.isBefore(ret);
+  }
+
+  factory RentalEligibilityModel.fromJson(Map<String, dynamic> json) {
+    final rawExpiry = (json['license_expiry_date'] ?? '').toString();
+    final parsedExpiry = DateTime.tryParse(rawExpiry);
+    if (parsedExpiry == null) {
+      throw const FormatException(
+        'Missing valid license_expiry_date in rental eligibility response.',
+      );
+    }
+    return RentalEligibilityModel(
+      id: _parseInt(json['id']),
+      userId: _parseInt(json['user_id']),
+      driverLicenseNumberMasked:
+          (json['driver_license_number_masked'] ?? '').toString(),
+      licenseCountry: (json['license_country'] ?? 'None').toString(),
+      licenseExpiryDate: parsedExpiry,
+      dateOfBirthMasked: json['date_of_birth_masked']?.toString(),
+      hasIdp: _parseBool(json['has_idp']),
+      idpNumberMasked: json['idp_number_masked']?.toString(),
+      hasRecognitionPermit: _parseBool(json['has_recognition_permit']),
+      recognitionPermitNumberMasked:
+          json['recognition_permit_number_masked']?.toString(),
+      verificationStatus:
+          (json['verification_status'] ?? 'unregistered').toString(),
+      reviewedAt: json['reviewed_at'] is String
+          ? DateTime.tryParse(json['reviewed_at'] as String)
+          : null,
+      rejectionReason: json['rejection_reason']?.toString(),
+      isEligibleForMotorcycles: _parseBool(json['is_eligible_for_motorcycles']),
+      isEligibleForTuktuks: _parseBool(json['is_eligible_for_tuktuks']),
+      isEligibleForBicycles: _parseBool(
+        json['is_eligible_for_bicycles'],
+        fallback: true,
+      ),
+      createdAt: json['created_at'] is String
+          ? DateTime.tryParse(json['created_at'] as String)
+          : null,
+    );
+  }
+}
+
+class RentalEligibilitySubmitPayload {
+  final String driverLicenseNumber;
+  final String licenseCountry;
+  final DateTime licenseExpiryDate;
+  final DateTime? dateOfBirth;
+  final String? idpNumber;
+  final String? recognitionPermitNumber;
+
+  const RentalEligibilitySubmitPayload({
+    required this.driverLicenseNumber,
+    required this.licenseCountry,
+    required this.licenseExpiryDate,
+    this.dateOfBirth,
+    this.idpNumber,
+    this.recognitionPermitNumber,
+  });
+
+  static String _formatDateOnly(DateTime d) {
+    final y = d.year.toString().padLeft(4, '0');
+    final m = d.month.toString().padLeft(2, '0');
+    final day = d.day.toString().padLeft(2, '0');
+    return '$y-$m-$day';
+  }
+
+  Map<String, dynamic> toJson() {
+    final map = <String, dynamic>{
+      'driver_license_number': driverLicenseNumber.trim(),
+      'license_country': licenseCountry.trim(),
+      'license_expiry_date': _formatDateOnly(licenseExpiryDate),
+    };
+    if (dateOfBirth != null) {
+      map['date_of_birth'] = _formatDateOnly(dateOfBirth!);
+    }
+    if (idpNumber != null && idpNumber!.trim().isNotEmpty) {
+      map['idp_number'] = idpNumber!.trim();
+    }
+    if (recognitionPermitNumber != null &&
+        recognitionPermitNumber!.trim().isNotEmpty) {
+      map['recognition_permit_number'] = recognitionPermitNumber!.trim();
+    }
+    return map;
+  }
+}

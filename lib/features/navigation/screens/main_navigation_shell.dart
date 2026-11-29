@@ -121,6 +121,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                 authService: widget.authService,
                 storageService: widget.storageService,
                 showBottomNav: false,
+                enablePublicGuestFeed: true,
               ),
             ),
             _KeepAlivePage(

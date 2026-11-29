@@ -59,6 +59,22 @@ class ApiConstants {
 
   // Travel Community Endpoints (FastAPI /api/v1/community)
   static String get communityFeedEndpoint => '$apiV1/community/feed';
+  static String get communitySearchEndpoint => '$apiV1/community/search';
+  static String get communityTrendingHashtagsEndpoint =>
+      '$apiV1/community/hashtags/trending';
+  static String get communitySavedEndpoint => '$apiV1/community/saved';
+  static String communityPostLikeEndpoint(int postId) =>
+      '$apiV1/community/posts/$postId/like';
+  static String communityPostSaveEndpoint(int postId) =>
+      '$apiV1/community/posts/$postId/save';
+  static String communityPostCommentsEndpoint(int postId) =>
+      '$apiV1/community/posts/$postId/comments';
+  static String communityCommentEndpoint(int commentId) =>
+      '$apiV1/community/comments/$commentId';
+  static String communityProfileEndpoint(int userId) =>
+      '$apiV1/community/profiles/$userId';
+  static String communityProfileFollowEndpoint(int userId) =>
+      '$apiV1/community/profiles/$userId/follow';
   static String get communityPostsEndpoint => '$apiV1/community/posts';
   static String communityPostEndpoint(int postId) =>
       '$apiV1/community/posts/$postId';
@@ -121,6 +137,10 @@ class ApiConstants {
       '$apiV1/rental-bookings/validate-dates';
   static String get rentalBookingsEndpoint => '$apiV1/rental-bookings';
   static String get myRentalBookingsEndpoint => '$apiV1/rental-bookings/me';
+  static String get rentalEligibilityMeEndpoint =>
+      '$apiV1/rental-eligibility/me';
+  static String get rentalEligibilityLicenseEndpoint =>
+      '$apiV1/rental-eligibility/license';
   static String cancelRentalBookingEndpoint(int bookingId) =>
       '$apiV1/rental-bookings/$bookingId/cancel';
 

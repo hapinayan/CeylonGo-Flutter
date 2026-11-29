@@ -7,7 +7,6 @@ import '../../auth/services/auth_service.dart';
 import '../../auth/widgets/traveler_auth_gate.dart';
 import '../../home/widgets/home_bottom_navigation_bar.dart';
 import '../models/community_api_models.dart';
-import '../models/community_author_model.dart';
 import '../models/community_post_model.dart';
 import '../services/community_api_service.dart';
 import '../services/community_demo_service.dart';
@@ -37,6 +36,7 @@ class CommunityFeedScreen extends StatefulWidget {
   final CommunityPhotoPicker? photoPicker;
   final String? realAuthToken;
   final bool showBottomNav;
+  final bool enablePublicGuestFeed;
 
   const CommunityFeedScreen({
     super.key,
@@ -46,6 +46,7 @@ class CommunityFeedScreen extends StatefulWidget {
     this.photoPicker,
     this.realAuthToken,
     this.showBottomNav = true,
+    this.enablePublicGuestFeed = false,
   });
 
   @override
@@ -63,14 +64,19 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
 
   late final CommunityApiService _apiService;
   String? _activeAuthToken;
+  int? _currentUserId;
   bool _isLoadingRealFeed = false;
   String? _realFeedError;
   List<CommunityPostModel> _realPosts = const [];
+  final Set<String> _pendingLikeIds = <String>{};
+  final Set<String> _pendingSaveIds = <String>{};
 
   bool get _isRealMode {
     final t = _activeAuthToken?.trim();
     return t != null && t.isNotEmpty && !t.startsWith('demo-');
   }
+
+  bool get _usesApiFeed => _isRealMode || widget.enablePublicGuestFeed;
 
   @override
   void initState() {
@@ -89,6 +95,8 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
       _loadRealFeed();
     } else if (widget.storageService != null) {
       _resolveStoredTravelerSession();
+    } else if (widget.enablePublicGuestFeed) {
+      _loadRealFeed();
     }
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -119,30 +127,45 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
           user?.role != 'provider') {
         setState(() {
           _activeAuthToken = token.trim();
+          _currentUserId = int.tryParse(user?.id ?? '');
         });
+        await _loadRealFeed();
+      } else if (widget.enablePublicGuestFeed) {
         await _loadRealFeed();
       }
     } catch (_) {
-      // Remain in Demo Community Mode if storage cannot be read.
+      if (widget.enablePublicGuestFeed && mounted) {
+        await _loadRealFeed();
+      }
     }
   }
 
   Future<void> _loadRealFeed() async {
-    if (!_isRealMode) return;
+    if (!_usesApiFeed) return;
+    if (_selectedTabIndex == 2 && !_isRealMode) {
+      setState(() {
+        _isLoadingRealFeed = false;
+        _realFeedError = null;
+        _realPosts = const [];
+      });
+      return;
+    }
     setState(() {
       _isLoadingRealFeed = true;
       _realFeedError = null;
     });
     try {
-      final res = await _apiService.getFeed(
-        authToken: _activeAuthToken,
-        followingOnly: _selectedTabIndex == 1,
-        hashtag: _selectedHashtag,
-      );
+      final res = _selectedTabIndex == 2
+          ? await _apiService.getSavedPosts(authToken: _activeAuthToken!)
+          : await _apiService.getFeed(
+              authToken: _activeAuthToken,
+              followingOnly: _selectedTabIndex == 1,
+              hashtag: _selectedHashtag,
+            );
       if (!mounted) return;
       setState(() {
         _isLoadingRealFeed = false;
-        _realPosts = res.items.map(_mapApiPost).toList();
+        _realPosts = res.items.map(mapCommunityApiPost).toList();
       });
     } on ApiError catch (e) {
       if (!mounted) return;
@@ -159,42 +182,144 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
     }
   }
 
-  CommunityPostModel _mapApiPost(CommunityApiPost post) {
-    final name = post.author.fullName;
-    final parts = name.split(' ').where((p) => p.isNotEmpty).toList();
-    final initials = parts.length >= 2
-        ? '${parts.first[0]}${parts.last[0]}'.toUpperCase()
-        : (name.isNotEmpty ? name[0].toUpperCase() : 'T');
-
-    return CommunityPostModel(
-      id: post.id.toString(),
-      author: CommunityAuthorModel(
-        id: post.authorId.toString(),
-        name: name,
-        handle: name.toLowerCase().replaceAll(RegExp(r'\s+'), '_'),
-        initials: initials,
-        isVerifiedProvider: post.author.isVerifiedProvider,
-        providerBadgeLabel: post.author.businessName,
-        bio: '',
-        location: post.district ?? post.locationTag ?? 'Sri Lanka',
-        followersCount: 0,
-        followingCount: 0,
-        postCount: 0,
-      ),
-      caption: post.content,
-      hashtags: post.hashtags,
-      location: post.locationTag ?? post.district ?? 'Sri Lanka',
-      imageUrl: post.media.isNotEmpty ? post.media.first.resolvedUrl : null,
-      createdAt: post.createdAt ?? DateTime.now(),
-      likesCount: post.likesCount,
-      commentsCount: post.commentsCount,
-      isLikedByDemoUser: post.isLiked,
-      isSavedByDemoUser: post.isSaved,
+  Future<bool> _ensureTravelerSignedIn(String actionDescription) async {
+    if (_isRealMode) return true;
+    final authed = await TravelerAuthGate.requireLogin(
+      context,
+      actionDescription: actionDescription,
+      storageService: widget.storageService,
     );
+    if (!authed || !mounted) return false;
+    await _resolveStoredTravelerSession();
+    return _isRealMode;
+  }
+
+  Future<void> _toggleRealLike(CommunityPostModel post) async {
+    if (!await _ensureTravelerSignedIn('like community posts')) return;
+    if (!mounted) return;
+    final postId = int.tryParse(post.id);
+    if (postId == null || _pendingLikeIds.contains(post.id)) return;
+
+    final wasLiked = post.isLikedByDemoUser;
+    final optimisticCount = (post.likesCount + (wasLiked ? -1 : 1))
+        .clamp(0, 1 << 30)
+        .toInt();
+
+    setState(() {
+      _pendingLikeIds.add(post.id);
+      _replaceRealPost(
+        post.copyWith(
+          isLikedByDemoUser: !wasLiked,
+          likesCount: optimisticCount,
+        ),
+      );
+    });
+
+    try {
+      final res = wasLiked
+          ? await _apiService.unlikePost(
+              authToken: _activeAuthToken!,
+              postId: postId,
+            )
+          : await _apiService.likePost(
+              authToken: _activeAuthToken!,
+              postId: postId,
+            );
+      if (!mounted) return;
+      setState(() {
+        _replaceRealPost(
+          post.copyWith(
+            isLikedByDemoUser: res.liked,
+            likesCount: res.likesCount,
+          ),
+        );
+      });
+    } on ApiError catch (e) {
+      if (!mounted) return;
+      setState(() => _replaceRealPost(post));
+      if (e.statusCode == 401) {
+        setState(() => _activeAuthToken = null);
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.message)),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _replaceRealPost(post));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Unable to update like right now. Please try again.'),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _pendingLikeIds.remove(post.id));
+      }
+    }
+  }
+
+  Future<void> _toggleRealSave(CommunityPostModel post) async {
+    if (!await _ensureTravelerSignedIn('save community posts')) return;
+    if (!mounted) return;
+    final postId = int.tryParse(post.id);
+    if (postId == null || _pendingSaveIds.contains(post.id)) return;
+
+    final wasSaved = post.isSavedByDemoUser;
+    setState(() {
+      _pendingSaveIds.add(post.id);
+      _replaceRealPost(post.copyWith(isSavedByDemoUser: !wasSaved));
+    });
+
+    try {
+      final res = wasSaved
+          ? await _apiService.unsavePost(
+              authToken: _activeAuthToken!,
+              postId: postId,
+            )
+          : await _apiService.savePost(
+              authToken: _activeAuthToken!,
+              postId: postId,
+            );
+      if (!mounted) return;
+      setState(() {
+        if (_selectedTabIndex == 2 && !res.saved) {
+          _realPosts = _realPosts.where((p) => p.id != post.id).toList();
+        } else {
+          _replaceRealPost(post.copyWith(isSavedByDemoUser: res.saved));
+        }
+      });
+    } on ApiError catch (e) {
+      if (!mounted) return;
+      setState(() => _replaceRealPost(post));
+      if (e.statusCode == 401) {
+        setState(() => _activeAuthToken = null);
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.message)),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _replaceRealPost(post));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Unable to update bookmark right now. Please try again.'),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _pendingSaveIds.remove(post.id));
+      }
+    }
+  }
+
+  void _replaceRealPost(CommunityPostModel updated) {
+    _realPosts = _realPosts
+        .map((p) => p.id == updated.id ? updated : p)
+        .toList();
   }
 
   List<CommunityPostModel> _getCurrentFeedPosts() {
-    if (_isRealMode) {
+    if (_usesApiFeed) {
       return _realPosts;
     }
     switch (_selectedTabIndex) {
@@ -209,11 +334,26 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
     }
   }
 
-  void _onTabSelected(int index) {
+  Future<void> _onTabSelected(int index) async {
     if (_selectedTabIndex == index) return;
+    if (_usesApiFeed && !_isRealMode && (index == 1 || index == 2)) {
+      final authed = await TravelerAuthGate.requireLogin(
+        context,
+        actionDescription: index == 1
+            ? 'view posts from people you follow'
+            : 'view your saved community posts',
+        storageService: widget.storageService,
+      );
+      if (!authed || !mounted) return;
+      await _resolveStoredTravelerSession();
+      if (!mounted) return;
+    }
     setState(() {
       _selectedTabIndex = index;
     });
+    if (_usesApiFeed) {
+      await _loadRealFeed();
+    }
   }
 
   void _onHashtagSelected(String tag) {
@@ -224,13 +364,31 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
         _selectedHashtag = tag;
       }
     });
+    if (_usesApiFeed) {
+      _loadRealFeed();
+    }
   }
 
   void _onOpenSearch() {
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => const CommunitySearchScreen()),
-    ).then((_) => setState(() {}));
+      MaterialPageRoute(
+        builder: (_) => CommunitySearchScreen(
+          usesApiFeed: _usesApiFeed,
+          apiService: _usesApiFeed ? _apiService : null,
+          authToken: _activeAuthToken,
+          currentUserId: _currentUserId,
+          storageService: widget.storageService,
+        ),
+      ),
+    ).then((_) {
+      if (!mounted) return;
+      if (_usesApiFeed) {
+        _loadRealFeed();
+      } else {
+        setState(() {});
+      }
+    });
   }
 
   void _onOpenNotifications() {
@@ -246,9 +404,23 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => CommunityAuthorProfileScreen(authorId: authorId),
+        builder: (_) => CommunityAuthorProfileScreen(
+          authorId: authorId,
+          usesApiFeed: _usesApiFeed,
+          apiService: _usesApiFeed ? _apiService : null,
+          authToken: _activeAuthToken,
+          currentUserId: _currentUserId,
+          storageService: widget.storageService,
+        ),
       ),
-    ).then((_) => setState(() {}));
+    ).then((_) {
+      if (!mounted) return;
+      if (_usesApiFeed) {
+        _loadRealFeed();
+      } else {
+        setState(() {});
+      }
+    });
   }
 
   void _onOpenComments(CommunityPostModel post) {
@@ -259,7 +431,21 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
       builder: (_) => CommunityCommentsSheet(
         postId: post.id,
         initialComments: post.comments,
-        onCommentsCountChanged: (_) => setState(() {}),
+        usesApiFeed: _usesApiFeed,
+        apiService: _usesApiFeed ? _apiService : null,
+        authToken: _activeAuthToken,
+        currentUserId: _currentUserId,
+        storageService: widget.storageService,
+        onCommentsCountChanged: (count) {
+          if (!mounted) return;
+          if (_usesApiFeed) {
+            setState(() {
+              _replaceRealPost(post.copyWith(commentsCount: count));
+            });
+          } else {
+            setState(() {});
+          }
+        },
       ),
     );
   }
@@ -547,14 +733,14 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
 
               // 4. Community Posts Feed
               Expanded(
-                child: _isRealMode && _isLoadingRealFeed && posts.isEmpty
+                child: _usesApiFeed && _isLoadingRealFeed && posts.isEmpty
                     ? const Center(
                         key: Key('community_real_loading'),
                         child: CircularProgressIndicator(
                           color: Color(0xFF073B91),
                         ),
                       )
-                    : _isRealMode && _realFeedError != null && posts.isEmpty
+                    : _usesApiFeed && _realFeedError != null && posts.isEmpty
                         ? Center(
                             key: const Key('community_real_error'),
                             child: Padding(
@@ -583,7 +769,7 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
                             ? _buildEmptyState()
                             : RefreshIndicator(
                                 onRefresh: () async {
-                                  if (_isRealMode) {
+                                  if (_usesApiFeed) {
                                     await _loadRealFeed();
                                   } else {
                                     setState(() {});
@@ -599,11 +785,19 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
                             final post = posts[index];
                             return CommunityPostCard(
                               post: post,
-                              onLike: () {
+                              onLike: () async {
+                                if (_usesApiFeed) {
+                                  await _toggleRealLike(post);
+                                  return;
+                                }
                                 _demoService.toggleLike(post.id);
                                 setState(() {});
                               },
-                              onSave: () {
+                              onSave: () async {
+                                if (_usesApiFeed) {
+                                  await _toggleRealSave(post);
+                                  return;
+                                }
                                 _demoService.toggleSave(post.id);
                                 setState(() {});
                               },

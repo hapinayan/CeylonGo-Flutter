@@ -279,6 +279,54 @@ class RentalVehicleApiService {
     }
   }
 
+  /// Fetches the authenticated traveler's driving license & category eligibility
+  /// (`GET /api/v1/rental-eligibility/me`).
+  Future<RentalEligibilityModel> getMyEligibility() async {
+    final token = await _requireTravelerToken();
+    final uri = Uri.parse(ApiConstants.rentalEligibilityMeEndpoint);
+    final decoded = await _send(
+      () => _client
+          .get(uri, headers: ApiConstants.authHeaders(token))
+          .timeout(timeoutDuration),
+      expectedStatuses: const {200},
+    );
+    if (decoded is! Map<String, dynamic>) {
+      throw _invalidResponseError();
+    }
+    try {
+      return RentalEligibilityModel.fromJson(decoded);
+    } on FormatException {
+      throw _invalidResponseError();
+    }
+  }
+
+  /// Submits or resubmits traveler driving license details
+  /// (`POST /api/v1/rental-eligibility/license`). Resets status to `pending`.
+  Future<RentalEligibilityModel> submitDrivingLicense(
+    RentalEligibilitySubmitPayload payload,
+  ) async {
+    final token = await _requireTravelerToken();
+    final uri = Uri.parse(ApiConstants.rentalEligibilityLicenseEndpoint);
+    final decoded = await _send(
+      () => _client
+          .post(
+            uri,
+            headers: ApiConstants.authHeaders(token),
+            body: jsonEncode(payload.toJson()),
+          )
+          .timeout(timeoutDuration),
+      expectedStatuses: const {200, 201},
+    );
+    if (decoded is! Map<String, dynamic>) {
+      throw _invalidResponseError();
+    }
+    try {
+      return RentalEligibilityModel.fromJson(decoded);
+    } on FormatException {
+      throw _invalidResponseError();
+    }
+  }
+
   Future<dynamic> _send(
     Future<http.Response> Function() requestFn, {
     required Set<int> expectedStatuses,

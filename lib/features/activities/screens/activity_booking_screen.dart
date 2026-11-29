@@ -36,6 +36,7 @@ class _ActivityBookingScreenState extends State<ActivityBookingScreen> {
 
   int? _selectedSlotId;
   int _participants = 1;
+  String _paymentMethod = 'pay_at_location';
   bool _submitting = false;
   String? _errorMessage;
   String? _infoMessage;
@@ -83,6 +84,18 @@ class _ActivityBookingScreenState extends State<ActivityBookingScreen> {
         _loadingSlots = false;
       });
     }
+  }
+
+  String _formatSlotWindow(DateTime start, DateTime end) {
+    final s = start.toLocal();
+    final e = end.toLocal();
+    final date =
+        '${s.year.toString().padLeft(4, '0')}-${s.month.toString().padLeft(2, '0')}-${s.day.toString().padLeft(2, '0')}';
+    final sTime =
+        '${s.hour.toString().padLeft(2, '0')}:${s.minute.toString().padLeft(2, '0')}';
+    final eTime =
+        '${e.hour.toString().padLeft(2, '0')}:${e.minute.toString().padLeft(2, '0')}';
+    return '$date • $sTime – $eTime';
   }
 
   ActivitySlotAvailabilityModel? get _selectedSlot {
@@ -148,7 +161,7 @@ class _ActivityBookingScreenState extends State<ActivityBookingScreen> {
         ActivityBookingCreatePayload(
           activitySlotId: slot.id,
           participants: _participants,
-          paymentMethod: 'pay_at_location',
+          paymentMethod: _paymentMethod,
         ),
       );
       if (!mounted) return;
@@ -284,16 +297,28 @@ class _ActivityBookingScreenState extends State<ActivityBookingScreen> {
                   ),
                 )
               : _slots.isEmpty
-                  ? const Center(
+                  ? Center(
                       child: Padding(
-                        padding: EdgeInsets.all(24),
-                        child: Text(
-                          'No upcoming sessions available for this activity.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontFamily: 'Inter',
-                            color: AppTheme.textSecondary,
-                          ),
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Text(
+                              'No upcoming sessions available for this activity.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontFamily: 'Inter',
+                                color: AppTheme.textSecondary,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            OutlinedButton.icon(
+                              key: const Key('activity_slots_empty_refresh_btn'),
+                              onPressed: _loadSlots,
+                              icon: const Icon(Icons.refresh_rounded, size: 18),
+                              label: const Text('Refresh Sessions'),
+                            ),
+                          ],
                         ),
                       ),
                     )
@@ -356,7 +381,10 @@ class _ActivityBookingScreenState extends State<ActivityBookingScreen> {
                                             CrossAxisAlignment.start,
                                         children: [
                                           Text(
-                                            '${slot.startsAt} → ${slot.endsAt}',
+                                            _formatSlotWindow(
+                                              slot.startsAt,
+                                              slot.endsAt,
+                                            ),
                                             style: const TextStyle(
                                               fontFamily: 'Inter',
                                               fontSize: 13,
@@ -429,7 +457,32 @@ class _ActivityBookingScreenState extends State<ActivityBookingScreen> {
                               ),
                             ],
                           ),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 10),
+                          DropdownButtonFormField<String>(
+                            key: const Key('activity_payment_method_dropdown'),
+                            initialValue: _paymentMethod,
+                            decoration: const InputDecoration(
+                              labelText: 'Payment Method',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                            items: const [
+                              DropdownMenuItem(
+                                value: 'pay_at_location',
+                                child: Text('Pay at Location'),
+                              ),
+                              DropdownMenuItem(
+                                value: 'online',
+                                child: Text('Online Payment'),
+                              ),
+                            ],
+                            onChanged: (val) {
+                              if (val != null) {
+                                setState(() => _paymentMethod = val);
+                              }
+                            },
+                          ),
+                          const SizedBox(height: 10),
                           Container(
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
@@ -438,7 +491,7 @@ class _ActivityBookingScreenState extends State<ActivityBookingScreen> {
                               border: Border.all(color: AppTheme.borderSlate),
                             ),
                             child: const Text(
-                              'Payment Method: Pay at Location (Server calculates final price at confirmation)',
+                              'Server calculates final price and currency upon booking confirmation.',
                               style: TextStyle(
                                 fontFamily: 'Inter',
                                 fontSize: 12.5,

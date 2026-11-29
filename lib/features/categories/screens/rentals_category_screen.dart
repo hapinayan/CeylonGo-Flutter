@@ -5,6 +5,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/ceylongo_network_image.dart';
 import '../../auth/models/api_error.dart';
 import '../../vehicle_rentals/models/rental_vehicle_models.dart';
+import '../../vehicle_rentals/screens/rental_license_verification_screen.dart';
 import '../../vehicle_rentals/screens/rental_vehicle_booking_screen.dart';
 import '../../vehicle_rentals/screens/rental_vehicle_detail_screen.dart';
 import '../../vehicle_rentals/services/rental_vehicle_api_service.dart';
@@ -168,6 +169,27 @@ class _RentalsCategoryScreenState extends State<RentalsCategoryScreen> {
             color: AppTheme.primaryNavy,
           ),
         ),
+        actions: [
+          TextButton.icon(
+            key: const Key('rentals_license_verification_btn'),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => RentalLicenseVerificationScreen(
+                    rentalService: _service,
+                    storageService: _storageService,
+                  ),
+                ),
+              );
+            },
+            icon: const Icon(Icons.badge_outlined, size: 18),
+            label: const Text('License'),
+            style: TextButton.styleFrom(
+              foregroundColor: AppTheme.primaryNavy,
+            ),
+          ),
+        ],
       ),
       body: Column(
         children: [

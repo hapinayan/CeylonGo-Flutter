@@ -4,6 +4,9 @@
 import 'dart:typed_data';
 
 import '../../../core/constants/api_constants.dart';
+import 'community_author_model.dart';
+import 'community_comment_model.dart';
+import 'community_post_model.dart';
 
 class CommunityMediaValidationException implements Exception {
   final String message;
@@ -358,5 +361,496 @@ class CommunityApiFeedResponse {
       hasNext: json['has_next'] == true,
     );
   }
+}
+
+class CommunityLikeResponseModel {
+  final int postId;
+  final bool liked;
+  final int likesCount;
+
+  const CommunityLikeResponseModel({
+    required this.postId,
+    required this.liked,
+    required this.likesCount,
+  });
+
+  factory CommunityLikeResponseModel.fromJson(Map<String, dynamic> json) {
+    final postId = (json['post_id'] as num?)?.toInt();
+    if (postId == null || postId <= 0) {
+      throw const FormatException('Missing post_id in like response.');
+    }
+    return CommunityLikeResponseModel(
+      postId: postId,
+      liked: json['liked'] == true,
+      likesCount: (json['likes_count'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class CommunitySaveResponseModel {
+  final int postId;
+  final bool saved;
+
+  const CommunitySaveResponseModel({
+    required this.postId,
+    required this.saved,
+  });
+
+  factory CommunitySaveResponseModel.fromJson(Map<String, dynamic> json) {
+    final postId = (json['post_id'] as num?)?.toInt();
+    if (postId == null || postId <= 0) {
+      throw const FormatException('Missing post_id in save response.');
+    }
+    return CommunitySaveResponseModel(
+      postId: postId,
+      saved: json['saved'] == true,
+    );
+  }
+}
+
+class CommunityApiCommentModel {
+  final int id;
+  final int postId;
+  final int authorId;
+  final CommunityApiAuthor author;
+  final int? parentCommentId;
+  final String content;
+  final bool isRedacted;
+  final int replyCount;
+  final List<CommunityApiCommentModel> replies;
+  final DateTime? createdAt;
+  final DateTime? updatedAt;
+
+  const CommunityApiCommentModel({
+    required this.id,
+    required this.postId,
+    required this.authorId,
+    required this.author,
+    this.parentCommentId,
+    required this.content,
+    required this.isRedacted,
+    required this.replyCount,
+    required this.replies,
+    this.createdAt,
+    this.updatedAt,
+  });
+
+  factory CommunityApiCommentModel.fromJson(Map<String, dynamic> json) {
+    final id = (json['id'] as num?)?.toInt();
+    if (id == null || id <= 0) {
+      throw const FormatException('Missing comment ID in comment response.');
+    }
+    final rawReplies = json['replies'];
+    final repliesList = <CommunityApiCommentModel>[];
+    if (rawReplies is List) {
+      for (final item in rawReplies) {
+        if (item is Map) {
+          repliesList.add(
+            CommunityApiCommentModel.fromJson(Map<String, dynamic>.from(item)),
+          );
+        }
+      }
+    }
+    final rawAuthor = json['author'];
+    return CommunityApiCommentModel(
+      id: id,
+      postId: (json['post_id'] as num?)?.toInt() ?? 0,
+      authorId: (json['author_id'] as num?)?.toInt() ?? 0,
+      author: CommunityApiAuthor.fromJson(
+        rawAuthor is Map ? Map<String, dynamic>.from(rawAuthor) : null,
+      ),
+      parentCommentId: (json['parent_comment_id'] as num?)?.toInt(),
+      content: (json['content'] as String?) ?? '',
+      isRedacted: json['is_redacted'] == true,
+      replyCount: (json['reply_count'] as num?)?.toInt() ?? repliesList.length,
+      replies: repliesList,
+      createdAt: json['created_at'] is String
+          ? DateTime.tryParse(json['created_at'] as String)
+          : null,
+      updatedAt: json['updated_at'] is String
+          ? DateTime.tryParse(json['updated_at'] as String)
+          : null,
+    );
+  }
+}
+
+class CommunityCommentListResponseModel {
+  final int postId;
+  final List<CommunityApiCommentModel> items;
+  final int total;
+  final int totalCommentsOnPost;
+  final int page;
+  final int pageSize;
+  final int totalPages;
+  final bool hasNext;
+  final bool hasPrevious;
+
+  const CommunityCommentListResponseModel({
+    required this.postId,
+    required this.items,
+    required this.total,
+    required this.totalCommentsOnPost,
+    required this.page,
+    required this.pageSize,
+    required this.totalPages,
+    required this.hasNext,
+    required this.hasPrevious,
+  });
+
+  factory CommunityCommentListResponseModel.fromJson(Map<String, dynamic> json) {
+    final rawItems = json['items'];
+    if (rawItems is! List) {
+      throw const FormatException('Missing items in comments response.');
+    }
+    final items = rawItems
+        .whereType<Map>()
+        .map((e) => CommunityApiCommentModel.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
+    return CommunityCommentListResponseModel(
+      postId: (json['post_id'] as num?)?.toInt() ?? 0,
+      items: items,
+      total: (json['total'] as num?)?.toInt() ?? items.length,
+      totalCommentsOnPost:
+          (json['total_comments_on_post'] as num?)?.toInt() ?? items.length,
+      page: (json['page'] as num?)?.toInt() ?? 1,
+      pageSize: (json['page_size'] as num?)?.toInt() ?? 20,
+      totalPages: (json['total_pages'] as num?)?.toInt() ?? 1,
+      hasNext: json['has_next'] == true,
+      hasPrevious: json['has_previous'] == true,
+    );
+  }
+}
+
+class CommunityCommentDeleteResponseModel {
+  final bool deleted;
+  final int commentId;
+  final int postId;
+  final int commentsCount;
+  final String deletionMode;
+  final String detail;
+
+  const CommunityCommentDeleteResponseModel({
+    required this.deleted,
+    required this.commentId,
+    required this.postId,
+    required this.commentsCount,
+    required this.deletionMode,
+    required this.detail,
+  });
+
+  factory CommunityCommentDeleteResponseModel.fromJson(
+    Map<String, dynamic> json,
+  ) {
+    return CommunityCommentDeleteResponseModel(
+      deleted: json['deleted'] != false,
+      commentId: (json['comment_id'] as num?)?.toInt() ?? 0,
+      postId: (json['post_id'] as num?)?.toInt() ?? 0,
+      commentsCount: (json['comments_count'] as num?)?.toInt() ?? 0,
+      deletionMode: (json['deletion_mode'] as String?) ?? 'hard_deleted',
+      detail: (json['detail'] as String?) ?? 'Comment deleted.',
+    );
+  }
+}
+
+class CommunityPersonSearchResultModel {
+  final int id;
+  final String fullName;
+  final String role;
+  final bool isVerifiedProvider;
+  final String? businessName;
+  final String? providerType;
+  final String? district;
+  final int postsCount;
+  final int followersCount;
+  final bool isFollowing;
+
+  const CommunityPersonSearchResultModel({
+    required this.id,
+    required this.fullName,
+    required this.role,
+    required this.isVerifiedProvider,
+    this.businessName,
+    this.providerType,
+    this.district,
+    required this.postsCount,
+    required this.followersCount,
+    required this.isFollowing,
+  });
+
+  factory CommunityPersonSearchResultModel.fromJson(Map<String, dynamic> json) {
+    final id = (json['id'] as num?)?.toInt();
+    if (id == null || id <= 0) {
+      throw const FormatException('Missing valid user ID in person search result.');
+    }
+    return CommunityPersonSearchResultModel(
+      id: id,
+      fullName: (json['full_name'] as String?)?.trim().isNotEmpty == true
+          ? (json['full_name'] as String).trim()
+          : 'CeylonGo Traveler',
+      role: (json['role'] as String?) ?? 'traveler',
+      isVerifiedProvider: json['is_verified_provider'] == true,
+      businessName: json['business_name'] as String?,
+      providerType: json['provider_type'] as String?,
+      district: json['district'] as String?,
+      postsCount: (json['posts_count'] as num?)?.toInt() ?? 0,
+      followersCount: (json['followers_count'] as num?)?.toInt() ?? 0,
+      isFollowing: json['is_following'] == true,
+    );
+  }
+}
+
+class CommunityHashtagModel {
+  final String tag;
+  final int usageCount;
+
+  const CommunityHashtagModel({
+    required this.tag,
+    required this.usageCount,
+  });
+
+  factory CommunityHashtagModel.fromJson(Map<String, dynamic> json) {
+    final rawTag = (json['tag'] as String?)?.trim() ?? '';
+    final normalized = rawTag.isEmpty
+        ? ''
+        : (rawTag.startsWith('#') ? rawTag : '#$rawTag');
+    return CommunityHashtagModel(
+      tag: normalized,
+      usageCount: (json['usage_count'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class CommunitySearchResponseModel {
+  final String query;
+  final String searchType;
+  final int page;
+  final int pageSize;
+  final List<CommunityApiPost> posts;
+  final int postsTotal;
+  final List<CommunityPersonSearchResultModel> people;
+  final int peopleTotal;
+  final List<CommunityHashtagModel> hashtags;
+  final int hashtagsTotal;
+
+  const CommunitySearchResponseModel({
+    required this.query,
+    required this.searchType,
+    required this.page,
+    required this.pageSize,
+    required this.posts,
+    required this.postsTotal,
+    required this.people,
+    required this.peopleTotal,
+    required this.hashtags,
+    required this.hashtagsTotal,
+  });
+
+  factory CommunitySearchResponseModel.fromJson(Map<String, dynamic> json) {
+    final rawPosts = json['posts'];
+    final posts = rawPosts is List
+        ? rawPosts
+            .whereType<Map>()
+            .map((e) => CommunityApiPost.fromJson(Map<String, dynamic>.from(e)))
+            .toList()
+        : const <CommunityApiPost>[];
+
+    final rawPeople = json['people'];
+    final people = rawPeople is List
+        ? rawPeople
+            .whereType<Map>()
+            .map(
+              (e) => CommunityPersonSearchResultModel.fromJson(
+                Map<String, dynamic>.from(e),
+              ),
+            )
+            .toList()
+        : const <CommunityPersonSearchResultModel>[];
+
+    final rawHashtags = json['hashtags'];
+    final hashtags = rawHashtags is List
+        ? rawHashtags
+            .whereType<Map>()
+            .map((e) => CommunityHashtagModel.fromJson(Map<String, dynamic>.from(e)))
+            .where((h) => h.tag.isNotEmpty)
+            .toList()
+        : const <CommunityHashtagModel>[];
+
+    return CommunitySearchResponseModel(
+      query: (json['query'] as String?) ?? '',
+      searchType: (json['search_type'] as String?) ?? 'all',
+      page: (json['page'] as num?)?.toInt() ?? 1,
+      pageSize: (json['page_size'] as num?)?.toInt() ?? 20,
+      posts: posts,
+      postsTotal: (json['posts_total'] as num?)?.toInt() ?? posts.length,
+      people: people,
+      peopleTotal: (json['people_total'] as num?)?.toInt() ?? people.length,
+      hashtags: hashtags,
+      hashtagsTotal: (json['hashtags_total'] as num?)?.toInt() ?? hashtags.length,
+    );
+  }
+}
+
+class CommunityProfileResponseModel {
+  final int id;
+  final String fullName;
+  final String role;
+  final bool isVerifiedProvider;
+  final String? businessName;
+  final String? providerType;
+  final String? district;
+  final int postsCount;
+  final int followersCount;
+  final int followingCount;
+  final bool isFollowing;
+  final DateTime? createdAt;
+  final CommunityApiFeedResponse posts;
+
+  const CommunityProfileResponseModel({
+    required this.id,
+    required this.fullName,
+    required this.role,
+    required this.isVerifiedProvider,
+    this.businessName,
+    this.providerType,
+    this.district,
+    required this.postsCount,
+    required this.followersCount,
+    required this.followingCount,
+    required this.isFollowing,
+    this.createdAt,
+    required this.posts,
+  });
+
+  factory CommunityProfileResponseModel.fromJson(Map<String, dynamic> json) {
+    final id = (json['id'] as num?)?.toInt();
+    if (id == null || id <= 0) {
+      throw const FormatException('Missing valid user ID in profile response.');
+    }
+    final rawPosts = json['posts'];
+    if (rawPosts is! Map) {
+      throw const FormatException('Missing posts in profile response.');
+    }
+    return CommunityProfileResponseModel(
+      id: id,
+      fullName: (json['full_name'] as String?)?.trim().isNotEmpty == true
+          ? (json['full_name'] as String).trim()
+          : 'CeylonGo Traveler',
+      role: (json['role'] as String?) ?? 'traveler',
+      isVerifiedProvider: json['is_verified_provider'] == true,
+      businessName: json['business_name'] as String?,
+      providerType: json['provider_type'] as String?,
+      district: json['district'] as String?,
+      postsCount: (json['posts_count'] as num?)?.toInt() ?? 0,
+      followersCount: (json['followers_count'] as num?)?.toInt() ?? 0,
+      followingCount: (json['following_count'] as num?)?.toInt() ?? 0,
+      isFollowing: json['is_following'] == true,
+      createdAt: json['created_at'] is String
+          ? DateTime.tryParse(json['created_at'] as String)
+          : null,
+      posts: CommunityApiFeedResponse.fromJson(
+        Map<String, dynamic>.from(rawPosts),
+      ),
+    );
+  }
+}
+
+class CommunityFollowResponseModel {
+  final int targetUserId;
+  final bool following;
+  final int followersCount;
+  final int followingCount;
+
+  const CommunityFollowResponseModel({
+    required this.targetUserId,
+    required this.following,
+    required this.followersCount,
+    required this.followingCount,
+  });
+
+  factory CommunityFollowResponseModel.fromJson(Map<String, dynamic> json) {
+    final targetId = (json['target_user_id'] as num?)?.toInt();
+    if (targetId == null || targetId <= 0) {
+      throw const FormatException('Missing target_user_id in follow response.');
+    }
+    return CommunityFollowResponseModel(
+      targetUserId: targetId,
+      following: json['following'] == true,
+      followersCount: (json['followers_count'] as num?)?.toInt() ?? 0,
+      followingCount: (json['following_count'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+String _initialsFromName(String name) {
+  final parts = name.trim().split(' ').where((p) => p.isNotEmpty).toList();
+  if (parts.length >= 2) {
+    return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
+  }
+  return name.trim().isNotEmpty ? name.trim()[0].toUpperCase() : 'T';
+}
+
+/// Maps a FastAPI [CommunityApiPost] into the UI [CommunityPostModel].
+CommunityPostModel mapCommunityApiPost(CommunityApiPost post) {
+  final name = post.author.fullName;
+  return CommunityPostModel(
+    id: post.id.toString(),
+    author: CommunityAuthorModel(
+      id: post.authorId.toString(),
+      name: name,
+      handle: name.toLowerCase().replaceAll(RegExp(r'\s+'), '_'),
+      initials: _initialsFromName(name),
+      isVerifiedProvider: post.author.isVerifiedProvider,
+      providerBadgeLabel: post.author.businessName,
+      bio: '',
+      location: post.district ?? post.locationTag ?? 'Sri Lanka',
+      followersCount: 0,
+      followingCount: 0,
+      postCount: 0,
+    ),
+    caption: post.content,
+    hashtags: post.hashtags,
+    location: post.locationTag ?? post.district ?? 'Sri Lanka',
+    imageUrl: post.media.isNotEmpty ? post.media.first.resolvedUrl : null,
+    createdAt: post.createdAt ?? DateTime.now(),
+    likesCount: post.likesCount,
+    commentsCount: post.commentsCount,
+    isLikedByDemoUser: post.isLiked,
+    isSavedByDemoUser: post.isSaved,
+  );
+}
+
+/// Flattens threaded [CommunityApiCommentModel] items into UI [CommunityCommentModel] rows.
+List<CommunityCommentModel> flattenCommunityApiComments(
+  List<CommunityApiCommentModel> items,
+) {
+  final result = <CommunityCommentModel>[];
+
+  void visit(
+    CommunityApiCommentModel comment, {
+    String? parentAuthorName,
+  }) {
+    result.add(
+      CommunityCommentModel(
+        id: comment.id.toString(),
+        postId: comment.postId.toString(),
+        authorId: comment.authorId.toString(),
+        authorName: comment.author.fullName,
+        authorInitials: _initialsFromName(comment.author.fullName),
+        isVerified: comment.author.isVerifiedProvider,
+        text: comment.content,
+        createdAt: comment.createdAt ?? DateTime.now(),
+        replyToCommentId: comment.parentCommentId?.toString(),
+        replyToAuthorName: parentAuthorName,
+      ),
+    );
+    for (final reply in comment.replies) {
+      visit(reply, parentAuthorName: comment.author.fullName);
+    }
+  }
+
+  for (final item in items) {
+    visit(item);
+  }
+  return result;
 }
 

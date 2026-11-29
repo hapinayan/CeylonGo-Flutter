@@ -196,6 +196,319 @@ class CommunityApiService {
     );
   }
 
+  /// Idempotent like (`PUT /api/v1/community/posts/{post_id}/like`).
+  Future<CommunityLikeResponseModel> likePost({
+    required String authToken,
+    required int postId,
+  }) async {
+    _ensureAuthToken(authToken);
+    final uri = Uri.parse(ApiConstants.communityPostLikeEndpoint(postId));
+    final data = await _sendJsonRequest(
+      () => _client
+          .put(uri, headers: ApiConstants.authHeaders(authToken.trim()))
+          .timeout(timeoutDuration),
+      expectedStatuses: const {200},
+    );
+    try {
+      return CommunityLikeResponseModel.fromJson(data);
+    } on FormatException {
+      throw _invalidResponseError();
+    }
+  }
+
+  /// Idempotent unlike (`DELETE /api/v1/community/posts/{post_id}/like`).
+  Future<CommunityLikeResponseModel> unlikePost({
+    required String authToken,
+    required int postId,
+  }) async {
+    _ensureAuthToken(authToken);
+    final uri = Uri.parse(ApiConstants.communityPostLikeEndpoint(postId));
+    final data = await _sendJsonRequest(
+      () => _client
+          .delete(uri, headers: ApiConstants.authHeaders(authToken.trim()))
+          .timeout(timeoutDuration),
+      expectedStatuses: const {200},
+    );
+    try {
+      return CommunityLikeResponseModel.fromJson(data);
+    } on FormatException {
+      throw _invalidResponseError();
+    }
+  }
+
+  /// Idempotent bookmark save (`PUT /api/v1/community/posts/{post_id}/save`).
+  Future<CommunitySaveResponseModel> savePost({
+    required String authToken,
+    required int postId,
+  }) async {
+    _ensureAuthToken(authToken);
+    final uri = Uri.parse(ApiConstants.communityPostSaveEndpoint(postId));
+    final data = await _sendJsonRequest(
+      () => _client
+          .put(uri, headers: ApiConstants.authHeaders(authToken.trim()))
+          .timeout(timeoutDuration),
+      expectedStatuses: const {200},
+    );
+    try {
+      return CommunitySaveResponseModel.fromJson(data);
+    } on FormatException {
+      throw _invalidResponseError();
+    }
+  }
+
+  /// Idempotent bookmark unsave (`DELETE /api/v1/community/posts/{post_id}/save`).
+  Future<CommunitySaveResponseModel> unsavePost({
+    required String authToken,
+    required int postId,
+  }) async {
+    _ensureAuthToken(authToken);
+    final uri = Uri.parse(ApiConstants.communityPostSaveEndpoint(postId));
+    final data = await _sendJsonRequest(
+      () => _client
+          .delete(uri, headers: ApiConstants.authHeaders(authToken.trim()))
+          .timeout(timeoutDuration),
+      expectedStatuses: const {200},
+    );
+    try {
+      return CommunitySaveResponseModel.fromJson(data);
+    } on FormatException {
+      throw _invalidResponseError();
+    }
+  }
+
+  /// Fetches authenticated caller's saved posts (`GET /api/v1/community/saved`).
+  Future<CommunityApiFeedResponse> getSavedPosts({
+    required String authToken,
+    int page = 1,
+    int pageSize = 20,
+  }) async {
+    _ensureAuthToken(authToken);
+    final uri = Uri.parse(ApiConstants.communitySavedEndpoint).replace(
+      queryParameters: {
+        'page': page.toString(),
+        'page_size': pageSize.toString(),
+      },
+    );
+    final data = await _sendJsonRequest(
+      () => _client
+          .get(uri, headers: ApiConstants.authHeaders(authToken.trim()))
+          .timeout(timeoutDuration),
+      expectedStatuses: const {200},
+    );
+    try {
+      return CommunityApiFeedResponse.fromJson(data);
+    } on FormatException {
+      throw _invalidResponseError();
+    }
+  }
+
+  /// Fetches paginated comments for a published post (`GET /api/v1/community/posts/{post_id}/comments`).
+  Future<CommunityCommentListResponseModel> getPostComments({
+    required int postId,
+    String? authToken,
+    int page = 1,
+    int pageSize = 20,
+    int? parentCommentId,
+  }) async {
+    final query = <String, String>{
+      'page': page.toString(),
+      'page_size': pageSize.toString(),
+    };
+    if (parentCommentId != null && parentCommentId > 0) {
+      query['parent_comment_id'] = parentCommentId.toString();
+    }
+    final uri = Uri.parse(
+      ApiConstants.communityPostCommentsEndpoint(postId),
+    ).replace(queryParameters: query);
+
+    final data = await _sendJsonRequest(
+      () => _client
+          .get(uri, headers: _optionalHeaders(authToken))
+          .timeout(timeoutDuration),
+      expectedStatuses: const {200},
+    );
+    try {
+      return CommunityCommentListResponseModel.fromJson(data);
+    } on FormatException {
+      throw _invalidResponseError();
+    }
+  }
+
+  /// Creates a comment or threaded reply (`POST /api/v1/community/posts/{post_id}/comments`).
+  Future<CommunityApiCommentModel> createComment({
+    required String authToken,
+    required int postId,
+    required String content,
+    int? parentCommentId,
+  }) async {
+    _ensureAuthToken(authToken);
+    final trimmedContent = content.trim();
+    if (trimmedContent.isEmpty) {
+      throw const ApiError(
+        statusCode: 400,
+        code: 'VALIDATION_ERROR',
+        message: 'Comment content cannot be empty.',
+      );
+    }
+    final uri = Uri.parse(ApiConstants.communityPostCommentsEndpoint(postId));
+    final body = <String, dynamic>{'content': trimmedContent};
+    if (parentCommentId != null && parentCommentId > 0) {
+      body['parent_comment_id'] = parentCommentId;
+    }
+
+    final data = await _sendJsonRequest(
+      () => _client
+          .post(
+            uri,
+            headers: ApiConstants.authHeaders(authToken.trim()),
+            body: jsonEncode(body),
+          )
+          .timeout(timeoutDuration),
+      expectedStatuses: const {200, 201},
+    );
+    try {
+      return CommunityApiCommentModel.fromJson(data);
+    } on FormatException {
+      throw _invalidResponseError();
+    }
+  }
+
+  /// Deletes caller's own comment (`DELETE /api/v1/community/comments/{comment_id}`).
+  Future<CommunityCommentDeleteResponseModel> deleteComment({
+    required String authToken,
+    required int commentId,
+  }) async {
+    _ensureAuthToken(authToken);
+    final uri = Uri.parse(ApiConstants.communityCommentEndpoint(commentId));
+    final data = await _sendJsonRequest(
+      () => _client
+          .delete(uri, headers: ApiConstants.authHeaders(authToken.trim()))
+          .timeout(timeoutDuration),
+      expectedStatuses: const {200},
+    );
+    try {
+      return CommunityCommentDeleteResponseModel.fromJson(data);
+    } on FormatException {
+      throw _invalidResponseError();
+    }
+  }
+
+  /// Searches community posts, people, and hashtags (`GET /api/v1/community/search`).
+  Future<CommunitySearchResponseModel> searchCommunity({
+    required String query,
+    String type = 'all',
+    String? district,
+    int page = 1,
+    int pageSize = 20,
+    String? authToken,
+  }) async {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) {
+      throw const ApiError(
+        statusCode: 400,
+        code: 'VALIDATION_ERROR',
+        message: 'Enter a search term to search community posts or people.',
+      );
+    }
+    final queryParams = <String, String>{
+      'q': trimmed,
+      'type': type,
+      'page': page.toString(),
+      'page_size': pageSize.toString(),
+    };
+    if (district != null && district.trim().isNotEmpty) {
+      queryParams['district'] = district.trim();
+    }
+    final uri = Uri.parse(ApiConstants.communitySearchEndpoint).replace(
+      queryParameters: queryParams,
+    );
+    final data = await _sendJsonRequest(
+      () => _client
+          .get(uri, headers: _optionalHeaders(authToken))
+          .timeout(timeoutDuration),
+      expectedStatuses: const {200},
+    );
+    try {
+      return CommunitySearchResponseModel.fromJson(data);
+    } on FormatException {
+      throw _invalidResponseError();
+    }
+  }
+
+  /// Fetches a public community profile (`GET /api/v1/community/profiles/{user_id}`).
+  Future<CommunityProfileResponseModel> getPublicProfile({
+    required int userId,
+    int page = 1,
+    int pageSize = 20,
+    String? authToken,
+  }) async {
+    final uri = Uri.parse(ApiConstants.communityProfileEndpoint(userId)).replace(
+      queryParameters: {
+        'page': page.toString(),
+        'page_size': pageSize.toString(),
+      },
+    );
+    final data = await _sendJsonRequest(
+      () => _client
+          .get(uri, headers: _optionalHeaders(authToken))
+          .timeout(timeoutDuration),
+      expectedStatuses: const {200},
+    );
+    try {
+      return CommunityProfileResponseModel.fromJson(data);
+    } on FormatException {
+      throw _invalidResponseError();
+    }
+  }
+
+  /// Idempotent follow (`PUT /api/v1/community/profiles/{user_id}/follow`).
+  Future<CommunityFollowResponseModel> followUser({
+    required String authToken,
+    required int userId,
+  }) async {
+    _ensureAuthToken(authToken);
+    final uri = Uri.parse(ApiConstants.communityProfileFollowEndpoint(userId));
+    final data = await _sendJsonRequest(
+      () => _client
+          .put(uri, headers: ApiConstants.authHeaders(authToken.trim()))
+          .timeout(timeoutDuration),
+      expectedStatuses: const {200},
+    );
+    try {
+      return CommunityFollowResponseModel.fromJson(data);
+    } on FormatException {
+      throw _invalidResponseError();
+    }
+  }
+
+  /// Idempotent unfollow (`DELETE /api/v1/community/profiles/{user_id}/follow`).
+  Future<CommunityFollowResponseModel> unfollowUser({
+    required String authToken,
+    required int userId,
+  }) async {
+    _ensureAuthToken(authToken);
+    final uri = Uri.parse(ApiConstants.communityProfileFollowEndpoint(userId));
+    final data = await _sendJsonRequest(
+      () => _client
+          .delete(uri, headers: ApiConstants.authHeaders(authToken.trim()))
+          .timeout(timeoutDuration),
+      expectedStatuses: const {200},
+    );
+    try {
+      return CommunityFollowResponseModel.fromJson(data);
+    } on FormatException {
+      throw _invalidResponseError();
+    }
+  }
+
+  Map<String, String> _optionalHeaders(String? authToken) {
+    final trimmed = authToken?.trim() ?? '';
+    if (trimmed.isNotEmpty && !trimmed.startsWith('demo-')) {
+      return ApiConstants.authHeaders(trimmed);
+    }
+    return ApiConstants.defaultHeaders;
+  }
+
   Future<Map<String, dynamic>> _sendJsonRequest(
     Future<http.Response> Function() send, {
     required Set<int> expectedStatuses,
