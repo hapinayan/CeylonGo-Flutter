@@ -18,11 +18,13 @@ import '../widgets/category_page_scaffold.dart';
 class HomestaysCategoryScreen extends StatefulWidget {
   final HomestayApiService? homestayService;
   final SecureStorageService? storageService;
+  final String? initialDestination;
 
   const HomestaysCategoryScreen({
     super.key,
     this.homestayService,
     this.storageService,
+    this.initialDestination,
   });
 
   @override
@@ -59,6 +61,16 @@ class _HomestaysCategoryScreenState extends State<HomestaysCategoryScreen> {
     _storageService = widget.storageService ?? SecureStorageService();
     _service = widget.homestayService ??
         HomestayApiService(storageService: _storageService);
+    final dest = widget.initialDestination?.trim();
+    if (dest != null && dest.isNotEmpty) {
+      if (_districts.any((d) => d.toLowerCase() == dest.toLowerCase())) {
+        _selectedDistrict = _districts.firstWhere(
+          (d) => d.toLowerCase() == dest.toLowerCase(),
+        );
+      } else {
+        _searchController.text = dest;
+      }
+    }
     _fetchHomestays(reset: true);
   }
 

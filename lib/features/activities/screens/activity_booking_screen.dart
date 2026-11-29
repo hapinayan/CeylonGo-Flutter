@@ -86,9 +86,14 @@ class _ActivityBookingScreenState extends State<ActivityBookingScreen> {
     }
   }
 
-  String _formatSlotWindow(DateTime start, DateTime end) {
-    final s = start.toLocal();
-    final e = end.toLocal();
+  String _formatSlotWindow(String startIso, String endIso) {
+    final parsedStart = DateTime.tryParse(startIso);
+    final parsedEnd = DateTime.tryParse(endIso);
+    if (parsedStart == null || parsedEnd == null) {
+      return '$startIso → $endIso';
+    }
+    final s = parsedStart.toLocal();
+    final e = parsedEnd.toLocal();
     final date =
         '${s.year.toString().padLeft(4, '0')}-${s.month.toString().padLeft(2, '0')}-${s.day.toString().padLeft(2, '0')}';
     final sTime =
