@@ -267,7 +267,9 @@ class CeylonGoApp extends StatefulWidget {
             providerService: providerService,
             storageService: storageService,
           ),
-      '/vendor/earnings': (context) => const VendorEarningsScreen(),
+      '/vendor/earnings': (context) => VendorEarningsScreen(
+            storageService: storageService,
+          ),
       '/vendor/reviews': (context) => VendorReviewsScreen(
             providerService: providerService,
             storageService: storageService,
