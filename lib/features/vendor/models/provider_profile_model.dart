@@ -792,7 +792,7 @@ class ProviderRealListingModel {
     final district = _nullableTrimmed(json['district']) ??
         _nullableTrimmed(json['base_district']);
     final location = [
-      if (city != null) city,
+      ?city,
       if (district != null && district != city) district,
     ].join(', ');
 

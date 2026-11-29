@@ -186,8 +186,8 @@ class _ProviderPortalScreenState extends State<ProviderPortalScreen> {
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: p?.verificationStatus == 'approved'
-                    ? AppTheme.successGreen.withOpacity(0.1)
-                    : AppTheme.accentOrange.withOpacity(0.12),
+                    ? AppTheme.successGreen.withValues(alpha: 0.1)
+                    : AppTheme.accentOrange.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Text(

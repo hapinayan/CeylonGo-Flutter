@@ -804,8 +804,8 @@ class ProviderApiService {
   }) async {
     _ensureToken(accessToken);
     final query = <String, String>{
-      if (dateFrom != null) 'date_from': dateFrom,
-      if (dateTo != null) 'date_to': dateTo,
+      'date_from': ?dateFrom,
+      'date_to': ?dateTo,
     };
     final url = Uri.parse(ApiConstants.providerTourGuideAvailabilityEndpoint)
         .replace(queryParameters: query.isEmpty ? null : query);
