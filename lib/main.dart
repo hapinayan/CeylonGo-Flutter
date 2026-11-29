@@ -263,10 +263,19 @@ class CeylonGoApp extends StatefulWidget {
             initialIndex: 3,
             storageService: storageService,
           ),
-      '/vendor/availability': (context) => const VendorAvailabilityScreen(),
+      '/vendor/availability': (context) => VendorAvailabilityScreen(
+            providerService: providerService,
+            storageService: storageService,
+          ),
       '/vendor/earnings': (context) => const VendorEarningsScreen(),
-      '/vendor/reviews': (context) => const VendorReviewsScreen(),
-      '/vendor/notifications': (context) => const VendorNotificationsScreen(),
+      '/vendor/reviews': (context) => VendorReviewsScreen(
+            providerService: providerService,
+            storageService: storageService,
+          ),
+      '/vendor/notifications': (context) => VendorNotificationsScreen(
+            providerService: providerService,
+            storageService: storageService,
+          ),
       '/vendor/settings': (context) => VendorSettingsScreen(
             providerService: providerService,
             storageService: storageService,

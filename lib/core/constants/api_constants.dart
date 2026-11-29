@@ -161,6 +161,20 @@ class ApiConstants {
       '$apiV1/provider/tour-guides/images';
   static String providerTourGuideImageDeleteEndpoint(int imageId) =>
       '$apiV1/provider/tour-guides/images/$imageId';
+  static String get providerReviewsEndpoint => '$apiV1/providers/me/reviews';
+  static String get providerReviewsSummaryEndpoint =>
+      '$apiV1/providers/me/reviews/summary';
+  static String get providerTourGuideAvailabilityEndpoint =>
+      '$apiV1/provider/tour-guides/availability';
+  static String providerTourGuideAvailabilitySlotEndpoint(int slotId) =>
+      '$apiV1/provider/tour-guides/availability/$slotId';
+  static String providerRentalsVehicleBlocksEndpoint(int vehicleId) =>
+      '$apiV1/provider/rentals/vehicles/$vehicleId/blocks';
+  static String providerRentalsVehicleBlockDeleteEndpoint(
+    int vehicleId,
+    int blockId,
+  ) =>
+      '$apiV1/provider/rentals/vehicles/$vehicleId/blocks/$blockId';
   // Weather Endpoints (FastAPI /api/v1/weather)
   static String get weatherLocationsEndpoint => '$apiV1/weather/locations';
   static String get weatherCurrentEndpoint => '$apiV1/weather/current';

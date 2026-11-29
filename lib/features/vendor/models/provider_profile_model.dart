@@ -824,3 +824,163 @@ class ProviderRealListingModel {
   }
 }
 
+class ProviderRealReviewItemModel {
+  final int id;
+  final double rating;
+  final String? title;
+  final String? comment;
+  final String reviewerName;
+  final bool isVerifiedBooking;
+  final DateTime? createdAt;
+  final String? listingTitle;
+  final String? moduleType;
+
+  const ProviderRealReviewItemModel({
+    required this.id,
+    required this.rating,
+    this.title,
+    this.comment,
+    required this.reviewerName,
+    this.isVerifiedBooking = false,
+    this.createdAt,
+    this.listingTitle,
+    this.moduleType,
+  });
+
+  factory ProviderRealReviewItemModel.fromJson(Map<String, dynamic> json) {
+    final rawRating = json['rating'];
+    final rating = rawRating is num
+        ? rawRating.toDouble()
+        : (double.tryParse(rawRating?.toString() ?? '') ?? 0.0);
+    return ProviderRealReviewItemModel(
+      id: _parseInt(json['id']),
+      rating: rating,
+      title: _nullableTrimmed(json['title']),
+      comment: _nullableTrimmed(json['comment']),
+      reviewerName: _nullableTrimmed(json['reviewer_name']) ?? 'Traveler',
+      isVerifiedBooking: json['is_verified_booking'] == true,
+      createdAt: json['created_at'] is String
+          ? DateTime.tryParse(json['created_at'] as String)
+          : null,
+      listingTitle: _nullableTrimmed(json['listing_title']),
+      moduleType: _nullableTrimmed(json['module_type']),
+    );
+  }
+}
+
+class ProviderRealReviewListModel {
+  final List<ProviderRealReviewItemModel> items;
+  final int total;
+  final int page;
+  final int pageSize;
+  final int totalPages;
+
+  const ProviderRealReviewListModel({
+    required this.items,
+    required this.total,
+    required this.page,
+    required this.pageSize,
+    required this.totalPages,
+  });
+
+  factory ProviderRealReviewListModel.fromJson(Map<String, dynamic> json) {
+    final rawItems = json['items'];
+    final items = rawItems is List
+        ? rawItems
+            .whereType<Map>()
+            .map(
+              (e) => ProviderRealReviewItemModel.fromJson(
+                Map<String, dynamic>.from(e),
+              ),
+            )
+            .toList()
+        : const <ProviderRealReviewItemModel>[];
+    return ProviderRealReviewListModel(
+      items: items,
+      total: _parseInt(json['total']),
+      page: _parseInt(json['page']),
+      pageSize: _parseInt(json['page_size']),
+      totalPages: _parseInt(json['total_pages']),
+    );
+  }
+}
+
+class ProviderRealReviewSummaryModel {
+  final double averageRating;
+  final int totalReviews;
+  final Map<int, int> distribution;
+
+  const ProviderRealReviewSummaryModel({
+    required this.averageRating,
+    required this.totalReviews,
+    required this.distribution,
+  });
+
+  factory ProviderRealReviewSummaryModel.fromJson(Map<String, dynamic> json) {
+    final rawAvg = json['average_rating'];
+    final avg = rawAvg is num
+        ? rawAvg.toDouble()
+        : (double.tryParse(rawAvg?.toString() ?? '') ?? 0.0);
+    final rawDist = json['distribution'] is Map
+        ? Map<String, dynamic>.from(json['distribution'] as Map)
+        : const <String, dynamic>{};
+    return ProviderRealReviewSummaryModel(
+      averageRating: avg,
+      totalReviews: _parseInt(json['total_reviews']),
+      distribution: {
+        5: _parseInt(rawDist['stars_5']),
+        4: _parseInt(rawDist['stars_4']),
+        3: _parseInt(rawDist['stars_3']),
+        2: _parseInt(rawDist['stars_2']),
+        1: _parseInt(rawDist['stars_1']),
+      },
+    );
+  }
+}
+
+class ProviderRealAvailabilityItemModel {
+  final int id;
+  final DateTime date;
+  final DateTime? endDate;
+  final bool isAvailable;
+  final String? notes;
+
+  const ProviderRealAvailabilityItemModel({
+    required this.id,
+    required this.date,
+    this.endDate,
+    required this.isAvailable,
+    this.notes,
+  });
+
+  factory ProviderRealAvailabilityItemModel.fromTourGuideJson(
+    Map<String, dynamic> json,
+  ) {
+    final parsed = DateTime.tryParse(json['available_date']?.toString() ?? '') ??
+        DateTime.now();
+    return ProviderRealAvailabilityItemModel(
+      id: _parseInt(json['id']),
+      date: DateTime(parsed.year, parsed.month, parsed.day),
+      isAvailable: json['is_available'] == true,
+      notes: _nullableTrimmed(json['notes']),
+    );
+  }
+
+  factory ProviderRealAvailabilityItemModel.fromRentalBlockJson(
+    Map<String, dynamic> json,
+  ) {
+    final start =
+        DateTime.tryParse(json['start_datetime']?.toString() ?? '') ??
+            DateTime.now();
+    final end = DateTime.tryParse(json['end_datetime']?.toString() ?? '');
+    return ProviderRealAvailabilityItemModel(
+      id: _parseInt(json['id']),
+      date: DateTime(start.year, start.month, start.day),
+      endDate: end != null ? DateTime(end.year, end.month, end.day) : null,
+      isAvailable: json['is_active'] == false,
+      notes: _nullableTrimmed(json['reason']) ??
+          _nullableTrimmed(json['block_type']),
+    );
+  }
+}
+

@@ -730,6 +730,254 @@ class ProviderApiService {
         ApiConstants.providerTourGuideImageDeleteEndpoint(imageId),
       );
 
+  // ---------------------------------------------------------------------------
+  // Provider Reviews & Availability APIs
+  // ---------------------------------------------------------------------------
+
+  Future<ProviderRealReviewListModel> getProviderReviews(
+    String accessToken, {
+    int? listingId,
+    int? minRating,
+    String sortBy = 'newest',
+    int page = 1,
+    int pageSize = 20,
+  }) async {
+    _ensureToken(accessToken);
+    final query = <String, String>{
+      'sort_by': sortBy,
+      'page': page.toString(),
+      'page_size': pageSize.toString(),
+      if (listingId != null) 'listing_id': listingId.toString(),
+      if (minRating != null) 'min_rating': minRating.toString(),
+    };
+    final url = Uri.parse(ApiConstants.providerReviewsEndpoint)
+        .replace(queryParameters: query);
+    try {
+      final response = await _client
+          .get(url, headers: ApiConstants.authHeaders(accessToken))
+          .timeout(timeoutDuration);
+      final data = _decodeJson(response);
+      if (response.statusCode == 200) {
+        return ProviderRealReviewListModel.fromJson(data);
+      }
+      throw _parseApiError(response.statusCode, data);
+    } on ApiError {
+      rethrow;
+    } on SocketException {
+      throw ApiError.network();
+    } on TimeoutException {
+      throw ApiError.timeout();
+    } on http.ClientException {
+      throw ApiError.network();
+    }
+  }
+
+  Future<ProviderRealReviewSummaryModel> getProviderReviewSummary(
+    String accessToken,
+  ) async {
+    _ensureToken(accessToken);
+    final url = Uri.parse(ApiConstants.providerReviewsSummaryEndpoint);
+    try {
+      final response = await _client
+          .get(url, headers: ApiConstants.authHeaders(accessToken))
+          .timeout(timeoutDuration);
+      final data = _decodeJson(response);
+      if (response.statusCode == 200) {
+        return ProviderRealReviewSummaryModel.fromJson(data);
+      }
+      throw _parseApiError(response.statusCode, data);
+    } on ApiError {
+      rethrow;
+    } on SocketException {
+      throw ApiError.network();
+    } on TimeoutException {
+      throw ApiError.timeout();
+    } on http.ClientException {
+      throw ApiError.network();
+    }
+  }
+
+  Future<List<ProviderRealAvailabilityItemModel>> getTourGuideAvailability(
+    String accessToken, {
+    String? dateFrom,
+    String? dateTo,
+  }) async {
+    _ensureToken(accessToken);
+    final query = <String, String>{
+      if (dateFrom != null) 'date_from': dateFrom,
+      if (dateTo != null) 'date_to': dateTo,
+    };
+    final url = Uri.parse(ApiConstants.providerTourGuideAvailabilityEndpoint)
+        .replace(queryParameters: query.isEmpty ? null : query);
+    try {
+      final response = await _client
+          .get(url, headers: ApiConstants.authHeaders(accessToken))
+          .timeout(timeoutDuration);
+      if (response.statusCode != 200) {
+        throw _parseApiError(response.statusCode, _decodeJson(response));
+      }
+      final trimmed = response.body.trim();
+      if (trimmed.isEmpty) return const [];
+      final decoded = jsonDecode(trimmed);
+      if (decoded is List) {
+        return decoded
+            .whereType<Map>()
+            .map(
+              (e) => ProviderRealAvailabilityItemModel.fromTourGuideJson(
+                Map<String, dynamic>.from(e),
+              ),
+            )
+            .toList();
+      }
+      return const [];
+    } on ApiError {
+      rethrow;
+    } on SocketException {
+      throw ApiError.network();
+    } on TimeoutException {
+      throw ApiError.timeout();
+    } on http.ClientException {
+      throw ApiError.network();
+    }
+  }
+
+  Future<ProviderRealAvailabilityItemModel> createTourGuideAvailability(
+    String accessToken, {
+    required String availableDate,
+    required bool isAvailable,
+    String? notes,
+  }) async {
+    _ensureToken(accessToken);
+    final url = Uri.parse(ApiConstants.providerTourGuideAvailabilityEndpoint);
+    try {
+      final response = await _client
+          .post(
+            url,
+            headers: ApiConstants.authHeaders(accessToken),
+            body: jsonEncode({
+              'available_date': availableDate,
+              'is_available': isAvailable,
+              if (notes != null && notes.trim().isNotEmpty)
+                'notes': notes.trim(),
+            }),
+          )
+          .timeout(timeoutDuration);
+      final data = _decodeJson(response);
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return ProviderRealAvailabilityItemModel.fromTourGuideJson(data);
+      }
+      throw _parseApiError(response.statusCode, data);
+    } on ApiError {
+      rethrow;
+    } on SocketException {
+      throw ApiError.network();
+    } on TimeoutException {
+      throw ApiError.timeout();
+    } on http.ClientException {
+      throw ApiError.network();
+    }
+  }
+
+  Future<void> deleteTourGuideAvailability(String accessToken, int slotId) =>
+      _deleteResource(
+        accessToken,
+        ApiConstants.providerTourGuideAvailabilitySlotEndpoint(slotId),
+      );
+
+  Future<List<ProviderRealAvailabilityItemModel>> getRentalVehicleBlocks(
+    String accessToken,
+    int vehicleId,
+  ) async {
+    _ensureToken(accessToken);
+    final url =
+        Uri.parse(ApiConstants.providerRentalsVehicleBlocksEndpoint(vehicleId));
+    try {
+      final response = await _client
+          .get(url, headers: ApiConstants.authHeaders(accessToken))
+          .timeout(timeoutDuration);
+      if (response.statusCode != 200) {
+        throw _parseApiError(response.statusCode, _decodeJson(response));
+      }
+      final trimmed = response.body.trim();
+      if (trimmed.isEmpty) return const [];
+      final decoded = jsonDecode(trimmed);
+      if (decoded is List) {
+        return decoded
+            .whereType<Map>()
+            .map(
+              (e) => ProviderRealAvailabilityItemModel.fromRentalBlockJson(
+                Map<String, dynamic>.from(e),
+              ),
+            )
+            .toList();
+      }
+      return const [];
+    } on ApiError {
+      rethrow;
+    } on SocketException {
+      throw ApiError.network();
+    } on TimeoutException {
+      throw ApiError.timeout();
+    } on http.ClientException {
+      throw ApiError.network();
+    }
+  }
+
+  Future<ProviderRealAvailabilityItemModel> createRentalVehicleBlock(
+    String accessToken,
+    int vehicleId, {
+    required String startDatetime,
+    required String endDatetime,
+    String blockType = 'manual_block',
+    String? reason,
+  }) async {
+    _ensureToken(accessToken);
+    final url =
+        Uri.parse(ApiConstants.providerRentalsVehicleBlocksEndpoint(vehicleId));
+    try {
+      final response = await _client
+          .post(
+            url,
+            headers: ApiConstants.authHeaders(accessToken),
+            body: jsonEncode({
+              'start_datetime': startDatetime,
+              'end_datetime': endDatetime,
+              'block_type': blockType,
+              if (reason != null && reason.trim().isNotEmpty)
+                'reason': reason.trim(),
+              'is_active': true,
+            }),
+          )
+          .timeout(timeoutDuration);
+      final data = _decodeJson(response);
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return ProviderRealAvailabilityItemModel.fromRentalBlockJson(data);
+      }
+      throw _parseApiError(response.statusCode, data);
+    } on ApiError {
+      rethrow;
+    } on SocketException {
+      throw ApiError.network();
+    } on TimeoutException {
+      throw ApiError.timeout();
+    } on http.ClientException {
+      throw ApiError.network();
+    }
+  }
+
+  Future<void> deleteRentalVehicleBlock(
+    String accessToken,
+    int vehicleId,
+    int blockId,
+  ) =>
+      _deleteResource(
+        accessToken,
+        ApiConstants.providerRentalsVehicleBlockDeleteEndpoint(
+          vehicleId,
+          blockId,
+        ),
+      );
+
   Future<ProviderRealListingModel> _sendListingMutation(
     String accessToken, {
     required String method,
