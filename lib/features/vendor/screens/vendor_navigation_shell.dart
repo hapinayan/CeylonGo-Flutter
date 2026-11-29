@@ -95,18 +95,23 @@ class _VendorNavigationShellState extends State<VendorNavigationShell> {
           children: [
             _KeepAliveVendorTab(
               child: VendorDashboardScreen(
+                storageService: widget.storageService,
                 showBottomNav: false,
                 onOpenBookings: () => _onTabSelected(2),
               ),
             ),
             _KeepAliveVendorTab(
               child: VendorListingsScreen(
+                storageService: widget.storageService,
                 photoPicker: widget.photoPicker,
                 showBottomNav: false,
               ),
             ),
-            const _KeepAliveVendorTab(
-              child: VendorBookingsScreen(showBottomNav: false),
+            _KeepAliveVendorTab(
+              child: VendorBookingsScreen(
+                storageService: widget.storageService,
+                showBottomNav: false,
+              ),
             ),
             _KeepAliveVendorTab(
               child: VendorMoreScreen(
