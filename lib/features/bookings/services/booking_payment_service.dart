@@ -24,7 +24,7 @@ class BookingPaymentService {
       'guests': guests,
       'room_id': roomId,
       'request_key': requestKey,
-      if (expectedTotal != null) 'expected_total': expectedTotal,
+      'expected_total': ?expectedTotal,
     };
 
     final data = await _api.post(
@@ -52,10 +52,10 @@ class BookingPaymentService {
       'ends_at': endsAt.toUtc().toIso8601String(),
       'quantity': quantity,
       'request_key': requestKey,
-      if (slotId != null) 'slot_id': slotId,
-      if (expectedTotal != null) 'expected_total': expectedTotal,
+      'slot_id': ?slotId,
+      'expected_total': ?expectedTotal,
       'motorcycle_license_confirmed': motorcycleLicenseConfirmed,
-      if (licenseValidUntil != null) 'license_valid_until': licenseValidUntil,
+      'license_valid_until': ?licenseValidUntil,
     };
 
     final data = await _api.post(ApiConstants.bookingsEndpoint, body: payload);

@@ -477,16 +477,16 @@ class _StatusBadge extends StatelessWidget {
     switch (status.toLowerCase()) {
       case 'confirmed':
       case 'completed':
-        bg = AppTheme.successGreen.withOpacity(0.12);
+        bg = AppTheme.successGreen.withValues(alpha: 0.12);
         fg = AppTheme.successGreen;
         break;
       case 'rejected':
       case 'cancelled':
-        bg = AppTheme.errorRed.withOpacity(0.12);
+        bg = AppTheme.errorRed.withValues(alpha: 0.12);
         fg = AppTheme.errorRed;
         break;
       default:
-        bg = AppTheme.accentOrange.withOpacity(0.15);
+        bg = AppTheme.accentOrange.withValues(alpha: 0.15);
         fg = AppTheme.accentHover;
     }
 

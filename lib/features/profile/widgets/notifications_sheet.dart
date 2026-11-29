@@ -284,7 +284,7 @@ class _NotificationsSheetBodyState extends State<_NotificationsSheetBody> {
                                 child: ListView.separated(
                                   controller: controller,
                                   itemCount: _items.length,
-                                  separatorBuilder: (_, __) =>
+                                  separatorBuilder: (_, _) =>
                                       const Divider(height: 1),
                                   itemBuilder: (_, index) {
                                     final item = _items[index];
@@ -297,7 +297,7 @@ class _NotificationsSheetBodyState extends State<_NotificationsSheetBody> {
                                         backgroundColor: item.isRead
                                             ? Colors.grey.shade100
                                             : AppTheme.primaryNavy
-                                                .withOpacity(0.1),
+                                                .withValues(alpha: 0.1),
                                         child: Icon(
                                           _iconForCategory(item.category),
                                           size: 18,

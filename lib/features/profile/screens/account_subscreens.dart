@@ -480,7 +480,7 @@ class _TravelPreferencesScreenState extends State<TravelPreferencesScreen> {
                       ),
                       const SizedBox(height: 12),
                       DropdownButtonFormField<String>(
-                        value: _travelStyle,
+                        initialValue: _travelStyle,
                         decoration: const InputDecoration(
                           labelText: 'Travel Style',
                         ),
