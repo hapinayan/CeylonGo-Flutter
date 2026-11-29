@@ -112,9 +112,55 @@ class ApiConstants {
   static String get providerLoginEndpoint => '$apiV1/providers/login';
   static String get providerLogoutEndpoint => '$apiV1/providers/logout';
   static String get providerMeEndpoint => '$apiV1/providers/me';
+  static String get providerDashboardEndpoint => '$apiV1/providers/me/dashboard';
+  static String get providerNotificationsEndpoint =>
+      '$apiV1/providers/me/notifications';
+  static String providerNotificationReadEndpoint(int id) =>
+      '$apiV1/providers/me/notifications/$id/read';
+  static String get providerNotificationsReadAllEndpoint =>
+      '$apiV1/providers/me/notifications/read-all';
   static String get providerRegisterEndpoint => '$apiV1/providers/register';
   static String get providerListingsEndpoint => '$apiV1/provider/listings';
   static String get providerBookingsEndpoint => '$apiV1/provider/bookings';
+  static String providerBookingDetailEndpoint(int bookingId) =>
+      '$apiV1/provider/bookings/$bookingId';
+  static String providerBookingActionEndpoint(int bookingId) =>
+      '$apiV1/provider/bookings/$bookingId/action';
+  static String get providerActivitiesEndpoint => '$apiV1/provider/activities';
+  static String providerActivityDetailEndpoint(int activityId) =>
+      '$apiV1/provider/activities/$activityId';
+  static String providerActivitySubmitEndpoint(int activityId) =>
+      '$apiV1/provider/activities/$activityId/submit';
+  static String get providerRentalsVehiclesEndpoint =>
+      '$apiV1/provider/rentals/vehicles';
+  static String providerRentalsVehicleDetailEndpoint(int vehicleId) =>
+      '$apiV1/provider/rentals/vehicles/$vehicleId';
+  static String providerRentalsVehicleImagesEndpoint(int vehicleId) =>
+      '$apiV1/provider/rentals/vehicles/$vehicleId/images';
+  static String providerRentalsVehicleImageDeleteEndpoint(
+    int vehicleId,
+    int imageId,
+  ) =>
+      '$apiV1/provider/rentals/vehicles/$vehicleId/images/$imageId';
+  static String get providerArtisanListingsEndpoint =>
+      '$apiV1/artisan-listings/me/listings';
+  static String get providerArtisanListingCreateEndpoint =>
+      '$apiV1/artisan-listings';
+  static String providerArtisanListingDetailEndpoint(int listingId) =>
+      '$apiV1/artisan-listings/$listingId';
+  static String providerArtisanListingImagesEndpoint(int listingId) =>
+      '$apiV1/artisan-listings/$listingId/images';
+  static String providerArtisanListingImageDeleteEndpoint(
+    int listingId,
+    int imageId,
+  ) =>
+      '$apiV1/artisan-listings/$listingId/images/$imageId';
+  static String get providerTourGuideMeEndpoint =>
+      '$apiV1/provider/tour-guides';
+  static String get providerTourGuideImagesEndpoint =>
+      '$apiV1/provider/tour-guides/images';
+  static String providerTourGuideImageDeleteEndpoint(int imageId) =>
+      '$apiV1/provider/tour-guides/images/$imageId';
   // Weather Endpoints (FastAPI /api/v1/weather)
   static String get weatherLocationsEndpoint => '$apiV1/weather/locations';
   static String get weatherCurrentEndpoint => '$apiV1/weather/current';

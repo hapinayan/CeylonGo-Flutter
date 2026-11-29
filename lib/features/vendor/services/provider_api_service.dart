@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -165,6 +166,717 @@ class ProviderApiService {
       throw ApiError.network();
     } on FormatException catch (e) {
       throw ApiError.generic(500, e.message);
+    }
+  }
+
+  /// Fetches provider dashboard summary (`GET /api/v1/providers/me/dashboard`).
+  Future<ProviderSharedDashboardModel> getDashboard(String accessToken) async {
+    _ensureToken(accessToken);
+    final url = Uri.parse(ApiConstants.providerDashboardEndpoint);
+    try {
+      final response = await _client
+          .get(url, headers: ApiConstants.authHeaders(accessToken))
+          .timeout(timeoutDuration);
+      final data = _decodeJson(response);
+      if (response.statusCode == 200) {
+        return ProviderSharedDashboardModel.fromJson(data);
+      }
+      throw _parseApiError(response.statusCode, data);
+    } on ApiError {
+      rethrow;
+    } on SocketException {
+      throw ApiError.network();
+    } on TimeoutException {
+      throw ApiError.timeout();
+    } on http.ClientException {
+      throw ApiError.network();
+    } on FormatException catch (e) {
+      throw ApiError.generic(500, e.message);
+    }
+  }
+
+  /// Fetches provider notifications (`GET /api/v1/providers/me/notifications`).
+  Future<ProviderNotificationListModel> getNotifications(
+    String accessToken, {
+    bool unreadOnly = false,
+    int page = 1,
+    int pageSize = 20,
+  }) async {
+    _ensureToken(accessToken);
+    final url = Uri.parse(ApiConstants.providerNotificationsEndpoint).replace(
+      queryParameters: {
+        'unread_only': unreadOnly.toString(),
+        'page': page.toString(),
+        'page_size': pageSize.toString(),
+      },
+    );
+    try {
+      final response = await _client
+          .get(url, headers: ApiConstants.authHeaders(accessToken))
+          .timeout(timeoutDuration);
+      final data = _decodeJson(response);
+      if (response.statusCode == 200) {
+        return ProviderNotificationListModel.fromJson(data);
+      }
+      throw _parseApiError(response.statusCode, data);
+    } on ApiError {
+      rethrow;
+    } on SocketException {
+      throw ApiError.network();
+    } on TimeoutException {
+      throw ApiError.timeout();
+    } on http.ClientException {
+      throw ApiError.network();
+    } on FormatException catch (e) {
+      throw ApiError.generic(500, e.message);
+    }
+  }
+
+  /// Marks a single provider notification read (`PATCH /api/v1/providers/me/notifications/{id}/read`).
+  Future<ProviderNotificationItemModel> markNotificationRead(
+    String accessToken,
+    int notificationId,
+  ) async {
+    _ensureToken(accessToken);
+    final url = Uri.parse(
+      ApiConstants.providerNotificationReadEndpoint(notificationId),
+    );
+    try {
+      final response = await _client
+          .patch(url, headers: ApiConstants.authHeaders(accessToken))
+          .timeout(timeoutDuration);
+      final data = _decodeJson(response);
+      if (response.statusCode == 200) {
+        return ProviderNotificationItemModel.fromJson(data);
+      }
+      throw _parseApiError(response.statusCode, data);
+    } on ApiError {
+      rethrow;
+    } on SocketException {
+      throw ApiError.network();
+    } on TimeoutException {
+      throw ApiError.timeout();
+    } on http.ClientException {
+      throw ApiError.network();
+    } on FormatException catch (e) {
+      throw ApiError.generic(500, e.message);
+    }
+  }
+
+  /// Marks all provider notifications read (`POST /api/v1/providers/me/notifications/read-all`).
+  Future<void> markAllNotificationsRead(String accessToken) async {
+    _ensureToken(accessToken);
+    final url = Uri.parse(ApiConstants.providerNotificationsReadAllEndpoint);
+    try {
+      final response = await _client
+          .post(url, headers: ApiConstants.authHeaders(accessToken))
+          .timeout(timeoutDuration);
+      final data = _decodeJson(response);
+      if (response.statusCode == 200) return;
+      throw _parseApiError(response.statusCode, data);
+    } on ApiError {
+      rethrow;
+    } on SocketException {
+      throw ApiError.network();
+    } on TimeoutException {
+      throw ApiError.timeout();
+    } on http.ClientException {
+      throw ApiError.network();
+    }
+  }
+
+  /// Fetches paginated provider bookings (`GET /api/v1/provider/bookings`).
+  Future<ProviderRealBookingPageModel> getProviderBookings(
+    String accessToken, {
+    int page = 1,
+    int pageSize = 20,
+    String? state,
+    String? query,
+  }) async {
+    _ensureToken(accessToken);
+    final params = <String, String>{
+      'page': page.toString(),
+      'page_size': pageSize.toString(),
+      if (state != null && state.trim().isNotEmpty) 'state': state.trim(),
+      if (query != null && query.trim().isNotEmpty) 'q': query.trim(),
+    };
+    final url = Uri.parse(ApiConstants.providerBookingsEndpoint).replace(
+      queryParameters: params,
+    );
+    try {
+      final response = await _client
+          .get(url, headers: ApiConstants.authHeaders(accessToken))
+          .timeout(timeoutDuration);
+      final data = _decodeJson(response);
+      if (response.statusCode == 200) {
+        return ProviderRealBookingPageModel.fromJson(data);
+      }
+      throw _parseApiError(response.statusCode, data);
+    } on ApiError {
+      rethrow;
+    } on SocketException {
+      throw ApiError.network();
+    } on TimeoutException {
+      throw ApiError.timeout();
+    } on http.ClientException {
+      throw ApiError.network();
+    } on FormatException catch (e) {
+      throw ApiError.generic(500, e.message);
+    }
+  }
+
+  /// Fetches booking detail + status history (`GET /api/v1/provider/bookings/{id}`).
+  Future<ProviderRealBookingDetailModel> getProviderBookingDetail(
+    String accessToken,
+    int bookingId,
+  ) async {
+    _ensureToken(accessToken);
+    final url = Uri.parse(ApiConstants.providerBookingDetailEndpoint(bookingId));
+    try {
+      final response = await _client
+          .get(url, headers: ApiConstants.authHeaders(accessToken))
+          .timeout(timeoutDuration);
+      final data = _decodeJson(response);
+      if (response.statusCode == 200) {
+        return ProviderRealBookingDetailModel.fromJson(data);
+      }
+      throw _parseApiError(response.statusCode, data);
+    } on ApiError {
+      rethrow;
+    } on SocketException {
+      throw ApiError.network();
+    } on TimeoutException {
+      throw ApiError.timeout();
+    } on http.ClientException {
+      throw ApiError.network();
+    } on FormatException catch (e) {
+      throw ApiError.generic(500, e.message);
+    }
+  }
+
+  /// Performs a booking action (`POST /api/v1/provider/bookings/{id}/action`).
+  Future<void> performBookingAction(
+    String accessToken, {
+    required int bookingId,
+    required String action,
+    String? reason,
+  }) async {
+    _ensureToken(accessToken);
+    final url = Uri.parse(ApiConstants.providerBookingActionEndpoint(bookingId));
+    final body = <String, dynamic>{
+      'action': action.trim().toLowerCase(),
+      if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
+    };
+    try {
+      final response = await _client
+          .post(
+            url,
+            headers: ApiConstants.authHeaders(accessToken),
+            body: jsonEncode(body),
+          )
+          .timeout(timeoutDuration);
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return;
+      }
+      final data = _decodeJson(response);
+      throw _parseApiError(response.statusCode, data);
+    } on ApiError {
+      rethrow;
+    } on SocketException {
+      throw ApiError.network();
+    } on TimeoutException {
+      throw ApiError.timeout();
+    } on http.ClientException {
+      throw ApiError.network();
+    }
+  }
+
+  /// Fetches provider-owned listings via verified category-specific endpoints.
+  Future<List<ProviderRealListingModel>> getProviderListingsByCategory(
+    String accessToken, {
+    required String providerType,
+  }) async {
+    _ensureToken(accessToken);
+    final normalized = providerType.trim().toLowerCase();
+    String endpoint;
+    if (normalized == 'activity') {
+      endpoint = ApiConstants.providerActivitiesEndpoint;
+    } else if (normalized == 'rental' || normalized == 'vehicle_rental') {
+      endpoint = ApiConstants.providerRentalsVehiclesEndpoint;
+    } else if (normalized == 'artisan') {
+      endpoint = ApiConstants.providerArtisanListingsEndpoint;
+    } else if (normalized == 'tour_guide') {
+      endpoint = ApiConstants.providerTourGuideMeEndpoint;
+    } else {
+      throw ApiError(
+        statusCode: 501,
+        code: 'UNSUPPORTED_CATEGORY_LISTINGS',
+        message:
+            'Provider listing retrieval API is not yet available for $providerType.',
+      );
+    }
+
+    final url = Uri.parse(endpoint);
+    try {
+      final response = await _client
+          .get(url, headers: ApiConstants.authHeaders(accessToken))
+          .timeout(timeoutDuration);
+      if (response.statusCode != 200) {
+        throw _parseApiError(response.statusCode, _decodeJson(response));
+      }
+      final trimmed = response.body.trim();
+      if (trimmed.isEmpty) return const [];
+      final decoded = jsonDecode(trimmed);
+      if (decoded is List) {
+        return decoded
+            .whereType<Map>()
+            .map(
+              (e) => ProviderRealListingModel.fromCategoryJson(
+                normalized,
+                Map<String, dynamic>.from(e),
+              ),
+            )
+            .toList();
+      }
+      if (decoded is Map<String, dynamic>) {
+        if (decoded['items'] is List) {
+          return (decoded['items'] as List)
+              .whereType<Map>()
+              .map(
+                (e) => ProviderRealListingModel.fromCategoryJson(
+                  normalized,
+                  Map<String, dynamic>.from(e),
+                ),
+              )
+              .toList();
+        }
+        if (decoded['id'] != null) {
+          return [
+            ProviderRealListingModel.fromCategoryJson(normalized, decoded),
+          ];
+        }
+      }
+      return const [];
+    } on ApiError {
+      rethrow;
+    } on SocketException {
+      throw ApiError.network();
+    } on TimeoutException {
+      throw ApiError.timeout();
+    } on http.ClientException {
+      throw ApiError.network();
+    } on FormatException catch (e) {
+      throw ApiError.generic(500, e.message);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Category-specific Listing Create / Edit / Delete / Photo APIs
+  // ---------------------------------------------------------------------------
+
+  Future<ProviderRealListingModel> createActivity(
+    String accessToken,
+    Map<String, dynamic> payload,
+  ) =>
+      _sendListingMutation(
+        accessToken,
+        method: 'POST',
+        endpoint: ApiConstants.providerActivitiesEndpoint,
+        category: 'activity',
+        body: payload,
+      );
+
+  Future<ProviderRealListingModel> updateActivity(
+    String accessToken,
+    int activityId,
+    Map<String, dynamic> payload,
+  ) =>
+      _sendListingMutation(
+        accessToken,
+        method: 'PATCH',
+        endpoint: ApiConstants.providerActivityDetailEndpoint(activityId),
+        category: 'activity',
+        body: payload,
+      );
+
+  Future<ProviderRealListingModel> submitActivity(
+    String accessToken,
+    int activityId,
+  ) =>
+      _sendListingMutation(
+        accessToken,
+        method: 'POST',
+        endpoint: ApiConstants.providerActivitySubmitEndpoint(activityId),
+        category: 'activity',
+      );
+
+  Future<ProviderRealListingModel> createRentalVehicle(
+    String accessToken,
+    Map<String, dynamic> payload,
+  ) =>
+      _sendListingMutation(
+        accessToken,
+        method: 'POST',
+        endpoint: ApiConstants.providerRentalsVehiclesEndpoint,
+        category: 'rental',
+        body: payload,
+      );
+
+  Future<ProviderRealListingModel> updateRentalVehicle(
+    String accessToken,
+    int vehicleId,
+    Map<String, dynamic> payload,
+  ) =>
+      _sendListingMutation(
+        accessToken,
+        method: 'PATCH',
+        endpoint: ApiConstants.providerRentalsVehicleDetailEndpoint(vehicleId),
+        category: 'rental',
+        body: payload,
+      );
+
+  Future<void> retireRentalVehicle(String accessToken, int vehicleId) =>
+      _deleteResource(
+        accessToken,
+        ApiConstants.providerRentalsVehicleDetailEndpoint(vehicleId),
+      );
+
+  Future<List<ProviderRealImageModel>> getRentalVehicleImages(
+    String accessToken,
+    int vehicleId,
+  ) =>
+      _fetchImageList(
+        accessToken,
+        ApiConstants.providerRentalsVehicleImagesEndpoint(vehicleId),
+      );
+
+  Future<ProviderRealImageModel> addRentalVehicleImageUrl(
+    String accessToken,
+    int vehicleId, {
+    required String imageUrl,
+    String? caption,
+    bool isPrimary = false,
+  }) async {
+    _ensureToken(accessToken);
+    final url = Uri.parse(
+      ApiConstants.providerRentalsVehicleImagesEndpoint(vehicleId),
+    );
+    try {
+      final response = await _client
+          .post(
+            url,
+            headers: ApiConstants.authHeaders(accessToken),
+            body: jsonEncode({
+              'image_url': imageUrl.trim(),
+              if (caption != null && caption.trim().isNotEmpty)
+                'caption': caption.trim(),
+              'is_primary': isPrimary,
+            }),
+          )
+          .timeout(timeoutDuration);
+      final data = _decodeJson(response);
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return ProviderRealImageModel.fromJson(data);
+      }
+      throw _parseApiError(response.statusCode, data);
+    } on ApiError {
+      rethrow;
+    } on SocketException {
+      throw ApiError.network();
+    } on TimeoutException {
+      throw ApiError.timeout();
+    } on http.ClientException {
+      throw ApiError.network();
+    }
+  }
+
+  Future<void> deleteRentalVehicleImage(
+    String accessToken,
+    int vehicleId,
+    int imageId,
+  ) =>
+      _deleteResource(
+        accessToken,
+        ApiConstants.providerRentalsVehicleImageDeleteEndpoint(
+          vehicleId,
+          imageId,
+        ),
+      );
+
+  Future<ProviderRealListingModel> createArtisanListing(
+    String accessToken,
+    Map<String, dynamic> payload,
+  ) =>
+      _sendListingMutation(
+        accessToken,
+        method: 'POST',
+        endpoint: ApiConstants.providerArtisanListingCreateEndpoint,
+        category: 'artisan',
+        body: payload,
+      );
+
+  Future<ProviderRealListingModel> updateArtisanListing(
+    String accessToken,
+    int listingId,
+    Map<String, dynamic> payload,
+  ) =>
+      _sendListingMutation(
+        accessToken,
+        method: 'PUT',
+        endpoint: ApiConstants.providerArtisanListingDetailEndpoint(listingId),
+        category: 'artisan',
+        body: payload,
+      );
+
+  Future<void> deleteArtisanListing(String accessToken, int listingId) =>
+      _deleteResource(
+        accessToken,
+        ApiConstants.providerArtisanListingDetailEndpoint(listingId),
+      );
+
+  Future<List<ProviderRealImageModel>> getArtisanListingImages(
+    String accessToken,
+    int listingId,
+  ) =>
+      _fetchImageList(
+        accessToken,
+        ApiConstants.providerArtisanListingImagesEndpoint(listingId),
+      );
+
+  Future<ProviderRealImageModel> uploadArtisanListingImage(
+    String accessToken,
+    int listingId, {
+    required String filePath,
+    String? caption,
+    bool isPrimary = false,
+    Uint8List? bytesOverride,
+    String? filenameOverride,
+  }) =>
+      _uploadMultipartImage(
+        accessToken,
+        endpoint: ApiConstants.providerArtisanListingImagesEndpoint(listingId),
+        filePath: filePath,
+        primaryFieldName: 'is_primary',
+        isPrimary: isPrimary,
+        caption: caption,
+        bytesOverride: bytesOverride,
+        filenameOverride: filenameOverride,
+      );
+
+  Future<void> deleteArtisanListingImage(
+    String accessToken,
+    int listingId,
+    int imageId,
+  ) =>
+      _deleteResource(
+        accessToken,
+        ApiConstants.providerArtisanListingImageDeleteEndpoint(
+          listingId,
+          imageId,
+        ),
+      );
+
+  Future<ProviderRealListingModel> createTourGuideProfile(
+    String accessToken,
+    Map<String, dynamic> payload,
+  ) =>
+      _sendListingMutation(
+        accessToken,
+        method: 'POST',
+        endpoint: ApiConstants.providerTourGuideMeEndpoint,
+        category: 'tour_guide',
+        body: payload,
+      );
+
+  Future<ProviderRealListingModel> updateTourGuideProfile(
+    String accessToken,
+    Map<String, dynamic> payload,
+  ) =>
+      _sendListingMutation(
+        accessToken,
+        method: 'PATCH',
+        endpoint: ApiConstants.providerTourGuideMeEndpoint,
+        category: 'tour_guide',
+        body: payload,
+      );
+
+  Future<List<ProviderRealImageModel>> getTourGuideImages(
+    String accessToken,
+  ) =>
+      _fetchImageList(accessToken, ApiConstants.providerTourGuideImagesEndpoint);
+
+  Future<ProviderRealImageModel> uploadTourGuideImage(
+    String accessToken, {
+    required String filePath,
+    String? caption,
+    bool isProfile = false,
+    Uint8List? bytesOverride,
+    String? filenameOverride,
+  }) =>
+      _uploadMultipartImage(
+        accessToken,
+        endpoint: ApiConstants.providerTourGuideImagesEndpoint,
+        filePath: filePath,
+        primaryFieldName: 'is_profile',
+        isPrimary: isProfile,
+        caption: caption,
+        bytesOverride: bytesOverride,
+        filenameOverride: filenameOverride,
+      );
+
+  Future<void> deleteTourGuideImage(String accessToken, int imageId) =>
+      _deleteResource(
+        accessToken,
+        ApiConstants.providerTourGuideImageDeleteEndpoint(imageId),
+      );
+
+  Future<ProviderRealListingModel> _sendListingMutation(
+    String accessToken, {
+    required String method,
+    required String endpoint,
+    required String category,
+    Map<String, dynamic>? body,
+  }) async {
+    _ensureToken(accessToken);
+    final url = Uri.parse(endpoint);
+    final headers = ApiConstants.authHeaders(accessToken);
+    final encoded = body != null ? jsonEncode(body) : null;
+    try {
+      late final http.Response response;
+      if (method == 'POST') {
+        response = await _client
+            .post(url, headers: headers, body: encoded)
+            .timeout(timeoutDuration);
+      } else if (method == 'PUT') {
+        response = await _client
+            .put(url, headers: headers, body: encoded)
+            .timeout(timeoutDuration);
+      } else {
+        response = await _client
+            .patch(url, headers: headers, body: encoded)
+            .timeout(timeoutDuration);
+      }
+      final data = _decodeJson(response);
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return ProviderRealListingModel.fromCategoryJson(category, data);
+      }
+      throw _parseApiError(response.statusCode, data);
+    } on ApiError {
+      rethrow;
+    } on SocketException {
+      throw ApiError.network();
+    } on TimeoutException {
+      throw ApiError.timeout();
+    } on http.ClientException {
+      throw ApiError.network();
+    }
+  }
+
+  Future<List<ProviderRealImageModel>> _fetchImageList(
+    String accessToken,
+    String endpoint,
+  ) async {
+    _ensureToken(accessToken);
+    final url = Uri.parse(endpoint);
+    try {
+      final response = await _client
+          .get(url, headers: ApiConstants.authHeaders(accessToken))
+          .timeout(timeoutDuration);
+      if (response.statusCode != 200) {
+        throw _parseApiError(response.statusCode, _decodeJson(response));
+      }
+      final trimmed = response.body.trim();
+      if (trimmed.isEmpty) return const [];
+      final decoded = jsonDecode(trimmed);
+      if (decoded is List) {
+        return decoded
+            .whereType<Map>()
+            .map((e) => ProviderRealImageModel.fromJson(Map<String, dynamic>.from(e)))
+            .toList();
+      }
+      return const [];
+    } on ApiError {
+      rethrow;
+    } on SocketException {
+      throw ApiError.network();
+    } on TimeoutException {
+      throw ApiError.timeout();
+    } on http.ClientException {
+      throw ApiError.network();
+    } on FormatException catch (e) {
+      throw ApiError.generic(500, e.message);
+    }
+  }
+
+  Future<ProviderRealImageModel> _uploadMultipartImage(
+    String accessToken, {
+    required String endpoint,
+    required String filePath,
+    required String primaryFieldName,
+    required bool isPrimary,
+    String? caption,
+    Uint8List? bytesOverride,
+    String? filenameOverride,
+  }) async {
+    _ensureToken(accessToken);
+    final req = http.MultipartRequest('POST', Uri.parse(endpoint));
+    req.headers['Authorization'] = 'Bearer $accessToken';
+    req.headers['Accept'] = 'application/json';
+    req.fields[primaryFieldName] = isPrimary.toString();
+    if (caption != null && caption.trim().isNotEmpty) {
+      req.fields['caption'] = caption.trim();
+    }
+    final filename =
+        filenameOverride ?? filePath.split(RegExp(r'[/\\]')).last;
+    if (bytesOverride != null) {
+      req.files.add(
+        http.MultipartFile.fromBytes('file', bytesOverride, filename: filename),
+      );
+    } else {
+      req.files.add(
+        await http.MultipartFile.fromPath('file', filePath, filename: filename),
+      );
+    }
+    try {
+      final streamed = await _client.send(req).timeout(timeoutDuration);
+      final response = await http.Response.fromStream(streamed);
+      final data = _decodeJson(response);
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return ProviderRealImageModel.fromJson(data);
+      }
+      throw _parseApiError(response.statusCode, data);
+    } on ApiError {
+      rethrow;
+    } on SocketException {
+      throw ApiError.network();
+    } on TimeoutException {
+      throw ApiError.timeout();
+    } on http.ClientException {
+      throw ApiError.network();
+    }
+  }
+
+  Future<void> _deleteResource(String accessToken, String endpoint) async {
+    _ensureToken(accessToken);
+    try {
+      final response = await _client
+          .delete(
+            Uri.parse(endpoint),
+            headers: ApiConstants.authHeaders(accessToken),
+          )
+          .timeout(timeoutDuration);
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return;
+      }
+      throw _parseApiError(response.statusCode, _decodeJson(response));
+    } on ApiError {
+      rethrow;
+    } on SocketException {
+      throw ApiError.network();
+    } on TimeoutException {
+      throw ApiError.timeout();
+    } on http.ClientException {
+      throw ApiError.network();
     }
   }
 
