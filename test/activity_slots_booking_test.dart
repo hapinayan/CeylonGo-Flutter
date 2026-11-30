@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import 'package:ceylongo/core/services/api_client.dart';
 import 'package:ceylongo/core/services/secure_storage_service.dart';
 import 'package:ceylongo/core/theme/app_theme.dart';
 import 'package:ceylongo/features/activities/models/activity_models.dart';
@@ -70,27 +71,38 @@ Map<String, dynamic> _bookingJson({
 void main() {
   group('Activity Category Blocker & Slots Tests', () {
     testWidgets(
-      'ActivitiesCategoryScreen shows honest backend-blocker notice and gates My Activity Bookings for guests',
+      'ActivitiesCategoryScreen loads live activity discovery and gates My Activity Bookings for guests',
       (WidgetTester tester) async {
         final storage = _MemoryStorage();
         await tester.pumpWidget(
           MaterialApp(
             theme: AppTheme.lightTheme,
-            home: ActivitiesCategoryScreen(storageService: storage),
+            home: ActivitiesCategoryScreen(
+              apiClient: ApiClient(
+                client: MockClient((request) async {
+                  expect(request.url.path, '/api/v1/activities');
+                  return http.Response(
+                    '{"items":[{"id":15,"title":"Ella Zip Line"}]}',
+                    200,
+                  );
+                }),
+              ),
+              storageService: storage,
+            ),
           ),
         );
         await tester.pumpAndSettle();
 
-        expect(
-          find.byKey(const Key('activities_backend_blocker_title')),
-          findsOneWidget,
-        );
+        expect(find.text('Ella Zip Line'), findsOneWidget);
 
         await tester.tap(
           find.byKey(const Key('activities_open_my_bookings_btn')),
         );
         await tester.pumpAndSettle();
-        expect(find.byKey(const Key('traveler_auth_gate_dialog')), findsOneWidget);
+        expect(
+          find.byKey(const Key('traveler_auth_gate_dialog')),
+          findsOneWidget,
+        );
       },
     );
 
@@ -112,7 +124,7 @@ void main() {
         final service = ActivityApiService(
           storageService: storage,
           client: MockClient((req) async {
-            if (req.url.path == '/api/v1/activities/15/slots') {
+            if (req.url.path == '/api/v1/activities/15/availability') {
               expect(req.headers.containsKey('Authorization'), isFalse);
               slotCalls++;
               if (slotCalls == 1) {
@@ -147,16 +159,20 @@ void main() {
                 200,
               );
             }
-            if (req.url.path == '/api/v1/activity-bookings' &&
-                req.method == 'POST') {
+            if (req.url.path == '/api/v1/bookings' && req.method == 'POST') {
               bookingPostCalls++;
               expect(
                 req.headers['Authorization'],
                 'Bearer real-traveler-jwt-33',
               );
-              capturedPayload =
-                  jsonDecode(req.body) as Map<String, dynamic>;
+              capturedPayload = jsonDecode(req.body) as Map<String, dynamic>;
               return http.Response(jsonEncode(_bookingJson()), 201);
+            }
+            if (req.url.path == '/api/v1/payments/at-location') {
+              return http.Response(
+                jsonEncode({'status': 'unpaid', 'method': 'at_location'}),
+                200,
+              );
             }
             return http.Response('{}', 404);
           }),
@@ -167,27 +183,27 @@ void main() {
             theme: AppTheme.lightTheme,
             routes: {
               '/login': (_) => Builder(
-                    builder: (ctx) => Scaffold(
-                      body: Center(
-                        child: ElevatedButton(
-                          key: const Key('mock_login_complete_btn'),
-                          onPressed: () async {
-                            await storage.saveToken('real-traveler-jwt-33');
-                            await storage.saveUser(
-                              const UserModel(
-                                id: '33',
-                                fullName: 'Kasun Perera',
-                                email: 'kasun@ceylongo.com',
-                                role: 'traveler',
-                              ),
-                            );
-                            if (ctx.mounted) Navigator.pop(ctx, true);
-                          },
-                          child: const Text('Complete Mock Login'),
-                        ),
-                      ),
+                builder: (ctx) => Scaffold(
+                  body: Center(
+                    child: ElevatedButton(
+                      key: const Key('mock_login_complete_btn'),
+                      onPressed: () async {
+                        await storage.saveToken('real-traveler-jwt-33');
+                        await storage.saveUser(
+                          const UserModel(
+                            id: '33',
+                            fullName: 'Kasun Perera',
+                            email: 'kasun@ceylongo.com',
+                            role: 'traveler',
+                          ),
+                        );
+                        if (ctx.mounted) Navigator.pop(ctx, true);
+                      },
+                      child: const Text('Complete Mock Login'),
                     ),
                   ),
+                ),
+              ),
             },
             home: ActivityBookingScreen(
               activityId: 15,
@@ -200,7 +216,10 @@ void main() {
         await tester.pumpAndSettle();
 
         // Retry after 500
-        expect(find.byKey(const Key('activity_slots_retry_btn')), findsOneWidget);
+        expect(
+          find.byKey(const Key('activity_slots_retry_btn')),
+          findsOneWidget,
+        );
         await tester.tap(find.byKey(const Key('activity_slots_retry_btn')));
         await tester.pumpAndSettle();
 
@@ -219,7 +238,10 @@ void main() {
         );
         await tester.tap(find.byKey(const Key('activity_confirm_booking_btn')));
         await tester.pumpAndSettle();
-        expect(find.byKey(const Key('traveler_auth_gate_dialog')), findsOneWidget);
+        expect(
+          find.byKey(const Key('traveler_auth_gate_dialog')),
+          findsOneWidget,
+        );
 
         // Cancel preserves state
         await tester.tap(find.byKey(const Key('auth_gate_cancel_btn')));
@@ -244,9 +266,8 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(bookingPostCalls, 1);
-        expect(capturedPayload?['activity_slot_id'], 41);
-        expect(capturedPayload?['participants'], 2);
-        expect(capturedPayload?['payment_method'], 'pay_at_location');
+        expect(capturedPayload?['slot_id'], 41);
+        expect(capturedPayload?['quantity'], 2);
         expect(find.text('Activity Booking Confirmed'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
@@ -254,8 +275,7 @@ void main() {
   });
 
   group('ActivityApiService Auth, History & Cancellation Tests', () {
-    test('ActivityApiService rejects missing, demo, and Provider tokens before HTTP call',
-        () async {
+    test('ActivityApiService rejects missing, demo, and Provider tokens before HTTP call', () async {
       int httpCalls = 0;
       final storage = _MemoryStorage();
       final service = ActivityApiService(
@@ -268,17 +288,13 @@ void main() {
 
       await expectLater(
         service.getMyBookings(),
-        throwsA(
-          isA<ApiError>().having((e) => e.statusCode, 'statusCode', 401),
-        ),
+        throwsA(isA<ApiError>().having((e) => e.statusCode, 'statusCode', 401)),
       );
 
       storage.token = 'demo-traveler-token';
       await expectLater(
         service.getMyBookings(),
-        throwsA(
-          isA<ApiError>().having((e) => e.statusCode, 'statusCode', 401),
-        ),
+        throwsA(isA<ApiError>().having((e) => e.statusCode, 'statusCode', 401)),
       );
 
       storage.token = 'provider-jwt-99';
@@ -295,9 +311,7 @@ void main() {
             participants: 1,
           ),
         ),
-        throwsA(
-          isA<ApiError>().having((e) => e.statusCode, 'statusCode', 403),
-        ),
+        throwsA(isA<ApiError>().having((e) => e.statusCode, 'statusCode', 403)),
       );
       expect(httpCalls, 0);
     });
@@ -319,14 +333,14 @@ void main() {
         final service = ActivityApiService(
           storageService: storage,
           client: MockClient((req) async {
-            if (req.url.path == '/api/v1/activity-bookings/me') {
+            if (req.url.path == '/api/v1/bookings/my') {
               return http.Response(
                 jsonEncode([_bookingJson(id: 801, status: currentStatus)]),
                 200,
               );
             }
-            if (req.url.path == '/api/v1/activity-bookings/801/cancel' &&
-                req.method == 'POST') {
+            if (req.url.path == '/api/v1/bookings/801/status' &&
+                req.method == 'PATCH') {
               final body = jsonDecode(req.body) as Map<String, dynamic>;
               capturedReason = body['reason']?.toString();
               currentStatus = 'cancelled';
@@ -356,8 +370,13 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.byKey(const Key('activity_booking_card_801')), findsOneWidget);
-        await tester.tap(find.byKey(const Key('cancel_activity_booking_btn_801')));
+        expect(
+          find.byKey(const Key('activity_booking_card_801')),
+          findsOneWidget,
+        );
+        await tester.tap(
+          find.byKey(const Key('cancel_activity_booking_btn_801')),
+        );
         await tester.pumpAndSettle();
 
         // Short reason rejected
@@ -389,8 +408,9 @@ void main() {
       },
     );
 
-    testWidgets('Authenticated Profile opens My Activity Bookings',
-        (WidgetTester tester) async {
+    testWidgets('Authenticated Profile opens My Activity Bookings', (
+      WidgetTester tester,
+    ) async {
       final storage = _MemoryStorage()
         ..token = 'real-traveler-jwt-33'
         ..user = const UserModel(

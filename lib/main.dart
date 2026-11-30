@@ -4,12 +4,10 @@ import 'core/services/secure_storage_service.dart';
 import 'core/theme/app_theme.dart';
 import 'features/navigation/screens/main_navigation_shell.dart';
 import 'features/categories/screens/activities_category_screen.dart';
-import 'features/categories/screens/eco_tourism_category_screen.dart';
 import 'features/categories/screens/homestays_category_screen.dart';
 import 'features/categories/screens/local_guides_category_screen.dart';
 import 'features/categories/screens/rentals_category_screen.dart';
 import 'features/activities/screens/activity_booking_history_screen.dart';
-import 'features/eco_tourism/screens/eco_booking_history_screen.dart';
 import 'features/homestays/screens/homestay_booking_history_screen.dart';
 import 'features/tour_guides/screens/tour_guide_booking_history_screen.dart';
 import 'features/vehicle_rentals/screens/rental_vehicle_booking_history_screen.dart';
@@ -40,10 +38,8 @@ import 'features/vendor/screens/vendor_earnings_screen.dart';
 import 'features/vendor/screens/vendor_identity_upload_screen.dart';
 import 'features/vendor/screens/vendor_login_screen.dart';
 import 'features/vendor/screens/vendor_navigation_shell.dart';
-import 'features/vendor/screens/vendor_notifications_screen.dart';
 import 'features/vendor/screens/vendor_profile_screen.dart';
 import 'features/vendor/screens/vendor_register_screen.dart';
-import 'features/vendor/screens/vendor_reviews_screen.dart';
 import 'features/vendor/screens/vendor_settings_screen.dart';
 import 'features/vendor/screens/vendor_support_screen.dart';
 import 'features/vendor/services/provider_api_service.dart';
@@ -146,10 +142,8 @@ class CeylonGoApp extends StatefulWidget {
     return {
       '/role-selection': (context) => const RoleSelectionScreen(),
       '/auth': (context) => const AuthLandingScreen(),
-      '/login': (context) => LoginScreen(
-            authService: authService,
-            storageService: storageService,
-          ),
+      '/login': (context) =>
+          LoginScreen(authService: authService, storageService: storageService),
       '/register': (context) => RegisterScreen(authService: authService),
       '/verify-email': (context) {
         final args =
@@ -179,135 +173,132 @@ class CeylonGoApp extends StatefulWidget {
       '/password-reset-success': (context) =>
           const PasswordResetSuccessScreen(),
       '/home': (context) => MainNavigationShell(
-            initialIndex: 0,
-            authService: authService,
-            storageService: storageService,
-          ),
+        initialIndex: 0,
+        authService: authService,
+        storageService: storageService,
+      ),
       '/artisan': (context) => MainNavigationShell(
-            initialIndex: 1,
-            authService: authService,
-            storageService: storageService,
-          ),
+        initialIndex: 1,
+        authService: authService,
+        storageService: storageService,
+      ),
       '/artisan/products': (context) => const ArtisanProductCatalogScreen(),
       '/artisan/reservations': (context) =>
           const ArtisanReservationHistoryScreen(),
       '/artisan/wishlist': (context) => const ArtisanWishlistScreen(),
       '/community': (context) => MainNavigationShell(
-            initialIndex: 3,
-            authService: authService,
-            storageService: storageService,
-          ),
+        initialIndex: 3,
+        authService: authService,
+        storageService: storageService,
+      ),
       '/ai-planner': (context) => MainNavigationShell(
-            initialIndex: 2,
-            authService: authService,
-            storageService: storageService,
-          ),
-      '/category/homestays': (context) => HomestaysCategoryScreen(
-            storageService: storageService,
-          ),
-      '/homestay/bookings': (context) => HomestayBookingHistoryScreen(
-            storageService: storageService,
-          ),
-      '/category/eco': (context) => EcoTourismCategoryScreen(
-            storageService: storageService,
-          ),
-      '/eco/bookings': (context) => EcoBookingHistoryScreen(
-            storageService: storageService,
-          ),
-      '/category/activities': (context) => ActivitiesCategoryScreen(
-            storageService: storageService,
-          ),
-      '/activity/bookings': (context) => ActivityBookingHistoryScreen(
-            storageService: storageService,
-          ),
-      '/category/guides': (context) => LocalGuidesCategoryScreen(
-            storageService: storageService,
-          ),
-      '/tour-guide/bookings': (context) => TourGuideBookingHistoryScreen(
-            storageService: storageService,
-          ),
-      '/category/rentals': (context) => RentalsCategoryScreen(
-            storageService: storageService,
-          ),
-      '/rental/bookings': (context) => RentalVehicleBookingHistoryScreen(
-            storageService: storageService,
-          ),
-      '/category/tour_guides': (context) => LocalGuidesCategoryScreen(
-            storageService: storageService,
-          ),
+        initialIndex: 2,
+        authService: authService,
+        storageService: storageService,
+      ),
+      '/category/homestays': (context) =>
+          HomestaysCategoryScreen(storageService: storageService),
+      '/homestay/bookings': (context) =>
+          HomestayBookingHistoryScreen(storageService: storageService),
+      '/category/eco': (context) => Scaffold(
+        appBar: AppBar(title: const Text('Eco-tourism')),
+        body: const Center(
+          child: Text('This service is unavailable in the academic MVP.'),
+        ),
+      ),
+      '/eco/bookings': (context) => Scaffold(
+        appBar: AppBar(title: const Text('Eco-tourism bookings')),
+        body: const Center(
+          child: Text('This service is unavailable in the academic MVP.'),
+        ),
+      ),
+      '/category/activities': (context) =>
+          ActivitiesCategoryScreen(storageService: storageService),
+      '/activity/bookings': (context) =>
+          ActivityBookingHistoryScreen(storageService: storageService),
+      '/category/guides': (context) =>
+          LocalGuidesCategoryScreen(storageService: storageService),
+      '/tour-guide/bookings': (context) =>
+          TourGuideBookingHistoryScreen(storageService: storageService),
+      '/category/rentals': (context) =>
+          RentalsCategoryScreen(storageService: storageService),
+      '/rental/bookings': (context) =>
+          RentalVehicleBookingHistoryScreen(storageService: storageService),
+      '/category/tour_guides': (context) =>
+          LocalGuidesCategoryScreen(storageService: storageService),
       '/vendor/login': (context) => VendorLoginScreen(
-            authService: authService,
-            providerService: providerService,
-            storageService: storageService,
-          ),
-      '/vendor/register': (context) => VendorRegisterScreen(
-            storageService: storageService,
-          ),
+        authService: authService,
+        providerService: providerService,
+        storageService: storageService,
+      ),
+      '/vendor/register': (context) =>
+          VendorRegisterScreen(storageService: storageService),
       '/vendor/register/onboarding': (context) =>
           const ProviderOnboardingScreen(),
       '/vendor/register/identity': (context) =>
           const VendorIdentityUploadScreen(),
       '/vendor/dashboard': (context) => VendorNavigationShell(
-            initialIndex: 0,
-            storageService: storageService,
-          ),
+        initialIndex: 0,
+        storageService: storageService,
+      ),
       '/vendor/listings': (context) => VendorNavigationShell(
-            initialIndex: 1,
-            storageService: storageService,
-          ),
+        initialIndex: 1,
+        storageService: storageService,
+      ),
       '/vendor/bookings': (context) => VendorNavigationShell(
-            initialIndex: 2,
-            storageService: storageService,
-          ),
+        initialIndex: 2,
+        storageService: storageService,
+      ),
       '/vendor/more': (context) => VendorNavigationShell(
-            initialIndex: 3,
-            storageService: storageService,
-          ),
+        initialIndex: 3,
+        storageService: storageService,
+      ),
       '/vendor/availability': (context) => VendorAvailabilityScreen(
-            providerService: providerService,
-            storageService: storageService,
-          ),
-      '/vendor/earnings': (context) => VendorEarningsScreen(
-            storageService: storageService,
-          ),
-      '/vendor/reviews': (context) => VendorReviewsScreen(
-            providerService: providerService,
-            storageService: storageService,
-          ),
-      '/vendor/notifications': (context) => VendorNotificationsScreen(
-            providerService: providerService,
-            storageService: storageService,
-          ),
+        providerService: providerService,
+        storageService: storageService,
+      ),
+      '/vendor/earnings': (context) =>
+          VendorEarningsScreen(storageService: storageService),
+      '/vendor/reviews': (context) => Scaffold(
+        appBar: AppBar(title: const Text('Provider reviews')),
+        body: const Center(
+          child: Text('This service is unavailable in the academic MVP.'),
+        ),
+      ),
+      '/vendor/notifications': (context) => Scaffold(
+        appBar: AppBar(title: const Text('Provider notifications')),
+        body: const Center(
+          child: Text('This service is unavailable in the academic MVP.'),
+        ),
+      ),
       '/vendor/settings': (context) => VendorSettingsScreen(
-            providerService: providerService,
-            storageService: storageService,
-          ),
+        providerService: providerService,
+        storageService: storageService,
+      ),
       '/vendor/support': (context) => const VendorSupportScreen(),
       '/vendor/about': (context) => const VendorAboutScreen(),
       '/vendor/profile': (context) => VendorProfileScreen(
-            providerService: providerService,
-            storageService: storageService,
-          ),
-      '/weather': (context) => LiveWeatherScreen(
-            weatherService: weatherService,
-          ),
-      '/map': (context) => InteractiveMapScreen(
-            mapService: mapService,
-          ),
+        providerService: providerService,
+        storageService: storageService,
+      ),
+      '/weather': (context) =>
+          LiveWeatherScreen(weatherService: weatherService),
+      '/map': (context) => InteractiveMapScreen(mapService: mapService),
       '/recommendations': (context) => RecommendationsScreen(
-            recommendationService: recommendationService,
-            preferencesStore: preferencesStore,
-          ),
+        recommendationService: recommendationService,
+        preferencesStore: preferencesStore,
+      ),
       '/bookings': (context) => const MyBookingsScreen(),
       '/wishlist': (context) => const TravelerWishlistScreen(),
       '/provider/login': (context) => const ProviderLoginScreen(),
-      '/provider/register': (context) => const academic_provider.ProviderOnboardingScreen(),
+      '/provider/register': (context) =>
+          const academic_provider.ProviderOnboardingScreen(),
       '/provider/dashboard': (context) => const ProviderPortalScreen(),
       '/profile': (context) => MainNavigationShell(
-            initialIndex: 4,
-            authService: authService,
-            storageService: storageService,
-          ),
+        initialIndex: 4,
+        authService: authService,
+        storageService: storageService,
+      ),
     };
   }
 
@@ -366,12 +357,15 @@ class CeylonGoApp extends StatefulWidget {
       }
       if (listingId == null && settings.arguments is Map) {
         final map = settings.arguments as Map;
-        listingId = map['id'] is int ? map['id'] as int : int.tryParse('${map['id']}');
+        listingId = map['id'] is int
+            ? map['id'] as int
+            : int.tryParse('${map['id']}');
       }
       if (listingId != null) {
         return MaterialPageRoute<void>(
           settings: settings,
-          builder: (context) => ArtisanBusinessDetailScreen(listingId: listingId!),
+          builder: (context) =>
+              ArtisanBusinessDetailScreen(listingId: listingId!),
         );
       }
     }
@@ -383,12 +377,15 @@ class CeylonGoApp extends StatefulWidget {
       }
       if (productId == null && settings.arguments is Map) {
         final map = settings.arguments as Map;
-        productId = map['id'] is int ? map['id'] as int : int.tryParse('${map['id']}');
+        productId = map['id'] is int
+            ? map['id'] as int
+            : int.tryParse('${map['id']}');
       }
       if (productId != null) {
         return MaterialPageRoute<void>(
           settings: settings,
-          builder: (context) => ArtisanProductDetailScreen(productId: productId!),
+          builder: (context) =>
+              ArtisanProductDetailScreen(productId: productId!),
         );
       }
     }
@@ -406,7 +403,8 @@ class CeylonGoApp extends StatefulWidget {
       }
       return MaterialPageRoute<void>(
         settings: settings,
-        builder: (context) => ArtisanReservationFormScreen(productId: productId),
+        builder: (context) =>
+            ArtisanReservationFormScreen(productId: productId),
       );
     }
 
@@ -444,7 +442,8 @@ class _CeylonGoAppState extends State<CeylonGoApp> with WidgetsBindingObserver {
 
   @override
   Future<bool> didPushRouteInformation(
-      RouteInformation routeInformation) async {
+    RouteInformation routeInformation,
+  ) async {
     return _handleIncomingUri(routeInformation.uri);
   }
 
@@ -621,7 +620,10 @@ class _AuthGateState extends State<AuthGate> {
     }
   }
 
-  Future<void> _activateVendorSession(UserModel user, {String? businessName}) async {
+  Future<void> _activateVendorSession(
+    UserModel user, {
+    String? businessName,
+  }) async {
     await _storageService.saveUser(user);
     ArtisanDemoService.isDemoMode = false;
     VendorDemoService.instance.setAuthenticatedVendor(
@@ -638,7 +640,10 @@ class _AuthGateState extends State<AuthGate> {
     }
   }
 
-  Future<void> _activateTravelerSession(UserModel user, {required bool isDemo}) async {
+  Future<void> _activateTravelerSession(
+    UserModel user, {
+    required bool isDemo,
+  }) async {
     await _storageService.saveUser(user);
     VendorDemoService.instance.signOutVendor();
     ArtisanDemoService.isDemoMode = isDemo;
@@ -832,8 +837,7 @@ class _AuthGateState extends State<AuthGate> {
                           ),
                           const SizedBox(height: 8),
                           Text(
-                            _networkErrorMessage ??
-                                'Unable to connect to CeylonGo server to verify your session.',
+                            _networkErrorMessage ?? 'Unable to connect to CeylonGo server to verify your session.',
                             textAlign: TextAlign.center,
                             style: const TextStyle(
                               fontSize: 14,

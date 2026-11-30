@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 
 import '../../../core/constants/api_constants.dart';
+import '../../../core/utils/uuid_generator.dart';
 import '../../../core/services/secure_storage_service.dart';
 import '../../auth/models/api_error.dart';
 import '../models/homestay_models.dart';
@@ -27,8 +28,8 @@ class HomestayApiService {
     http.Client? client,
     SecureStorageService? storageService,
     this.timeoutDuration = const Duration(seconds: 20),
-  })  : _client = client ?? http.Client(),
-        _storageService = storageService ?? SecureStorageService();
+  }) : _client = client ?? http.Client(),
+       _storageService = storageService ?? SecureStorageService();
 
   Future<HomestayListResponseModel> listHomestays({
     int page = 1,
@@ -55,9 +56,8 @@ class HomestayApiService {
       if (sortBy != null && sortBy.trim().isNotEmpty) 'sort_by': sortBy.trim(),
     };
 
-    final uri = Uri.parse(ApiConstants.homestaysEndpoint).replace(
-      queryParameters: params,
-    );
+    final uri = Uri.parse(ApiConstants.homestaysEndpoint)
+        .replace(queryParameters: params);
     final decoded = await _send(
       () => _client
           .get(uri, headers: ApiConstants.defaultHeaders)
@@ -94,38 +94,22 @@ class HomestayApiService {
 
   Future<HomestayProviderContactModel?> getHomestayContact(
     int homestayId,
-  ) async {
-    final uri = Uri.parse(ApiConstants.homestayContactEndpoint(homestayId));
-    try {
-      final decoded = await _send(
-        () => _client
-            .get(uri, headers: ApiConstants.defaultHeaders)
-            .timeout(timeoutDuration),
-        expectedStatuses: const {200},
-      );
-      if (decoded is Map<String, dynamic>) {
-        return HomestayProviderContactModel.fromJson(decoded);
-      }
-      return null;
-    } on ApiError catch (e) {
-      if (e.statusCode == 404) return null;
-      rethrow;
-    }
-  }
+  ) async => null;
 
   Future<HomestayAvailabilityModel> checkAvailability({
     required int homestayId,
     required String checkIn,
     required String checkOut,
+    int guests = 1,
   }) async {
-    final uri = Uri.parse(
-      ApiConstants.homestayAvailabilityEndpoint(homestayId),
-    ).replace(
-      queryParameters: {
-        'check_in': checkIn,
-        'check_out': checkOut,
-      },
-    );
+    final uri = Uri.parse(ApiConstants.homestayAvailabilityEndpoint(homestayId))
+        .replace(
+          queryParameters: {
+            'check_in': checkIn,
+            'check_out': checkOut,
+            'guests': '$guests',
+          },
+        );
     final decoded = await _send(
       () => _client
           .get(uri, headers: ApiConstants.defaultHeaders)
@@ -142,15 +126,16 @@ class HomestayApiService {
     required int homestayId,
     required String checkIn,
     required String checkOut,
+    int guests = 1,
   }) async {
-    final uri = Uri.parse(
-      ApiConstants.homestayPricePreviewEndpoint(homestayId),
-    ).replace(
-      queryParameters: {
-        'check_in': checkIn,
-        'check_out': checkOut,
-      },
-    );
+    final uri = Uri.parse(ApiConstants.homestayAvailabilityEndpoint(homestayId))
+        .replace(
+          queryParameters: {
+            'check_in': checkIn,
+            'check_out': checkOut,
+            'guests': '$guests',
+          },
+        );
     final decoded = await _send(
       () => _client
           .get(uri, headers: ApiConstants.defaultHeaders)
@@ -190,18 +175,61 @@ class HomestayApiService {
     return token.trim();
   }
 
+  String? _lastBookingKey;
+  Map<String, dynamic>? _lastBookingBody;
+
   Future<HomestayBookingModel> createBooking(
     HomestayBookingCreatePayload payload,
   ) async {
     final token = await _requireTravelerToken();
-    final uri = Uri.parse(ApiConstants.bookingsEndpoint);
+    final key = payload.requestKey ?? UuidGenerator.v4();
+    if (_lastBookingKey != key || _lastBookingBody == null) {
+      final availability =
+          Uri.parse(
+            ApiConstants.homestayAvailabilityEndpoint(payload.homestayId),
+          ).replace(
+            queryParameters: {
+              'check_in': payload.checkIn,
+              'check_out': payload.checkOut,
+              'guests': '${payload.guests}',
+            },
+          );
+      final quote = await _send(
+        () => _client.get(availability).timeout(timeoutDuration),
+        expectedStatuses: const {200},
+      );
+      if (quote is! Map<String, dynamic>) throw _invalidResponseError();
+      final rooms = quote['available_rooms'];
+      if (rooms is! List || rooms.isEmpty) {
+        throw const ApiError(
+          statusCode: 409,
+          code: 'NO_AVAILABILITY',
+          message: 'No room is available for those dates and guests.',
+        );
+      }
+      // The aggregate quote uses the lowest rate among available rooms.
+      final rate = double.tryParse('${quote['nightly_rate']}');
+      final room = rooms.whereType<Map<String, dynamic>>().firstWhere(
+        (item) => double.tryParse('${item['nightly_price']}') == rate,
+        orElse: () => throw _invalidResponseError(),
+      );
+      _lastBookingBody = {
+        'check_in': payload.checkIn,
+        'check_out': payload.checkOut,
+        'guests': payload.guests,
+        'room_id': room['id'],
+        'expected_total': quote['total_amount'],
+        'request_key': key,
+      };
+      _lastBookingKey = key;
+    }
+    final headers = ApiConstants.authHeaders(token);
+    final uri = Uri.parse(
+      '${ApiConstants.homestaysEndpoint}/${payload.homestayId}/bookings',
+    );
     final decoded = await _send(
       () => _client
-          .post(
-            uri,
-            headers: ApiConstants.authHeaders(token),
-            body: jsonEncode(payload.toJson()),
-          )
+          .post(uri, headers: headers, body: jsonEncode(_lastBookingBody))
           .timeout(timeoutDuration),
       expectedStatuses: const {201},
     );
@@ -209,7 +237,31 @@ class HomestayApiService {
       throw _invalidResponseError();
     }
     try {
-      return HomestayBookingModel.fromJson(decoded);
+      final online = payload.paymentMethod == 'online';
+      final endpoint = online
+          ? ApiConstants.simulatedPaymentEndpoint
+          : ApiConstants.atLocationPaymentEndpoint;
+      final payment = await _send(
+        () => _client
+            .post(
+              Uri.parse(endpoint),
+              headers: headers,
+              body: jsonEncode({
+                'booking_id': decoded['id'],
+                'request_key': payload.paymentKey ?? UuidGenerator.v4(),
+                if (online) 'attempt_no': 1,
+                if (online) 'simulate_outcome': 'success',
+              }),
+            )
+            .timeout(timeoutDuration),
+        expectedStatuses: const {200},
+      );
+      if (payment is! Map<String, dynamic>) throw _invalidResponseError();
+      return HomestayBookingModel.fromJson({
+        ...decoded,
+        'payment_method': payment['method'],
+        'payment_status': payment['status'],
+      });
     } on FormatException {
       throw _invalidResponseError();
     }
@@ -217,7 +269,8 @@ class HomestayApiService {
 
   Future<List<HomestayBookingModel>> getMyBookings() async {
     final token = await _requireTravelerToken();
-    final uri = Uri.parse(ApiConstants.myBookingsEndpoint);
+    final uri = Uri.parse(ApiConstants.myBookingsEndpoint)
+        .replace(queryParameters: {'category': 'homestay'});
     final decoded = await _send(
       () => _client
           .get(uri, headers: ApiConstants.authHeaders(token))
@@ -238,14 +291,14 @@ class HomestayApiService {
     String? reason,
   }) async {
     final token = await _requireTravelerToken();
-    final uri = Uri.parse(ApiConstants.cancelBookingEndpoint(bookingId));
+    final uri = Uri.parse('${ApiConstants.bookingsEndpoint}/$bookingId/status');
     final body = <String, dynamic>{
-      if (reason != null && reason.trim().isNotEmpty)
-        'cancellation_reason': reason.trim(),
+      'to_status': 'cancelled',
+      if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
     };
     final decoded = await _send(
       () => _client
-          .post(
+          .patch(
             uri,
             headers: ApiConstants.authHeaders(token),
             body: jsonEncode(body),
@@ -300,8 +353,8 @@ class HomestayApiService {
   }
 
   ApiError _invalidResponseError() => const ApiError(
-        statusCode: 500,
-        code: 'MALFORMED_RESPONSE',
-        message: 'Unexpected response format from CeylonGo server.',
-      );
+    statusCode: 500,
+    code: 'MALFORMED_RESPONSE',
+    message: 'Unexpected response format from CeylonGo server.',
+  );
 }

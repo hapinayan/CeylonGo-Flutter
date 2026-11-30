@@ -3,17 +3,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
+import 'package:latlong2/latlong.dart';
 
 import '../../../core/constants/api_constants.dart';
 import '../../auth/models/api_error.dart';
 import '../models/map_models.dart';
 
-/// Injectable HTTP client for CeylonGo Interactive Map FastAPI endpoints:
-/// - `GET /api/v1/map/locations`
-/// - `GET /api/v1/map/nearby`
-/// - `GET /api/v1/map/search`
-/// - `GET /api/v1/map/categories`
-/// - `POST /api/v1/map/route`
 class MapApiService {
   final http.Client _client;
   final Duration timeoutDuration;
@@ -37,30 +32,12 @@ class MapApiService {
       );
     }
 
-    final params = <String, String>{
-      'west': bounds.west.toString(),
-      'south': bounds.south.toString(),
-      'east': bounds.east.toString(),
-      'north': bounds.north.toString(),
-      'page': page.toString(),
-      'page_size': pageSize.toString(),
-    };
-    if (category != null && category.trim().isNotEmpty) {
-      params['category'] = category.trim();
-    }
-
-    final uri = Uri.parse(ApiConstants.mapLocationsEndpoint).replace(
-      queryParameters: params,
+    return _markers(
+      bounds: bounds,
+      category: category,
+      page: page,
+      pageSize: pageSize,
     );
-    final decoded = await _getJson(uri);
-    if (decoded is! Map) {
-      throw _invalidResponseError();
-    }
-    try {
-      return MapPageResponse.fromJson(Map<String, dynamic>.from(decoded));
-    } on FormatException {
-      throw _invalidResponseError();
-    }
   }
 
   Future<MapPageResponse> getNearby({
@@ -86,29 +63,26 @@ class MapApiService {
       );
     }
 
-    final params = <String, String>{
-      'lat': latitude.toString(),
-      'lon': longitude.toString(),
-      'radius_km': radiusKm.toString(),
-      'page': page.toString(),
-      'page_size': pageSize.toString(),
-    };
-    if (category != null && category.trim().isNotEmpty) {
-      params['category'] = category.trim();
-    }
-
-    final uri = Uri.parse(ApiConstants.mapNearbyEndpoint).replace(
-      queryParameters: params,
+    final origin = LatLng(latitude, longitude);
+    const distance = Distance();
+    final north = distance.offset(origin, radiusKm * 1000, 0).latitude;
+    final south = distance.offset(origin, radiusKm * 1000, 180).latitude;
+    final east = distance.offset(origin, radiusKm * 1000, 90).longitude;
+    final west = distance.offset(origin, radiusKm * 1000, 270).longitude;
+    final bounds = MapBounds(
+      west: west,
+      south: south,
+      east: east,
+      north: north,
     );
-    final decoded = await _getJson(uri);
-    if (decoded is! Map) {
-      throw _invalidResponseError();
-    }
-    try {
-      return MapPageResponse.fromJson(Map<String, dynamic>.from(decoded));
-    } on FormatException {
-      throw _invalidResponseError();
-    }
+    return _markers(
+      bounds: bounds.isValid ? bounds : null,
+      category: category,
+      page: page,
+      pageSize: pageSize,
+      origin: origin,
+      radiusKm: radiusKm,
+    );
   }
 
   Future<MapPageResponse> searchLocations({
@@ -126,90 +100,103 @@ class MapApiService {
       );
     }
 
-    final params = <String, String>{
-      'q': normalized,
-      'page': page.toString(),
-      'page_size': pageSize.toString(),
-    };
-    if (category != null && category.trim().isNotEmpty) {
-      params['category'] = category.trim();
-    }
+    return _markers(
+      query: normalized,
+      category: category,
+      page: page,
+      pageSize: pageSize,
+    );
+  }
 
-    final uri = Uri.parse(ApiConstants.mapSearchEndpoint).replace(
-      queryParameters: params,
+  static const categories = [
+    MapCategoryItem(id: 'homestay', label: 'Homestays', available: true),
+    MapCategoryItem(id: 'adventure', label: 'Activities', available: true),
+    MapCategoryItem(id: 'guide', label: 'Tour Guides', available: true),
+    MapCategoryItem(id: 'bike', label: 'Motorbikes', available: true),
+    MapCategoryItem(id: 'bicycle', label: 'Bicycles', available: true),
+    MapCategoryItem(id: 'artisan', label: 'Artisans', available: true),
+  ];
+
+  Future<List<MapCategoryItem>> getCategories() async => categories;
+
+  Future<MapPageResponse> _markers({
+    MapBounds? bounds,
+    String? category,
+    String? query,
+    required int page,
+    required int pageSize,
+    LatLng? origin,
+    int? radiusKm,
+  }) async {
+    if (page < 1 || pageSize < 1) {
+      throw const ApiError(
+        statusCode: 422,
+        code: 'VALIDATION_ERROR',
+        message: 'Invalid map page.',
+      );
+    }
+    final uri = Uri.parse(ApiConstants.mapMarkersEndpoint).replace(
+      queryParameters: {
+        if (bounds != null)
+          'bbox': [
+            bounds.west,
+            bounds.south,
+            bounds.east,
+            bounds.north,
+          ].map((value) => value.toStringAsFixed(10)).join(','),
+        'category': ?(category?.trim().isEmpty == false
+            ? category!.trim()
+            : null),
+        'q': ?query,
+        'limit': '200',
+      },
     );
     final decoded = await _getJson(uri);
-    if (decoded is! Map) {
-      throw _invalidResponseError();
-    }
-    try {
-      return MapPageResponse.fromJson(Map<String, dynamic>.from(decoded));
-    } on FormatException {
-      throw _invalidResponseError();
-    }
-  }
-
-  Future<List<MapCategoryItem>> getCategories() async {
-    final uri = Uri.parse(ApiConstants.mapCategoriesEndpoint);
-    final decoded = await _getJson(uri);
-    if (decoded is! List) {
-      throw _invalidResponseError();
-    }
-    try {
-      return decoded
-          .whereType<Map>()
-          .map((e) => MapCategoryItem.fromJson(Map<String, dynamic>.from(e)))
-          .toList();
-    } on FormatException {
-      throw _invalidResponseError();
-    }
-  }
-
-  Future<MapRouteResponse> getRoute({
-    required MapCoordinates origin,
-    required MapCoordinates destination,
-    RouteTravelMode mode = RouteTravelMode.driving,
-  }) async {
-    final uri = Uri.parse(ApiConstants.mapRouteEndpoint);
-    try {
-      final response = await _client
-          .post(
-            uri,
-            headers: ApiConstants.defaultHeaders,
-            body: jsonEncode({
-              'origin': origin.toJson(),
-              'destination': destination.toJson(),
-              'mode': mode.apiValue,
-            }),
-          )
-          .timeout(timeoutDuration);
-
-      final decoded = _decodeJson(response.body);
-      if (response.statusCode == 200) {
-        if (decoded is! Map) {
-          throw _invalidResponseError();
-        }
-        try {
-          return MapRouteResponse.fromJson(Map<String, dynamic>.from(decoded));
-        } on FormatException {
-          throw _invalidResponseError();
-        }
-      }
-
-      throw _parseError(
-        response.statusCode,
-        decoded is Map ? Map<String, dynamic>.from(decoded) : const {},
-        retryAfterHeader: response.headers['retry-after'],
+    if (decoded is! List) throw _invalidResponseError();
+    final parsed = MapPageResponse.fromJson({
+      'items': decoded.map((raw) {
+        if (raw is! Map) return raw;
+        final lat = raw['latitude'];
+        final lon = raw['longitude'];
+        final image = raw['cover_image_url'];
+        return {
+          ...raw,
+          'name': raw['title'],
+          'module_type': raw['category'],
+          'image_url': ApiConstants.resolveMediaUrl(
+            image is String ? image : null,
+          ),
+          'price': raw['display_price'],
+          'detail_path': raw['detail_url'],
+          if (origin != null &&
+              lat is num &&
+              lon is num &&
+              MapCoordinates.isValidLatLon(lat.toDouble(), lon.toDouble()))
+            'distance_km':
+                const Distance().as(
+                  LengthUnit.Meter,
+                  origin,
+                  LatLng(lat.toDouble(), lon.toDouble()),
+                ) /
+                1000,
+        };
+      }).toList(),
+    });
+    final items = parsed.items;
+    if (radiusKm != null) {
+      items.removeWhere(
+        (item) => (item.distanceKm ?? double.infinity) > radiusKm,
       );
-    } on ApiError {
-      rethrow;
-    } on SocketException {
-      throw ApiError.network();
-    } on TimeoutException {
-      throw ApiError.timeout();
-    } on http.ClientException {
-      throw ApiError.network();
+      items.sort((a, b) => a.distanceKm!.compareTo(b.distanceKm!));
     }
+    return MapPageResponse(
+      items: items.skip((page - 1) * pageSize).take(pageSize).toList(),
+      skippedInvalidCount: parsed.skippedInvalidCount,
+      page: page,
+      pageSize: pageSize,
+      hasMore: page * pageSize < items.length,
+      distanceType: origin == null ? null : 'straight_line',
+    );
   }
 
   Future<dynamic> _getJson(Uri uri) async {
@@ -289,8 +276,9 @@ class MapApiService {
       }
     }
 
-    final resolvedCode =
-        (code != null && code.isNotEmpty) ? code : _fallbackCode(statusCode);
+    final resolvedCode = (code != null && code.isNotEmpty)
+        ? code
+        : _fallbackCode(statusCode);
     return ApiError(
       statusCode: statusCode,
       code: resolvedCode,
@@ -381,4 +369,3 @@ class MapApiService {
     }
   }
 }
-

@@ -65,8 +65,10 @@ class ActivitySlotAvailabilityModel {
       endsAt: (json['ends_at'] ?? '').toString(),
       capacity: _parseInt(json['capacity']),
       reservedCount: _parseInt(json['reserved_count']),
-      availablePlaces: _parseInt(json['available_places']),
-      isAvailable: _parseBool(json['is_available']),
+      availablePlaces: _parseInt(
+        json['remaining_capacity'] ?? json['available_places'],
+      ),
+      isAvailable: _parseBool(json['available'] ?? json['is_available']),
     );
   }
 }
@@ -75,11 +77,21 @@ class ActivitySlotAvailabilityModel {
 /// `POST /api/v1/activity-bookings`.
 class ActivityBookingCreatePayload {
   final int activitySlotId;
+  final int? listingId;
+  final String? startsAt;
+  final String? endsAt;
+  final String? requestKey;
+  final String? paymentKey;
   final int participants;
   final String paymentMethod;
 
   const ActivityBookingCreatePayload({
     required this.activitySlotId,
+    this.listingId,
+    this.startsAt,
+    this.endsAt,
+    this.requestKey,
+    this.paymentKey,
     required this.participants,
     this.paymentMethod = 'pay_at_location',
   });
@@ -134,14 +146,18 @@ class ActivityBookingModel {
     }
     return ActivityBookingModel(
       id: id,
-      activitySlotId: _parseInt(json['activity_slot_id']),
-      userId: _parseInt(json['user_id']),
-      participants: _parseInt(json['participants'], fallback: 1),
-      totalPrice: _parseDouble(json['total_price']),
+      activitySlotId: _parseInt(json['slot_id'] ?? json['activity_slot_id']),
+      userId: _parseInt(json['traveler_id'] ?? json['user_id']),
+      participants: _parseInt(
+        json['quantity'] ?? json['participants'],
+        fallback: 1,
+      ),
+      totalPrice: _parseDouble(json['total_amount'] ?? json['total_price']),
       currency: (json['currency'] ?? 'LKR').toString(),
       paymentMethod: (json['payment_method'] ?? 'pay_at_location').toString(),
       paymentStatus: (json['payment_status'] ?? 'unpaid').toString(),
-      bookingStatus: (json['booking_status'] ?? 'confirmed').toString(),
+      bookingStatus: (json['status'] ?? json['booking_status'] ?? 'confirmed')
+          .toString(),
       cancellationReason: json['cancellation_reason']?.toString(),
       cancelledAt: json['cancelled_at']?.toString(),
       createdAt: (json['created_at'] ?? '').toString(),

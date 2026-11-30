@@ -91,9 +91,9 @@ class _VendorAvailabilityScreenState extends State<VendorAvailabilityScreen> {
     String? token;
     try {
       token = await _storageService.getToken().timeout(
-            const Duration(milliseconds: 200),
-            onTimeout: () => null,
-          );
+        const Duration(milliseconds: 200),
+        onTimeout: () => null,
+      );
     } catch (_) {}
     if (!mounted) return;
     if (token != null &&
@@ -141,47 +141,23 @@ class _VendorAvailabilityScreenState extends State<VendorAvailabilityScreen> {
       final pType = profile.providerType.trim().toLowerCase();
       _providerType = pType;
 
-      if (pType == 'tour_guide') {
-        final monthStart = DateTime(_displayedMonth.year, _displayedMonth.month, 1);
-        final monthEnd = DateTime(
-          _displayedMonth.year,
-          _displayedMonth.month + 1,
-          0,
-        );
-        final slots = await _apiService.getTourGuideAvailability(
-          token,
-          dateFrom: _formatDateIso(monthStart),
-          dateTo: _formatDateIso(monthEnd),
-        );
-        if (!mounted) return;
-        setState(() {
-          _isLoadingApi = false;
-          _realEntries = slots;
-        });
-      } else if (pType == 'rental' || pType == 'vehicle_rental') {
-        final vehicles = await _apiService.getProviderListingsByCategory(
-          token,
-          providerType: 'rental',
-        );
-        final targetId = _selectedVehicleId ??
-            (vehicles.isNotEmpty ? vehicles.first.id : null);
-        final blocks = targetId != null
-            ? await _apiService.getRentalVehicleBlocks(token, targetId)
-            : const <ProviderRealAvailabilityItemModel>[];
-        if (!mounted) return;
-        setState(() {
-          _isLoadingApi = false;
-          _realVehicles = vehicles;
-          _selectedVehicleId = targetId;
-          _realEntries = blocks;
-        });
-      } else {
-        if (!mounted) return;
-        setState(() {
-          _isLoadingApi = false;
-          _realEntries = const [];
-        });
-      }
+      final listings = await _apiService.getProviderListingsByCategory(
+        token,
+        providerType: pType,
+      );
+      final listingId = listings.any((item) => item.id == _selectedVehicleId)
+          ? _selectedVehicleId
+          : listings.firstOrNull?.id;
+      final slots = listingId == null
+          ? const <ProviderRealAvailabilityItemModel>[]
+          : await _apiService.getListingAvailability(token, listingId);
+      if (!mounted) return;
+      setState(() {
+        _isLoadingApi = false;
+        _realVehicles = listings;
+        _selectedVehicleId = listingId;
+        _realEntries = slots;
+      });
     } on ApiError catch (e) {
       if (!mounted) return;
       if (e.statusCode == 401) {
@@ -218,49 +194,39 @@ class _VendorAvailabilityScreenState extends State<VendorAvailabilityScreen> {
   Future<void> _setRealDateAvailable(bool makeAvailable) async {
     final token = _accessToken;
     if (token == null || _isMutatingApi || !_isSupportedRealCategory) return;
-    final existingBlock = _findRealBlockForDate(_selectedDate);
+    final listingId = _selectedVehicleId;
+    if (listingId == null) return;
+    final day = DateTime(
+      _selectedDate.year,
+      _selectedDate.month,
+      _selectedDate.day,
+    );
+    final slots = _realEntries
+        .where(
+          (entry) =>
+              entry.isAvailable != makeAvailable &&
+              !day.isBefore(entry.date) &&
+              !day.isAfter(entry.endDate ?? entry.date),
+        )
+        .toList();
+    if (slots.length != 1) {
+      setState(
+        () => _apiError =
+            'Select a date with exactly one matching availability slot.',
+      );
+      return;
+    }
     setState(() {
       _isMutatingApi = true;
       _apiError = null;
     });
     try {
-      if (_providerType == 'tour_guide') {
-        if (makeAvailable) {
-          if (existingBlock != null) {
-            await _apiService.deleteTourGuideAvailability(token, existingBlock.id);
-          }
-        } else {
-          if (existingBlock == null) {
-            await _apiService.createTourGuideAvailability(
-              token,
-              availableDate: _formatDateIso(_selectedDate),
-              isAvailable: false,
-              notes: 'Blocked via mobile calendar',
-            );
-          }
-        }
-      } else if (_isRental && _selectedVehicleId != null) {
-        if (makeAvailable) {
-          if (existingBlock != null) {
-            await _apiService.deleteRentalVehicleBlock(
-              token,
-              _selectedVehicleId!,
-              existingBlock.id,
-            );
-          }
-        } else {
-          if (existingBlock == null) {
-            final iso = _formatDateIso(_selectedDate);
-            await _apiService.createRentalVehicleBlock(
-              token,
-              _selectedVehicleId!,
-              startDatetime: '${iso}T00:00:00Z',
-              endDatetime: '${iso}T23:59:59Z',
-              reason: 'Blocked via mobile calendar',
-            );
-          }
-        }
-      }
+      await _apiService.updateListingSlot(
+        token,
+        listingId,
+        slots.single,
+        makeAvailable,
+      );
       if (!mounted) return;
       setState(() => _isMutatingApi = false);
       await _loadRealAvailability();
@@ -271,9 +237,8 @@ class _VendorAvailabilityScreenState extends State<VendorAvailabilityScreen> {
         return;
       }
       setState(() => _isMutatingApi = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
     }
   }
 
@@ -478,11 +443,11 @@ class _VendorAvailabilityScreenState extends State<VendorAvailabilityScreen> {
                             itemCount: totalCells,
                             gridDelegate:
                                 const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 7,
-                              mainAxisSpacing: 6,
-                              crossAxisSpacing: 4,
-                              childAspectRatio: 1,
-                            ),
+                                  crossAxisCount: 7,
+                                  mainAxisSpacing: 6,
+                                  crossAxisSpacing: 4,
+                                  childAspectRatio: 1,
+                                ),
                             itemBuilder: (context, index) {
                               if (index < firstWeekdayOffset) {
                                 return const SizedBox.shrink();
@@ -494,8 +459,10 @@ class _VendorAvailabilityScreenState extends State<VendorAvailabilityScreen> {
                                 dayNumber,
                               );
                               final isPast = _isPastDate(cellDate);
-                              final isSelected =
-                                  _isSameDay(cellDate, _selectedDate);
+                              final isSelected = _isSameDay(
+                                cellDate,
+                                _selectedDate,
+                              );
                               final isAvail = listingId != null
                                   ? _service.isDateAvailable(
                                       listingId,
@@ -523,8 +490,8 @@ class _VendorAvailabilityScreenState extends State<VendorAvailabilityScreen> {
                                 onTap: isPast
                                     ? null
                                     : () => setState(
-                                          () => _selectedDate = cellDate,
-                                        ),
+                                        () => _selectedDate = cellDate,
+                                      ),
                                 borderRadius: BorderRadius.circular(10),
                                 child: Container(
                                   decoration: BoxDecoration(
@@ -713,266 +680,245 @@ class _VendorAvailabilityScreenState extends State<VendorAvailabilityScreen> {
                 child: CircularProgressIndicator(color: AppTheme.primaryNavy),
               )
             : _apiError != null
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(_apiError!, textAlign: TextAlign.center),
-                          const SizedBox(height: 12),
-                          ElevatedButton(
-                            key: const Key('vendor_availability_retry_btn'),
-                            onPressed: _loadRealAvailability,
-                            child: const Text('Retry'),
-                          ),
-                        ],
+            ? Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(_apiError!, textAlign: TextAlign.center),
+                      const SizedBox(height: 12),
+                      ElevatedButton(
+                        key: const Key('vendor_availability_retry_btn'),
+                        onPressed: _loadRealAvailability,
+                        child: const Text('Retry'),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            : !_isSupportedRealCategory
+            ? Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Container(
+                    key: const Key('vendor_availability_unsupported_banner'),
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                    ),
+                    child: Text(
+                      'Date-level availability calendar API is not supported for "${_providerType ?? 'this'}" providers in the current backend.',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontFamily: 'Inter',
+                        fontSize: 13.5,
+                        color: Color(0xFF475569),
                       ),
                     ),
-                  )
-                : !_isSupportedRealCategory
-                    ? Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Container(
-                            key: const Key(
-                              'vendor_availability_unsupported_banner',
-                            ),
-                            padding: const EdgeInsets.all(16),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFF8FAFC),
-                              borderRadius: BorderRadius.circular(14),
-                              border:
-                                  Border.all(color: const Color(0xFFE2E8F0)),
-                            ),
-                            child: Text(
-                              'Date-level availability calendar API is not supported for "${_providerType ?? 'this'}" providers in the current backend.',
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                fontFamily: 'Inter',
-                                fontSize: 13.5,
-                                color: Color(0xFF475569),
+                  ),
+                ),
+              )
+            : _realVehicles.isEmpty
+            ? const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text(
+                    'Add a rental vehicle first to manage its availability blocks.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Color(0xFF64748B)),
+                  ),
+                ),
+              )
+            : SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (_isSupportedRealCategory) ...[
+                      DropdownButtonFormField<int>(
+                        key: const Key('availability_vehicle_dropdown'),
+                        initialValue: _selectedVehicleId,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Listing',
+                          border: OutlineInputBorder(),
+                        ),
+                        items: _realVehicles
+                            .map(
+                              (v) => DropdownMenuItem<int>(
+                                value: v.id,
+                                child: Text(v.title),
                               ),
-                            ),
+                            )
+                            .toList(),
+                        onChanged: (val) {
+                          setState(() => _selectedVehicleId = val);
+                          _loadRealAvailability();
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        IconButton(
+                          onPressed: canGoPrev
+                              ? () {
+                                  _previousMonth();
+                                  _loadRealAvailability();
+                                }
+                              : null,
+                          icon: const Icon(Icons.chevron_left),
+                        ),
+                        Text(
+                          '${_monthNames[_displayedMonth.month - 1]} ${_displayedMonth.year}',
+                          style: const TextStyle(
+                            fontFamily: 'Inter',
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: AppTheme.primaryNavy,
                           ),
                         ),
-                      )
-                    : (_isRental && _realVehicles.isEmpty)
-                        ? const Center(
-                            child: Padding(
-                              padding: EdgeInsets.all(24),
-                              child: Text(
-                                'Add a rental vehicle first to manage its availability blocks.',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(color: Color(0xFF64748B)),
+                        IconButton(
+                          onPressed: () {
+                            _nextMonth();
+                            _loadRealAvailability();
+                          },
+                          icon: const Icon(Icons.chevron_right),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: _weekdayLabels
+                          .map(
+                            (d) => Expanded(
+                              child: Center(
+                                child: Text(
+                                  d,
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: Color(0xFF64748B),
+                                  ),
+                                ),
                               ),
                             ),
                           )
-                        : SingleChildScrollView(
-                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                if (_isRental) ...[
-                                  DropdownButtonFormField<int>(
-                                    key: const Key(
-                                      'availability_vehicle_dropdown',
-                                    ),
-                                    initialValue: _selectedVehicleId,
-                                    isExpanded: true,
-                                    decoration: const InputDecoration(
-                                      labelText: 'Vehicle',
-                                      border: OutlineInputBorder(),
-                                    ),
-                                    items: _realVehicles
-                                        .map(
-                                          (v) => DropdownMenuItem<int>(
-                                            value: v.id,
-                                            child: Text(v.title),
-                                          ),
-                                        )
-                                        .toList(),
-                                    onChanged: (val) {
-                                      setState(() => _selectedVehicleId = val);
-                                      _loadRealAvailability();
-                                    },
-                                  ),
-                                  const SizedBox(height: 12),
-                                ],
-                                Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    IconButton(
-                                      onPressed: canGoPrev
-                                          ? () {
-                                              _previousMonth();
-                                              _loadRealAvailability();
-                                            }
-                                          : null,
-                                      icon: const Icon(Icons.chevron_left),
-                                    ),
-                                    Text(
-                                      '${_monthNames[_displayedMonth.month - 1]} ${_displayedMonth.year}',
-                                      style: const TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppTheme.primaryNavy,
-                                      ),
-                                    ),
-                                    IconButton(
-                                      onPressed: () {
-                                        _nextMonth();
-                                        _loadRealAvailability();
-                                      },
-                                      icon: const Icon(Icons.chevron_right),
-                                    ),
-                                  ],
+                          .toList(),
+                    ),
+                    const SizedBox(height: 6),
+                    GridView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 7,
+                            mainAxisSpacing: 6,
+                            crossAxisSpacing: 6,
+                          ),
+                      itemCount: totalCells,
+                      itemBuilder: (context, index) {
+                        if (index < firstWeekdayOffset) {
+                          return const SizedBox.shrink();
+                        }
+                        final day = index - firstWeekdayOffset + 1;
+                        final date = DateTime(
+                          _displayedMonth.year,
+                          _displayedMonth.month,
+                          day,
+                        );
+                        final isPast = _isPastDate(date);
+                        final isSelected = _isSameDay(date, _selectedDate);
+                        final isAvail = _findRealBlockForDate(date) == null;
+                        return InkWell(
+                          key: Key('real_calendar_day_${_formatDateIso(date)}'),
+                          onTap: isPast
+                              ? null
+                              : () => setState(() => _selectedDate = date),
+                          borderRadius: BorderRadius.circular(10),
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: isSelected
+                                  ? _royalBlue
+                                  : (isPast
+                                        ? const Color(0xFFF1F5F9)
+                                        : (isAvail
+                                              ? const Color(0xFFECFDF5)
+                                              : const Color(0xFFFEF2F2))),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: isSelected
+                                    ? _royalBlue
+                                    : (isAvail
+                                          ? const Color(0xFFA7F3D0)
+                                          : const Color(0xFFFECACA)),
+                              ),
+                            ),
+                            child: Center(
+                              child: Text(
+                                '$day',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  color: isSelected
+                                      ? Colors.white
+                                      : (isPast
+                                            ? const Color(0xFF94A3B8)
+                                            : AppTheme.primaryNavy),
                                 ),
-                                const SizedBox(height: 6),
-                                Row(
-                                  children: _weekdayLabels
-                                      .map(
-                                        (d) => Expanded(
-                                          child: Center(
-                                            child: Text(
-                                              d,
-                                              style: const TextStyle(
-                                                fontSize: 11.5,
-                                                fontWeight: FontWeight.w600,
-                                                color: Color(0xFF64748B),
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      )
-                                      .toList(),
-                                ),
-                                const SizedBox(height: 6),
-                                GridView.builder(
-                                  shrinkWrap: true,
-                                  physics: const NeverScrollableScrollPhysics(),
-                                  gridDelegate:
-                                      const SliverGridDelegateWithFixedCrossAxisCount(
-                                    crossAxisCount: 7,
-                                    mainAxisSpacing: 6,
-                                    crossAxisSpacing: 6,
-                                  ),
-                                  itemCount: totalCells,
-                                  itemBuilder: (context, index) {
-                                    if (index < firstWeekdayOffset) {
-                                      return const SizedBox.shrink();
-                                    }
-                                    final day = index - firstWeekdayOffset + 1;
-                                    final date = DateTime(
-                                      _displayedMonth.year,
-                                      _displayedMonth.month,
-                                      day,
-                                    );
-                                    final isPast = _isPastDate(date);
-                                    final isSelected =
-                                        _isSameDay(date, _selectedDate);
-                                    final isAvail =
-                                        _findRealBlockForDate(date) == null;
-                                    return InkWell(
-                                      key: Key(
-                                        'real_calendar_day_${_formatDateIso(date)}',
-                                      ),
-                                      onTap: isPast
-                                          ? null
-                                          : () => setState(
-                                                () => _selectedDate = date,
-                                              ),
-                                      borderRadius: BorderRadius.circular(10),
-                                      child: Container(
-                                        decoration: BoxDecoration(
-                                          color: isSelected
-                                              ? _royalBlue
-                                              : (isPast
-                                                  ? const Color(0xFFF1F5F9)
-                                                  : (isAvail
-                                                      ? const Color(0xFFECFDF5)
-                                                      : const Color(0xFFFEF2F2))),
-                                          borderRadius:
-                                              BorderRadius.circular(10),
-                                          border: Border.all(
-                                            color: isSelected
-                                                ? _royalBlue
-                                                : (isAvail
-                                                    ? const Color(0xFFA7F3D0)
-                                                    : const Color(0xFFFECACA)),
-                                          ),
-                                        ),
-                                        child: Center(
-                                          child: Text(
-                                            '$day',
-                                            style: TextStyle(
-                                              fontWeight: FontWeight.w700,
-                                              color: isSelected
-                                                  ? Colors.white
-                                                  : (isPast
-                                                      ? const Color(0xFF94A3B8)
-                                                      : AppTheme.primaryNavy),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
-                                const SizedBox(height: 16),
-                                Text(
-                                  'Selected: ${_formatDateIso(_selectedDate)} (${isSelectedAvailable ? 'Available' : 'Blocked'})',
-                                  style: const TextStyle(
-                                    fontFamily: 'Inter',
-                                    fontWeight: FontWeight.w700,
-                                    color: AppTheme.primaryNavy,
-                                  ),
-                                ),
-                                const SizedBox(height: 10),
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: ElevatedButton(
-                                        key: const Key(
-                                          'real_mark_available_btn',
-                                        ),
-                                        onPressed: (_isMutatingApi ||
-                                                isSelectedAvailable)
-                                            ? null
-                                            : () => _setRealDateAvailable(true),
-                                        style: ElevatedButton.styleFrom(
-                                          backgroundColor:
-                                              const Color(0xFF10B981),
-                                          foregroundColor: Colors.white,
-                                        ),
-                                        child: const Text('Mark Available'),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: ElevatedButton(
-                                        key: const Key(
-                                          'real_mark_unavailable_btn',
-                                        ),
-                                        onPressed: (_isMutatingApi ||
-                                                !isSelectedAvailable)
-                                            ? null
-                                            : () =>
-                                                _setRealDateAvailable(false),
-                                        style: ElevatedButton.styleFrom(
-                                          backgroundColor: AppTheme.errorRed,
-                                          foregroundColor: Colors.white,
-                                        ),
-                                        child: const Text('Block Date'),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
+                              ),
                             ),
                           ),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Selected: ${_formatDateIso(_selectedDate)} (${isSelectedAvailable ? 'Available' : 'Blocked'})',
+                      style: const TextStyle(
+                        fontFamily: 'Inter',
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.primaryNavy,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: ElevatedButton(
+                            key: const Key('real_mark_available_btn'),
+                            onPressed: (_isMutatingApi || isSelectedAvailable)
+                                ? null
+                                : () => _setRealDateAvailable(true),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF10B981),
+                              foregroundColor: Colors.white,
+                            ),
+                            child: const Text('Mark Available'),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: ElevatedButton(
+                            key: const Key('real_mark_unavailable_btn'),
+                            onPressed: (_isMutatingApi || !isSelectedAvailable)
+                                ? null
+                                : () => _setRealDateAvailable(false),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppTheme.errorRed,
+                              foregroundColor: Colors.white,
+                            ),
+                            child: const Text('Block Date'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
       ),
     );
   }
@@ -1016,4 +962,3 @@ class _LegendDot extends StatelessWidget {
     );
   }
 }
-

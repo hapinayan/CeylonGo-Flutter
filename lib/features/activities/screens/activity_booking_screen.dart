@@ -1,3 +1,5 @@
+import '../../../core/utils/uuid_generator.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/services/secure_storage_service.dart';
@@ -46,7 +48,8 @@ class _ActivityBookingScreenState extends State<ActivityBookingScreen> {
   void initState() {
     super.initState();
     _storageService = widget.storageService ?? SecureStorageService();
-    _service = widget.activityService ??
+    _service =
+        widget.activityService ??
         ActivityApiService(storageService: _storageService);
     _loadSlots();
   }
@@ -111,6 +114,10 @@ class _ActivityBookingScreenState extends State<ActivityBookingScreen> {
     return null;
   }
 
+  String? _requestSelection;
+  String? _bookingKey;
+  String? _paymentKey;
+
   Future<void> _onConfirmTap() async {
     if (_submitting) return;
     final slot = _selectedSlot;
@@ -129,7 +136,8 @@ class _ActivityBookingScreenState extends State<ActivityBookingScreen> {
     final token = await _storageService.getToken();
     final user = await _storageService.getUser();
     final role = user?.role.trim().toLowerCase();
-    final hasValidTravelerSession = token != null &&
+    final hasValidTravelerSession =
+        token != null &&
         token.trim().isNotEmpty &&
         !token.trim().startsWith('demo-') &&
         role != 'provider' &&
@@ -147,14 +155,20 @@ class _ActivityBookingScreenState extends State<ActivityBookingScreen> {
       if (authed) {
         // Never auto-submit after login; require explicit user confirmation.
         setState(() {
-          _infoMessage =
-              'Signed in! Review your selected slot and tap Confirm Activity Booking to submit.';
+          _infoMessage = 'Signed in! Review your selected slot and tap Confirm Activity Booking to submit.';
           _errorMessage = null;
         });
       }
       return;
     }
 
+    if (!mounted || _submitting) return;
+    final selection = '${slot.id}/$_participants';
+    if (_requestSelection != selection) {
+      _requestSelection = selection;
+      _bookingKey = UuidGenerator.v4();
+      _paymentKey = UuidGenerator.v4();
+    }
     setState(() {
       _submitting = true;
       _errorMessage = null;
@@ -165,6 +179,11 @@ class _ActivityBookingScreenState extends State<ActivityBookingScreen> {
       final created = await _service.createBooking(
         ActivityBookingCreatePayload(
           activitySlotId: slot.id,
+          listingId: widget.activityId,
+          startsAt: slot.startsAt,
+          endsAt: slot.endsAt,
+          requestKey: _bookingKey,
+          paymentKey: _paymentKey,
           participants: _participants,
           paymentMethod: _paymentMethod,
         ),
@@ -284,280 +303,275 @@ class _ActivityBookingScreenState extends State<ActivityBookingScreen> {
               child: CircularProgressIndicator(color: AppTheme.primaryNavy),
             )
           : _slotsError != null
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(_slotsError!, textAlign: TextAlign.center),
-                        const SizedBox(height: 12),
-                        ElevatedButton(
-                          key: const Key('activity_slots_retry_btn'),
-                          onPressed: _loadSlots,
-                          child: const Text('Retry'),
-                        ),
-                      ],
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(_slotsError!, textAlign: TextAlign.center),
+                    const SizedBox(height: 12),
+                    ElevatedButton(
+                      key: const Key('activity_slots_retry_btn'),
+                      onPressed: _loadSlots,
+                      child: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          : _slots.isEmpty
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                      'No upcoming sessions available for this activity.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontFamily: 'Inter',
+                        color: AppTheme.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      key: const Key('activity_slots_empty_refresh_btn'),
+                      onPressed: _loadSlots,
+                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                      label: const Text('Refresh Sessions'),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          : SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text(
+                    'Available Sessions',
+                    style: TextStyle(
+                      fontFamily: 'Inter',
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                      color: AppTheme.primaryNavy,
                     ),
                   ),
-                )
-              : _slots.isEmpty
-                  ? Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
+                  const SizedBox(height: 10),
+                  ..._slots.map((slot) {
+                    final selectable =
+                        slot.isAvailable && slot.availablePlaces > 0;
+                    final isSelected = _selectedSlotId == slot.id;
+                    return InkWell(
+                      key: Key('activity_slot_card_${slot.id}'),
+                      onTap: selectable
+                          ? () {
+                              setState(() {
+                                _selectedSlotId = slot.id;
+                                if (_participants > slot.availablePlaces) {
+                                  _participants = slot.availablePlaces;
+                                }
+                                _errorMessage = null;
+                              });
+                            }
+                          : null,
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        margin: const EdgeInsets.only(bottom: 10),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: isSelected
+                              ? AppTheme.primarySubtle
+                              : Colors.white,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: isSelected
+                                ? AppTheme.primaryNavy
+                                : AppTheme.borderSlate,
+                            width: isSelected ? 1.5 : 1,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Text(
-                              'No upcoming sessions available for this activity.',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontFamily: 'Inter',
-                                color: AppTheme.textSecondary,
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    _formatSlotWindow(
+                                      slot.startsAt,
+                                      slot.endsAt,
+                                    ),
+                                    style: const TextStyle(
+                                      fontFamily: 'Inter',
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppTheme.primaryNavy,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    selectable
+                                        ? '${slot.availablePlaces} of ${slot.capacity} spots left'
+                                        : 'Full / Unavailable',
+                                    style: TextStyle(
+                                      fontFamily: 'Inter',
+                                      fontSize: 12,
+                                      color: selectable
+                                          ? AppTheme.successGreen
+                                          : AppTheme.errorRed,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                            const SizedBox(height: 12),
-                            OutlinedButton.icon(
-                              key: const Key('activity_slots_empty_refresh_btn'),
-                              onPressed: _loadSlots,
-                              icon: const Icon(Icons.refresh_rounded, size: 18),
-                              label: const Text('Refresh Sessions'),
-                            ),
+                            if (isSelected)
+                              const Icon(
+                                Icons.check_circle,
+                                color: AppTheme.primaryNavy,
+                              ),
                           ],
                         ),
                       ),
-                    )
-                  : SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                    );
+                  }),
+                  const SizedBox(height: 12),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Participants',
+                        style: TextStyle(
+                          fontFamily: 'Inter',
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Row(
                         children: [
-                          const Text(
-                            'Available Sessions',
+                          IconButton(
+                            key: const Key('activity_part_dec_btn'),
+                            onPressed: _participants > 1
+                                ? () => setState(() => _participants--)
+                                : null,
+                            icon: const Icon(Icons.remove_circle_outline),
+                          ),
+                          Text(
+                            '$_participants',
+                            key: const Key('activity_part_count'),
+                          ),
+                          IconButton(
+                            key: const Key('activity_part_inc_btn'),
+                            onPressed:
+                                selectedSlot != null &&
+                                    _participants < selectedSlot.availablePlaces
+                                ? () => setState(() => _participants++)
+                                : null,
+                            icon: const Icon(Icons.add_circle_outline),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String>(
+                    key: const Key('activity_payment_method_dropdown'),
+                    initialValue: _paymentMethod,
+                    decoration: const InputDecoration(
+                      labelText: 'Payment Method',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    items: const [
+                      DropdownMenuItem(
+                        value: 'pay_at_location',
+                        child: Text('Pay at Location'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'online',
+                        child: Text('Online Payment'),
+                      ),
+                    ],
+                    onChanged: (val) {
+                      if (val != null) {
+                        setState(() => _paymentMethod = val);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: AppTheme.borderSlate),
+                    ),
+                    child: const Text(
+                      'Server calculates final price and currency upon booking confirmation.',
+                      style: TextStyle(
+                        fontFamily: 'Inter',
+                        fontSize: 12.5,
+                        color: AppTheme.textSecondary,
+                      ),
+                    ),
+                  ),
+                  if (_infoMessage != null) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      _infoMessage!,
+                      style: const TextStyle(
+                        fontFamily: 'Inter',
+                        color: AppTheme.primaryNavy,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                  if (_errorMessage != null) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      _errorMessage!,
+                      style: const TextStyle(
+                        fontFamily: 'Inter',
+                        color: AppTheme.errorRed,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 18),
+                  ElevatedButton(
+                    key: const Key('activity_confirm_booking_btn'),
+                    onPressed: _submitting ? null : _onConfirmTap,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.primaryNavy,
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size(double.infinity, 48),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: _submitting
+                        ? const SizedBox(
+                            height: 20,
+                            width: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Text(
+                            'Confirm Activity Booking',
                             style: TextStyle(
                               fontFamily: 'Inter',
                               fontSize: 15,
                               fontWeight: FontWeight.bold,
-                              color: AppTheme.primaryNavy,
                             ),
                           ),
-                          const SizedBox(height: 10),
-                          ..._slots.map((slot) {
-                            final selectable =
-                                slot.isAvailable && slot.availablePlaces > 0;
-                            final isSelected = _selectedSlotId == slot.id;
-                            return InkWell(
-                              key: Key('activity_slot_card_${slot.id}'),
-                              onTap: selectable
-                                  ? () {
-                                      setState(() {
-                                        _selectedSlotId = slot.id;
-                                        if (_participants >
-                                            slot.availablePlaces) {
-                                          _participants = slot.availablePlaces;
-                                        }
-                                        _errorMessage = null;
-                                      });
-                                    }
-                                  : null,
-                              borderRadius: BorderRadius.circular(12),
-                              child: Container(
-                                margin: const EdgeInsets.only(bottom: 10),
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: isSelected
-                                      ? AppTheme.primarySubtle
-                                      : Colors.white,
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                    color: isSelected
-                                        ? AppTheme.primaryNavy
-                                        : AppTheme.borderSlate,
-                                    width: isSelected ? 1.5 : 1,
-                                  ),
-                                ),
-                                child: Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            _formatSlotWindow(
-                                              slot.startsAt,
-                                              slot.endsAt,
-                                            ),
-                                            style: const TextStyle(
-                                              fontFamily: 'Inter',
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.w600,
-                                              color: AppTheme.primaryNavy,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 4),
-                                          Text(
-                                            selectable
-                                                ? '${slot.availablePlaces} of ${slot.capacity} spots left'
-                                                : 'Full / Unavailable',
-                                            style: TextStyle(
-                                              fontFamily: 'Inter',
-                                              fontSize: 12,
-                                              color: selectable
-                                                  ? AppTheme.successGreen
-                                                  : AppTheme.errorRed,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    if (isSelected)
-                                      const Icon(
-                                        Icons.check_circle,
-                                        color: AppTheme.primaryNavy,
-                                      ),
-                                  ],
-                                ),
-                              ),
-                            );
-                          }),
-                          const SizedBox(height: 12),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              const Text(
-                                'Participants',
-                                style: TextStyle(
-                                  fontFamily: 'Inter',
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              Row(
-                                children: [
-                                  IconButton(
-                                    key: const Key('activity_part_dec_btn'),
-                                    onPressed: _participants > 1
-                                        ? () => setState(() => _participants--)
-                                        : null,
-                                    icon: const Icon(
-                                      Icons.remove_circle_outline,
-                                    ),
-                                  ),
-                                  Text(
-                                    '$_participants',
-                                    key: const Key('activity_part_count'),
-                                  ),
-                                  IconButton(
-                                    key: const Key('activity_part_inc_btn'),
-                                    onPressed: selectedSlot != null &&
-                                            _participants <
-                                                selectedSlot.availablePlaces
-                                        ? () => setState(() => _participants++)
-                                        : null,
-                                    icon: const Icon(Icons.add_circle_outline),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          DropdownButtonFormField<String>(
-                            key: const Key('activity_payment_method_dropdown'),
-                            initialValue: _paymentMethod,
-                            decoration: const InputDecoration(
-                              labelText: 'Payment Method',
-                              border: OutlineInputBorder(),
-                              isDense: true,
-                            ),
-                            items: const [
-                              DropdownMenuItem(
-                                value: 'pay_at_location',
-                                child: Text('Pay at Location'),
-                              ),
-                              DropdownMenuItem(
-                                value: 'online',
-                                child: Text('Online Payment'),
-                              ),
-                            ],
-                            onChanged: (val) {
-                              if (val != null) {
-                                setState(() => _paymentMethod = val);
-                              }
-                            },
-                          ),
-                          const SizedBox(height: 10),
-                          Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFF8FAFC),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: AppTheme.borderSlate),
-                            ),
-                            child: const Text(
-                              'Server calculates final price and currency upon booking confirmation.',
-                              style: TextStyle(
-                                fontFamily: 'Inter',
-                                fontSize: 12.5,
-                                color: AppTheme.textSecondary,
-                              ),
-                            ),
-                          ),
-                          if (_infoMessage != null) ...[
-                            const SizedBox(height: 12),
-                            Text(
-                              _infoMessage!,
-                              style: const TextStyle(
-                                fontFamily: 'Inter',
-                                color: AppTheme.primaryNavy,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                          if (_errorMessage != null) ...[
-                            const SizedBox(height: 12),
-                            Text(
-                              _errorMessage!,
-                              style: const TextStyle(
-                                fontFamily: 'Inter',
-                                color: AppTheme.errorRed,
-                              ),
-                            ),
-                          ],
-                          const SizedBox(height: 18),
-                          ElevatedButton(
-                            key: const Key('activity_confirm_booking_btn'),
-                            onPressed: _submitting ? null : _onConfirmTap,
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppTheme.primaryNavy,
-                              foregroundColor: Colors.white,
-                              minimumSize: const Size(double.infinity, 48),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                            ),
-                            child: _submitting
-                                ? const SizedBox(
-                                    height: 20,
-                                    width: 20,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: Colors.white,
-                                    ),
-                                  )
-                                : const Text(
-                                    'Confirm Activity Booking',
-                                    style: TextStyle(
-                                      fontFamily: 'Inter',
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                          ),
-                        ],
-                      ),
-                    ),
+                  ),
+                ],
+              ),
+            ),
     );
   }
 }

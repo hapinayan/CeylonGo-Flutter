@@ -40,9 +40,8 @@ class CommunityApiService {
         'hashtag': hashtag.trim().replaceFirst(RegExp(r'^#'), ''),
     };
 
-    final uri = Uri.parse(ApiConstants.communityFeedEndpoint).replace(
-      queryParameters: params,
-    );
+    final uri = Uri.parse(ApiConstants.communityFeedEndpoint)
+        .replace(queryParameters: params);
     final headers = (authToken != null && authToken.trim().isNotEmpty)
         ? ApiConstants.authHeaders(authToken.trim())
         : ApiConstants.defaultHeaders;
@@ -70,8 +69,11 @@ class CommunityApiService {
     final caption = content.trim();
     final tags = (hashtags ?? const <String>[])
         .map((tag) => tag.trim().replaceFirst(RegExp(r'^#'), ''))
-        .where((tag) =>
-            tag.isNotEmpty && !caption.toLowerCase().contains('#${tag.toLowerCase()}'))
+        .where(
+          (tag) =>
+              tag.isNotEmpty &&
+              !caption.toLowerCase().contains('#${tag.toLowerCase()}'),
+        )
         .map((tag) => '#$tag');
     final location = locationTag?.trim();
     final body = [
@@ -190,10 +192,7 @@ class CommunityApiService {
     );
     await _sendJsonRequest(
       () => _client
-          .delete(
-            uri,
-            headers: ApiConstants.authHeaders(authToken.trim()),
-          )
+          .delete(uri, headers: ApiConstants.authHeaders(authToken.trim()))
           .timeout(timeoutDuration),
       expectedStatuses: const {200, 204},
     );
@@ -320,9 +319,8 @@ class CommunityApiService {
     if (parentCommentId != null && parentCommentId > 0) {
       query['parent_comment_id'] = parentCommentId.toString();
     }
-    final uri = Uri.parse(
-      ApiConstants.communityPostCommentsEndpoint(postId),
-    ).replace(queryParameters: query);
+    final uri = Uri.parse(ApiConstants.communityPostCommentsEndpoint(postId))
+        .replace(queryParameters: query);
 
     final data = await _sendJsonRequest(
       () => _client
@@ -422,9 +420,8 @@ class CommunityApiService {
     if (district != null && district.trim().isNotEmpty) {
       queryParams['district'] = district.trim();
     }
-    final uri = Uri.parse(ApiConstants.communitySearchEndpoint).replace(
-      queryParameters: queryParams,
-    );
+    final uri = Uri.parse(ApiConstants.communitySearchEndpoint)
+        .replace(queryParameters: queryParams);
     final data = await _sendJsonRequest(
       () => _client
           .get(uri, headers: _optionalHeaders(authToken))
@@ -445,12 +442,13 @@ class CommunityApiService {
     int pageSize = 20,
     String? authToken,
   }) async {
-    final uri = Uri.parse(ApiConstants.communityProfileEndpoint(userId)).replace(
-      queryParameters: {
-        'page': page.toString(),
-        'page_size': pageSize.toString(),
-      },
-    );
+    final uri = Uri.parse(ApiConstants.communityProfileEndpoint(userId))
+        .replace(
+          queryParameters: {
+            'page': page.toString(),
+            'page_size': pageSize.toString(),
+          },
+        );
     final data = await _sendJsonRequest(
       () => _client
           .get(uri, headers: _optionalHeaders(authToken))
@@ -510,6 +508,51 @@ class CommunityApiService {
       return ApiConstants.authHeaders(trimmed);
     }
     return ApiConstants.defaultHeaders;
+  }
+
+  Future<void> updatePost(String token, int postId, String body) async {
+    _ensureAuthToken(token);
+    await _sendJsonRequest(
+      () => _client
+          .patch(
+            Uri.parse(ApiConstants.communityPostEndpoint(postId)),
+            headers: ApiConstants.authHeaders(token),
+            body: jsonEncode({'body': body}),
+          )
+          .timeout(timeoutDuration),
+      expectedStatuses: const {200},
+    );
+  }
+
+  Future<void> deletePost(String token, int postId) async {
+    _ensureAuthToken(token);
+    await _sendJsonRequest(
+      () => _client
+          .delete(
+            Uri.parse(ApiConstants.communityPostEndpoint(postId)),
+            headers: ApiConstants.authHeaders(token),
+          )
+          .timeout(timeoutDuration),
+      expectedStatuses: const {200, 204},
+    );
+  }
+
+  Future<void> reportPost(String token, int postId, String reason) async {
+    _ensureAuthToken(token);
+    await _sendJsonRequest(
+      () => _client
+          .post(
+            Uri.parse(ApiConstants.communityReportsEndpoint),
+            headers: ApiConstants.authHeaders(token),
+            body: jsonEncode({
+              'entity_type': 'post',
+              'entity_id': postId,
+              'reason': reason,
+            }),
+          )
+          .timeout(timeoutDuration),
+      expectedStatuses: const {201},
+    );
   }
 
   Future<Map<String, dynamic>> _sendJsonRequest(

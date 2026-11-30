@@ -94,24 +94,37 @@ void main() {
       final service = ProviderApiService(
         client: MockClient((req) async {
           calls.add('${req.method} ${req.url.path}');
-          if (req.method == 'GET' && req.url.path == '/api/v1/provider/tour-guides/availability') {
+          if (req.method == 'GET' &&
+              req.url.path == '/api/v1/provider/tour-guides/availability') {
             return http.Response(
               jsonEncode([
-                {'id': 10, 'available_date': '2026-12-15', 'is_available': false, 'notes': 'Off'}
+                {
+                  'id': 10,
+                  'available_date': '2026-12-15',
+                  'is_available': false,
+                  'notes': 'Off',
+                },
               ]),
               200,
             );
           }
-          if (req.method == 'POST' && req.url.path == '/api/v1/provider/tour-guides/availability') {
+          if (req.method == 'POST' &&
+              req.url.path == '/api/v1/provider/tour-guides/availability') {
             return http.Response(
-              jsonEncode({'id': 11, 'available_date': '2026-12-16', 'is_available': false}),
+              jsonEncode({
+                'id': 11,
+                'available_date': '2026-12-16',
+                'is_available': false,
+              }),
               201,
             );
           }
-          if (req.method == 'DELETE' && req.url.path == '/api/v1/provider/tour-guides/availability/11') {
+          if (req.method == 'DELETE' &&
+              req.url.path == '/api/v1/provider/tour-guides/availability/11') {
             return http.Response('', 204);
           }
-          if (req.method == 'GET' && req.url.path == '/api/v1/provider/rentals/vehicles/5/blocks') {
+          if (req.method == 'GET' &&
+              req.url.path == '/api/v1/provider/rentals/vehicles/5/blocks') {
             return http.Response(
               jsonEncode([
                 {
@@ -120,12 +133,13 @@ void main() {
                   'end_datetime': '2026-12-18T23:59:59Z',
                   'block_type': 'manual_block',
                   'is_active': true,
-                }
+                },
               ]),
               200,
             );
           }
-          if (req.method == 'POST' && req.url.path == '/api/v1/provider/rentals/vehicles/5/blocks') {
+          if (req.method == 'POST' &&
+              req.url.path == '/api/v1/provider/rentals/vehicles/5/blocks') {
             return http.Response(
               jsonEncode({
                 'id': 21,
@@ -136,7 +150,8 @@ void main() {
               201,
             );
           }
-          if (req.method == 'DELETE' && req.url.path == '/api/v1/provider/rentals/vehicles/5/blocks/21') {
+          if (req.method == 'DELETE' &&
+              req.url.path == '/api/v1/provider/rentals/vehicles/5/blocks/21') {
             return http.Response('{}', 200);
           }
           return http.Response('{}', 404);
@@ -176,97 +191,120 @@ void main() {
   });
 
   group('VendorReviewsScreen Real API & Demo Mode Widget Tests', () {
-    testWidgets('Real API Mode loads summary + reviews, retries on 500, filters, and handles 401', (tester) async {
-      var calls = 0;
-      var force401 = false;
-      final storage = _MemoryStorage(token: 'real-jwt');
-      final service = ProviderApiService(
-        client: MockClient((req) async {
-          if (force401) {
-            return http.Response('{"detail":"Expired"}', 401);
-          }
-          calls++;
-          if (calls <= 2) {
-            return http.Response('{"detail":"Server error"}', 500);
-          }
-          if (req.url.path == '/api/v1/providers/me/reviews/summary') {
-            return http.Response(
-              jsonEncode({
-                'average_rating': 4.5,
-                'total_reviews': 1,
-                'distribution': {'stars_5': 1, 'stars_4': 0, 'stars_3': 0, 'stars_2': 0, 'stars_1': 0},
-              }),
-              200,
-            );
-          }
-          if (req.url.path == '/api/v1/providers/me/reviews') {
-            final minRating = req.url.queryParameters['min_rating'];
-            return http.Response(
-              jsonEncode({
-                'items': minRating == '1'
-                    ? []
-                    : [
-                        {
-                          'id': 77,
-                          'rating': 5.0,
-                          'comment': 'Great experience!',
-                          'reviewer_name': 'Dilshan Perera',
-                          'is_verified_booking': true,
-                          'created_at': '2026-11-22T08:00:00Z',
-                          'listing_title': 'Sigiriya Walk',
-                        },
-                      ],
-                'total': minRating == '1' ? 0 : 1,
-                'page': 1,
-                'page_size': 20,
-                'total_pages': 1,
-              }),
-              200,
-            );
-          }
-          return http.Response('{}', 404);
-        }),
-      );
+    testWidgets(
+      'Real API Mode loads summary + reviews, retries on 500, filters, and handles 401',
+      (tester) async {
+        var calls = 0;
+        var force401 = false;
+        final storage = _MemoryStorage(token: 'real-jwt');
+        final service = ProviderApiService(
+          client: MockClient((req) async {
+            if (force401) {
+              return http.Response('{"detail":"Expired"}', 401);
+            }
+            calls++;
+            if (calls <= 2) {
+              return http.Response('{"detail":"Server error"}', 500);
+            }
+            if (req.url.path == '/api/v1/providers/me/reviews/summary') {
+              return http.Response(
+                jsonEncode({
+                  'average_rating': 4.5,
+                  'total_reviews': 1,
+                  'distribution': {
+                    'stars_5': 1,
+                    'stars_4': 0,
+                    'stars_3': 0,
+                    'stars_2': 0,
+                    'stars_1': 0,
+                  },
+                }),
+                200,
+              );
+            }
+            if (req.url.path == '/api/v1/providers/me/reviews') {
+              final minRating = req.url.queryParameters['min_rating'];
+              return http.Response(
+                jsonEncode({
+                  'items': minRating == '1'
+                      ? []
+                      : [
+                          {
+                            'id': 77,
+                            'rating': 5.0,
+                            'comment': 'Great experience!',
+                            'reviewer_name': 'Dilshan Perera',
+                            'is_verified_booking': true,
+                            'created_at': '2026-11-22T08:00:00Z',
+                            'listing_title': 'Sigiriya Walk',
+                          },
+                        ],
+                  'total': minRating == '1' ? 0 : 1,
+                  'page': 1,
+                  'page_size': 20,
+                  'total_pages': 1,
+                }),
+                200,
+              );
+            }
+            return http.Response('{}', 404);
+          }),
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.lightTheme,
-          routes: {
-            '/vendor/login': (_) => const Scaffold(body: Text('Vendor Login Mock')),
-          },
-          home: VendorReviewsScreen(
-            providerService: service,
-            storageService: storage,
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            routes: {
+              '/vendor/login': (_) =>
+                  const Scaffold(body: Text('Vendor Login Mock')),
+            },
+            home: VendorReviewsScreen(
+              providerService: service,
+              storageService: storage,
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('vendor_reviews_retry_btn')), findsOneWidget);
-      await tester.tap(find.byKey(const Key('vendor_reviews_retry_btn')));
-      await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('vendor_reviews_retry_btn')),
+          findsOneWidget,
+        );
+        await tester.tap(find.byKey(const Key('vendor_reviews_retry_btn')));
+        await tester.pumpAndSettle();
 
-      expect(find.text('Dilshan Perera'), findsOneWidget);
-      expect(find.text('Great experience!'), findsOneWidget);
+        expect(find.text('Dilshan Perera'), findsOneWidget);
+        expect(find.text('Great experience!'), findsOneWidget);
 
-      await tester.tap(find.byKey(const Key('reviews_filter_1')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('reviews_empty_state')), findsOneWidget);
+        await tester.tap(find.byKey(const Key('reviews_filter_1')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('reviews_empty_state')), findsOneWidget);
 
-      force401 = true;
-      await tester.tap(find.byKey(const Key('reviews_filter_all')));
-      await tester.pumpAndSettle();
-      expect(storage.token, isNull);
-      expect(find.text('Vendor Login Mock'), findsOneWidget);
-    });
+        force401 = true;
+        await tester.tap(find.byKey(const Key('reviews_filter_all')));
+        await tester.pumpAndSettle();
+        expect(storage.token, isNull);
+        expect(find.text('Vendor Login Mock'), findsOneWidget);
+      },
+    );
   });
 
   group('VendorAvailabilityScreen Real API & Demo Mode Widget Tests', () {
-    testWidgets('Tour Guide Real API Mode blocks and unblocks selected date', (tester) async {
+    testWidgets('Tour Guide Real API Mode blocks and unblocks selected date', (
+      tester,
+    ) async {
       final today = DateTime.now();
       final isoToday =
           '${today.year.toString().padLeft(4, '0')}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}';
-      final slots = <Map<String, dynamic>>[];
+      final slot = <String, dynamic>{
+        'id': 91,
+        'listing_id': 7,
+        'unit_id': 2,
+        'capacity': 4,
+        'starts_at': '${isoToday}T09:00:00',
+        'ends_at': '${isoToday}T11:00:00',
+        'is_open': true,
+      };
 
       final service = ProviderApiService(
         client: MockClient((req) async {
@@ -283,16 +321,24 @@ void main() {
               200,
             );
           }
-          if (req.method == 'GET' && req.url.path == '/api/v1/provider/tour-guides/availability') {
-            return http.Response(jsonEncode(slots), 200);
+          if (req.url.path == '/api/v1/provider/listings') {
+            return http.Response(
+              jsonEncode([
+                {
+                  'listing': {'id': 7, 'category': 'guide', 'title': 'Guide'},
+                  'verification_status': 'approved',
+                },
+              ]),
+              200,
+            );
           }
-          if (req.method == 'POST' && req.url.path == '/api/v1/provider/tour-guides/availability') {
-            slots.add({'id': 91, 'available_date': isoToday, 'is_available': false});
-            return http.Response(jsonEncode(slots.first), 201);
+          if (req.url.path == '/api/v1/provider/listings/7/availability') {
+            return http.Response(jsonEncode([slot]), 200);
           }
-          if (req.method == 'DELETE' && req.url.path == '/api/v1/provider/tour-guides/availability/91') {
-            slots.clear();
-            return http.Response('', 204);
+          if (req.method == 'PUT' &&
+              req.url.path == '/api/v1/provider/listings/7/availability/91') {
+            slot['is_open'] = jsonDecode(req.body)['is_open'];
+            return http.Response(jsonEncode(slot), 200);
           }
           return http.Response('{}', 404);
         }),
@@ -326,43 +372,48 @@ void main() {
       expect(find.text('Selected: $isoToday (Available)'), findsOneWidget);
     });
 
-    testWidgets('Unsupported category (homestay) shows clear unsupported banner without demo fallback', (tester) async {
-      final service = ProviderApiService(
-        client: MockClient((req) async {
-          if (req.url.path == '/api/v1/providers/me') {
-            return http.Response(
-              jsonEncode({
-                'id': 5,
-                'business_name': 'Kandy Villa',
-                'email': 'villa@ceylongo.lk',
-                'phone': '0771234567',
-                'provider_type': 'homestay',
-                'district': 'Kandy',
-              }),
-              200,
-            );
-          }
-          return http.Response('{}', 404);
-        }),
-      );
+    testWidgets(
+      'Unsupported category (homestay) shows clear unsupported banner without demo fallback',
+      (tester) async {
+        final service = ProviderApiService(
+          client: MockClient((req) async {
+            if (req.url.path == '/api/v1/providers/me') {
+              return http.Response(
+                jsonEncode({
+                  'id': 5,
+                  'business_name': 'Kandy Villa',
+                  'email': 'villa@ceylongo.lk',
+                  'phone': '0771234567',
+                  'provider_type': 'homestay',
+                  'district': 'Kandy',
+                }),
+                200,
+              );
+            }
+            if (req.url.path == '/api/v1/provider/listings') {
+              return http.Response('[]', 200);
+            }
+            return http.Response('{}', 404);
+          }),
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.lightTheme,
-          home: VendorAvailabilityScreen(
-            providerService: service,
-            storageService: _MemoryStorage(token: 'real-jwt'),
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: VendorAvailabilityScreen(
+              providerService: service,
+              storageService: _MemoryStorage(token: 'real-jwt'),
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(
-        find.byKey(const Key('vendor_availability_unsupported_banner')),
-        findsOneWidget,
-      );
-      expect(find.textContaining('Demo Mode'), findsNothing);
-    });
+        expect(
+          find.byKey(const Key('vendor_availability_unsupported_banner')),
+          findsOneWidget,
+        );
+        expect(find.textContaining('Demo Mode'), findsNothing);
+      },
+    );
   });
 }
-

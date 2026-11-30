@@ -240,9 +240,8 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
       if (e.statusCode == 401) {
         setState(() => _activeAuthToken = null);
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
     } catch (_) {
       if (!mounted) return;
       setState(() => _replaceRealPost(post));
@@ -294,15 +293,16 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
       if (e.statusCode == 401) {
         setState(() => _activeAuthToken = null);
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
     } catch (_) {
       if (!mounted) return;
       setState(() => _replaceRealPost(post));
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Unable to update bookmark right now. Please try again.'),
+          content: Text(
+            'Unable to update bookmark right now. Please try again.',
+          ),
         ),
       );
     } finally {
@@ -336,6 +336,7 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
 
   Future<void> _onTabSelected(int index) async {
     if (_selectedTabIndex == index) return;
+    if (_usesApiFeed && index == 1) return _showUnavailable('Following');
     if (_usesApiFeed && !_isRealMode && (index == 1 || index == 2)) {
       final authed = await TravelerAuthGate.requireLogin(
         context,
@@ -358,7 +359,8 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
 
   void _onHashtagSelected(String tag) {
     setState(() {
-      if (_selectedHashtag.toLowerCase() == tag.toLowerCase() && tag != '#All') {
+      if (_selectedHashtag.toLowerCase() == tag.toLowerCase() &&
+          tag != '#All') {
         _selectedHashtag = '#All';
       } else {
         _selectedHashtag = tag;
@@ -369,7 +371,14 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
     }
   }
 
+  void _showUnavailable(String feature) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('$feature is unavailable in this academic MVP.')),
+    );
+  }
+
   void _onOpenSearch() {
+    if (_usesApiFeed) return _showUnavailable('Community search');
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -392,6 +401,7 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
   }
 
   void _onOpenNotifications() {
+    if (_usesApiFeed) return _showUnavailable('Community notifications');
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -401,6 +411,7 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
   }
 
   void _onOpenAuthorProfile(String authorId) {
+    if (_usesApiFeed) return _showUnavailable('Community author profiles');
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -475,7 +486,8 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
         },
         onPostPublished: () {
           setState(() {
-            _selectedTabIndex = 0; // Switch to For You feed to see new post immediately
+            _selectedTabIndex =
+                0; // Switch to For You feed to see new post immediately
             _selectedHashtag = '#All';
           });
           if (_isRealMode) {
@@ -487,7 +499,10 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
   }
 
   void _onPostMoreOptions(CommunityPostModel post) {
-    final isOwnPost = post.author.id == CommunityDemoService.currentUserId;
+    final isOwnPost = _usesApiFeed
+        ? int.tryParse(post.author.id) == _currentUserId &&
+              _currentUserId != null
+        : post.author.id == CommunityDemoService.currentUserId;
 
     showModalBottomSheet(
       context: context,
@@ -511,8 +526,14 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
             if (isOwnPost) ...[
               ListTile(
                 key: const Key('menu_edit_post'),
-                leading: const Icon(Icons.edit_outlined, color: Color(0xFF073B91)),
-                title: const Text('Edit Caption', style: TextStyle(fontFamily: 'Inter')),
+                leading: const Icon(
+                  Icons.edit_outlined,
+                  color: Color(0xFF073B91),
+                ),
+                title: const Text(
+                  'Edit Caption',
+                  style: TextStyle(fontFamily: 'Inter'),
+                ),
                 onTap: () {
                   Navigator.pop(ctx);
                   _showEditCaptionDialog(post);
@@ -520,48 +541,67 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
               ),
               ListTile(
                 key: const Key('menu_delete_post'),
-                leading: const Icon(Icons.delete_outline_rounded, color: Color(0xFFDC2626)),
-                title: const Text('Delete Post', style: TextStyle(fontFamily: 'Inter', color: Color(0xFFDC2626))),
+                leading: const Icon(
+                  Icons.delete_outline_rounded,
+                  color: Color(0xFFDC2626),
+                ),
+                title: const Text(
+                  'Delete Post',
+                  style: TextStyle(
+                    fontFamily: 'Inter',
+                    color: Color(0xFFDC2626),
+                  ),
+                ),
                 onTap: () {
                   Navigator.pop(ctx);
                   _confirmDeletePost(post);
                 },
               ),
             ] else ...[
-              ListTile(
-                key: const Key('menu_toggle_follow'),
-                leading: Icon(
-                  _demoService.isFollowing(post.author.id)
-                      ? Icons.person_remove_outlined
-                      : Icons.person_add_alt_1_outlined,
-                  color: const Color(0xFF073B91),
-                ),
-                title: Text(
-                  _demoService.isFollowing(post.author.id)
-                      ? 'Unfollow @${post.author.handle}'
-                      : 'Follow @${post.author.handle}',
-                  style: const TextStyle(fontFamily: 'Inter'),
-                ),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _demoService.toggleFollow(post.author.id);
-                  setState(() {});
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        _demoService.isFollowing(post.author.id)
-                            ? 'Now following ${post.author.name}'
-                            : 'Unfollowed ${post.author.name}',
+              if (!_usesApiFeed)
+                ListTile(
+                  key: const Key('menu_toggle_follow'),
+                  leading: Icon(
+                    _demoService.isFollowing(post.author.id)
+                        ? Icons.person_remove_outlined
+                        : Icons.person_add_alt_1_outlined,
+                    color: const Color(0xFF073B91),
+                  ),
+                  title: Text(
+                    _demoService.isFollowing(post.author.id)
+                        ? 'Unfollow @${post.author.handle}'
+                        : 'Follow @${post.author.handle}',
+                    style: const TextStyle(fontFamily: 'Inter'),
+                  ),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _demoService.toggleFollow(post.author.id);
+                    setState(() {});
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          _demoService.isFollowing(post.author.id)
+                              ? 'Now following ${post.author.name}'
+                              : 'Unfollowed ${post.author.name}',
+                        ),
+                        duration: const Duration(seconds: 2),
                       ),
-                      duration: const Duration(seconds: 2),
-                    ),
-                  );
-                },
-              ),
+                    );
+                  },
+                ),
               ListTile(
                 key: const Key('menu_report_post'),
-                leading: const Icon(Icons.flag_outlined, color: Color(0xFFDC2626)),
-                title: const Text('Report Post', style: TextStyle(fontFamily: 'Inter', color: Color(0xFFDC2626))),
+                leading: const Icon(
+                  Icons.flag_outlined,
+                  color: Color(0xFFDC2626),
+                ),
+                title: const Text(
+                  'Report Post',
+                  style: TextStyle(
+                    fontFamily: 'Inter',
+                    color: Color(0xFFDC2626),
+                  ),
+                ),
                 onTap: () {
                   Navigator.pop(ctx);
                   _showReportDialog(post);
@@ -569,8 +609,14 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
               ),
               ListTile(
                 key: const Key('menu_share_post'),
-                leading: const Icon(Icons.share_outlined, color: Color(0xFF073B91)),
-                title: const Text('Share Post', style: TextStyle(fontFamily: 'Inter')),
+                leading: const Icon(
+                  Icons.share_outlined,
+                  color: Color(0xFF073B91),
+                ),
+                title: const Text(
+                  'Share Post',
+                  style: TextStyle(fontFamily: 'Inter'),
+                ),
                 onTap: () {
                   Navigator.pop(ctx);
                   CommunityShareDialog.show(context, post);
@@ -584,12 +630,39 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
     );
   }
 
+  final Set<int> _pendingPostMutations = {};
+
+  Future<void> _mutateLivePost(
+    CommunityPostModel post,
+    Future<void> Function(String token, int id) action,
+  ) async {
+    final id = int.tryParse(post.id);
+    if (id == null || !_pendingPostMutations.add(id)) return;
+    try {
+      if (!await _ensureTravelerSignedIn('update Community') || !mounted) {
+        return;
+      }
+      await action(_activeAuthToken!, id);
+      if (mounted) await _loadRealFeed();
+    } on ApiError catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    } finally {
+      _pendingPostMutations.remove(id);
+    }
+  }
+
   void _showEditCaptionDialog(CommunityPostModel post) {
     final controller = TextEditingController(text: post.caption);
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Edit Caption', style: TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.bold)),
+        title: const Text(
+          'Edit Caption',
+          style: TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.bold),
+        ),
         content: TextField(
           controller: controller,
           maxLines: 3,
@@ -599,15 +672,34 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF073B91), foregroundColor: Colors.white),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF073B91),
+              foregroundColor: Colors.white,
+            ),
             onPressed: () {
               Navigator.pop(ctx);
+              if (_usesApiFeed) {
+                final caption = controller.text.trim();
+                if (caption.isNotEmpty) {
+                  _mutateLivePost(
+                    post,
+                    (token, id) => _apiService.updatePost(token, id, caption),
+                  );
+                }
+                return;
+              }
               _demoService.editPost(post.id, controller.text);
               setState(() {});
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Post caption updated!'), duration: Duration(seconds: 2)),
+                const SnackBar(
+                  content: Text('Post caption updated!'),
+                  duration: Duration(seconds: 2),
+                ),
               );
             },
             child: const Text('Save'),
@@ -621,18 +713,36 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Delete Post', style: TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.bold)),
-        content: const Text('Are you sure you want to delete this travel post? This cannot be undone.'),
+        title: const Text(
+          'Delete Post',
+          style: TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.bold),
+        ),
+        content: const Text(
+          'Are you sure you want to delete this travel post? This cannot be undone.',
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFDC2626), foregroundColor: Colors.white),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFDC2626),
+              foregroundColor: Colors.white,
+            ),
             onPressed: () {
               Navigator.pop(ctx);
+              if (_usesApiFeed) {
+                _mutateLivePost(post, _apiService.deletePost);
+                return;
+              }
               _demoService.deletePost(post.id);
               setState(() {});
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Post deleted from demo feed.'), duration: Duration(seconds: 2)),
+                const SnackBar(
+                  content: Text('Post deleted from demo feed.'),
+                  duration: Duration(seconds: 2),
+                ),
               );
             },
             child: const Text('Delete'),
@@ -643,20 +753,37 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
   }
 
   void _showReportDialog(CommunityPostModel post) {
-    final reasons = ['Spam or misleading', 'Harassment or hate speech', 'Inappropriate imagery', 'False information'];
+    final reasons = [
+      'Spam or misleading',
+      'Harassment or hate speech',
+      'Inappropriate imagery',
+      'False information',
+    ];
     showDialog(
       context: context,
       builder: (ctx) => SimpleDialog(
-        title: const Text('Report Post', style: TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.bold)),
+        title: const Text(
+          'Report Post',
+          style: TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.bold),
+        ),
         children: reasons
             .map(
               (r) => SimpleDialogOption(
                 onPressed: () {
                   Navigator.pop(ctx);
+                  if (_usesApiFeed) {
+                    _mutateLivePost(
+                      post,
+                      (token, id) => _apiService.reportPost(token, id, r),
+                    );
+                    return;
+                  }
                   _demoService.reportPost(post.id, r);
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
-                      content: Text('Thank you. This demo report has been recorded locally.'),
+                      content: Text(
+                        'Thank you. This demo report has been recorded locally.',
+                      ),
                       backgroundColor: Color(0xFF073B91),
                       duration: Duration(seconds: 2),
                     ),
@@ -664,7 +791,10 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
                 },
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 4.0),
-                  child: Text(r, style: const TextStyle(fontFamily: 'Inter', fontSize: 13.5)),
+                  child: Text(
+                    r,
+                    style: const TextStyle(fontFamily: 'Inter', fontSize: 13.5),
+                  ),
                 ),
               ),
             )
@@ -723,11 +853,12 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
               const SizedBox(height: 12),
 
               // 3. Trending Hashtags Bar
-              TrendingHashtagsBar(
-                hashtags: CommunityDemoService.trendingHashtags,
-                selectedHashtag: _selectedHashtag,
-                onHashtagSelected: _onHashtagSelected,
-              ),
+              if (!_usesApiFeed)
+                TrendingHashtagsBar(
+                  hashtags: CommunityDemoService.trendingHashtags,
+                  selectedHashtag: _selectedHashtag,
+                  onHashtagSelected: _onHashtagSelected,
+                ),
 
               const SizedBox(height: 8),
 
@@ -741,40 +872,40 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
                         ),
                       )
                     : _usesApiFeed && _realFeedError != null && posts.isEmpty
-                        ? Center(
-                            key: const Key('community_real_error'),
-                            child: Padding(
-                              padding: const EdgeInsets.all(24),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    _realFeedError!,
-                                    textAlign: TextAlign.center,
-                                    style: const TextStyle(
-                                      fontFamily: 'Inter',
-                                      color: Color(0xFF475569),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 12),
-                                  ElevatedButton(
-                                    onPressed: _loadRealFeed,
-                                    child: const Text('Retry'),
-                                  ),
-                                ],
+                    ? Center(
+                        key: const Key('community_real_error'),
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                _realFeedError!,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  fontFamily: 'Inter',
+                                  color: Color(0xFF475569),
+                                ),
                               ),
-                            ),
-                          )
-                        : posts.isEmpty
-                            ? _buildEmptyState()
-                            : RefreshIndicator(
-                                onRefresh: () async {
-                                  if (_usesApiFeed) {
-                                    await _loadRealFeed();
-                                  } else {
-                                    setState(() {});
-                                  }
-                                },
+                              const SizedBox(height: 12),
+                              ElevatedButton(
+                                onPressed: _loadRealFeed,
+                                child: const Text('Retry'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : posts.isEmpty
+                    ? _buildEmptyState()
+                    : RefreshIndicator(
+                        onRefresh: () async {
+                          if (_usesApiFeed) {
+                            await _loadRealFeed();
+                          } else {
+                            setState(() {});
+                          }
+                        },
                         color: const Color(0xFF073B91),
                         child: ListView.builder(
                           key: const Key('community_feed_list'),
@@ -802,10 +933,13 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
                                 setState(() {});
                               },
                               onComment: () => _onOpenComments(post),
-                              onShare: () => CommunityShareDialog.show(context, post),
-                              onAuthorTap: () => _onOpenAuthorProfile(post.author.id),
+                              onShare: () =>
+                                  CommunityShareDialog.show(context, post),
+                              onAuthorTap: () =>
+                                  _onOpenAuthorProfile(post.author.id),
                               onMoreOptions: () => _onPostMoreOptions(post),
-                              onWorkshopTap: () => Navigator.pushNamed(context, '/artisan'),
+                              onWorkshopTap: () =>
+                                  Navigator.pushNamed(context, '/artisan'),
                             );
                           },
                         ),
@@ -922,7 +1056,11 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
                 key: const Key('community_search_btn'),
                 constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
                 padding: const EdgeInsets.all(6),
-                icon: const Icon(Icons.search_rounded, color: Color(0xFF082B5C), size: 22),
+                icon: const Icon(
+                  Icons.search_rounded,
+                  color: Color(0xFF082B5C),
+                  size: 22,
+                ),
                 splashRadius: 20,
                 onPressed: _onOpenSearch,
               ),
@@ -970,7 +1108,10 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: const Color(0xFFEEF4FF),
-                    border: Border.all(color: const Color(0xFFBFDBFE), width: 1.5),
+                    border: Border.all(
+                      color: const Color(0xFFBFDBFE),
+                      width: 1.5,
+                    ),
                   ),
                   child: const Center(
                     child: Text(
@@ -1012,8 +1153,8 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
             final keyName = index == 0
                 ? 'tab_for_you'
                 : index == 1
-                    ? 'tab_following'
-                    : 'tab_saved';
+                ? 'tab_following'
+                : 'tab_saved';
 
             return Expanded(
               child: GestureDetector(
@@ -1023,7 +1164,9 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
                   duration: const Duration(milliseconds: 200),
                   curve: Curves.easeOutCubic,
                   decoration: BoxDecoration(
-                    color: isSelected ? const Color(0xFF073B91) : Colors.transparent,
+                    color: isSelected
+                        ? const Color(0xFF073B91)
+                        : Colors.transparent,
                     borderRadius: BorderRadius.circular(20),
                     boxShadow: isSelected
                         ? [
@@ -1041,8 +1184,12 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
                       style: TextStyle(
                         fontFamily: 'Inter',
                         fontSize: 13,
-                        fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
-                        color: isSelected ? Colors.white : const Color(0xFF64748B),
+                        fontWeight: isSelected
+                            ? FontWeight.bold
+                            : FontWeight.w600,
+                        color: isSelected
+                            ? Colors.white
+                            : const Color(0xFF64748B),
                       ),
                     ),
                   ),

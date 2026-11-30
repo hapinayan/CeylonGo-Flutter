@@ -4,7 +4,7 @@ import '../models/recommendation_models.dart';
 import 'recommendation_engine.dart';
 
 /// Fetches real, approved/public backend listings via verified read-only
-/// FastAPI endpoints (`GET /api/v1/map/locations`, `GET /api/v1/map/search`)
+/// FastAPI map markers
 /// and applies deterministic client-side interest ranking.
 ///
 /// Never invents fallback listings when the backend fails.
@@ -15,8 +15,8 @@ class RecommendationApiService {
   RecommendationApiService({
     MapApiService? mapApiService,
     RecommendationEngine? engine,
-  })  : _mapApiService = mapApiService ?? MapApiService(),
-        _engine = engine ?? const RecommendationEngine();
+  }) : _mapApiService = mapApiService ?? MapApiService(),
+       _engine = engine ?? const RecommendationEngine();
 
   Future<RecommendationResultSet> fetchRecommendations({
     required TravelerPreferences preferences,
@@ -29,8 +29,12 @@ class RecommendationApiService {
     // If exactly 1 interest with 1 backend category is chosen and no district search
     // is needed, query that category directly for sharper pagination.
     String? singleCategory;
-    if (interests.length == 1 && interests.first.backendCategories.length == 1) {
-      singleCategory = interests.first.backendCategories.first;
+    if (interests.length == 1 &&
+        interests.first.backendCategories.length == 1) {
+      final category = interests.first.backendCategories.first;
+      if (MapApiService.categories.any((item) => item.id == category)) {
+        singleCategory = category;
+      }
     }
 
     final MapPageResponse response;
@@ -58,4 +62,3 @@ class RecommendationApiService {
     );
   }
 }
-

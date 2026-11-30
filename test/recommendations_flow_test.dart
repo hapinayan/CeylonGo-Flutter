@@ -102,36 +102,49 @@ Map<String, dynamic> _sampleMapListings({
   };
 }
 
+List<Map<String, dynamic>> _sampleMarkers() => [
+  for (final item
+      in _sampleMapListings()['items'] as List<Map<String, dynamic>>)
+    {...item, 'title': item['name'], 'display_price': item['price']},
+];
+
 void main() {
   group('Recommendation Models, Preferences & Engine Unit Tests', () {
-    test('maps TravelerInterest to verified backend categories & persists locally',
-        () async {
-      expect(
-        TravelerInterest.natureEco.backendCategories,
-        contains('eco_tourism'),
-      );
-      expect(
-        TravelerInterest.rentals.backendCategories,
-        containsAll(['bike_rental', 'bicycle_rental']),
-      );
+    test(
+      'maps TravelerInterest to verified backend categories & persists locally',
+      () async {
+        expect(
+          TravelerInterest.natureEco.backendCategories,
+          contains('eco_tourism'),
+        );
+        expect(
+          TravelerInterest.rentals.backendCategories,
+          containsAll(['bike_rental', 'bicycle_rental']),
+        );
 
-      final store = InMemoryRecommendationPreferencesStore();
-      const prefs = TravelerPreferences(
-        selectedInterests: {TravelerInterest.homestays, TravelerInterest.artisan},
-        preferredDistrict: 'Kandy',
-      );
-      await store.save(prefs);
-      final loaded = await store.load();
-      expect(loaded.selectedInterests, containsAll([TravelerInterest.homestays, TravelerInterest.artisan]));
-      expect(loaded.preferredDistrict, 'Kandy');
+        final store = InMemoryRecommendationPreferencesStore();
+        const prefs = TravelerPreferences(
+          selectedInterests: {
+            TravelerInterest.homestays,
+            TravelerInterest.artisan,
+          },
+          preferredDistrict: 'Kandy',
+        );
+        await store.save(prefs);
+        final loaded = await store.load();
+        expect(
+          loaded.selectedInterests,
+          containsAll([TravelerInterest.homestays, TravelerInterest.artisan]),
+        );
+        expect(loaded.preferredDistrict, 'Kandy');
 
-      await store.clear();
-      final cleared = await store.load();
-      expect(cleared.isEmpty, isTrue);
-    });
+        await store.clear();
+        final cleared = await store.load();
+        expect(cleared.isEmpty, isTrue);
+      },
+    );
 
-    test('deduplicates, filters by interest, ranks by district & tie-breaks deterministically',
-        () {
+    test('deduplicates, filters by interest, ranks by district & tie-breaks deterministically', () {
       final page = MapPageResponse.fromJson(
         _sampleMapListings(includeDuplicateAndInvalid: true, hasMore: true),
       );
@@ -191,8 +204,7 @@ void main() {
   });
 
   group('RecommendationApiService Error & No-Fake-Results Tests', () {
-    test('handles malformed JSON, timeout, SocketException, and HTTP errors without fake fallback',
-        () async {
+    test('handles malformed JSON, timeout, SocketException, and HTTP errors without fake fallback', () async {
       final badJson = RecommendationApiService(
         mapApiService: MapApiService(
           client: MockClient((_) async => http.Response('{bad', 200)),
@@ -202,7 +214,9 @@ void main() {
         () => badJson.fetchRecommendations(
           preferences: const TravelerPreferences(),
         ),
-        throwsA(isA<ApiError>().having((e) => e.code, 'code', 'map_invalid_response')),
+        throwsA(
+          isA<ApiError>().having((e) => e.code, 'code', 'map_invalid_response'),
+        ),
       );
 
       final timeout = RecommendationApiService(
@@ -219,7 +233,9 @@ void main() {
 
       final offline = RecommendationApiService(
         mapApiService: MapApiService(
-          client: MockClient((_) async => throw const SocketException('offline')),
+          client: MockClient(
+            (_) async => throw const SocketException('offline'),
+          ),
         ),
       );
       expect(
@@ -245,7 +261,7 @@ void main() {
 
   group('RecommendationsScreen & Traveler Home Integration Tests', () {
     testWidgets(
-      'Renders Recommended for You, interest selection, partial notice, error/retry, and detail sheets on 360x800',
+      'Renders Recommended for You, interest selection, error/retry, and detail sheets on 360x800',
       (tester) async {
         tester.view.physicalSize = const Size(360, 800);
         tester.view.devicePixelRatio = 1.0;
@@ -256,12 +272,12 @@ void main() {
 
         final client = MockClient((request) async {
           if (failFirst) {
-            return http.Response(jsonEncode({'detail': 'Temporary outage'}), 503);
+            return http.Response(
+              jsonEncode({'detail': 'Temporary outage'}),
+              503,
+            );
           }
-          return http.Response(
-            jsonEncode(_sampleMapListings(hasMore: true)),
-            200,
-          );
+          return http.Response(jsonEncode(_sampleMarkers()), 200);
         });
 
         final service = RecommendationApiService(
@@ -296,8 +312,11 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byKey(const Key('rec_client_side_notice')), findsOneWidget);
-        expect(find.byKey(const Key('rec_no_interests_banner')), findsOneWidget);
-        expect(find.byKey(const Key('rec_partial_notice')), findsOneWidget);
+        expect(
+          find.byKey(const Key('rec_no_interests_banner')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('rec_partial_notice')), findsNothing);
 
         final homestayCard = find.byKey(const Key('rec_card_homestay_10'));
         await tester.scrollUntilVisible(
@@ -332,11 +351,15 @@ void main() {
         );
         expect(artisanCard, findsOneWidget);
         expect(homestayCard, findsNothing);
-        expect((await store.load()).selectedInterests, contains(TravelerInterest.artisan));
+        expect(
+          (await store.load()).selectedInterests,
+          contains(TravelerInterest.artisan),
+        );
 
         // Tap View Details on Artisan -> navigates to /artisan/business?id=20
-        final artisanDetails =
-            find.byKey(const Key('rec_details_btn_artisan_20'));
+        final artisanDetails = find.byKey(
+          const Key('rec_details_btn_artisan_20'),
+        );
         await tester.ensureVisible(artisanDetails);
         await tester.pumpAndSettle();
         await tester.tap(artisanDetails);
@@ -345,10 +368,11 @@ void main() {
       },
     );
 
-    testWidgets('Opens read-only detail sheet for homestay recommendations',
-        (tester) async {
+    testWidgets('Opens read-only detail sheet for homestay recommendations', (
+      tester,
+    ) async {
       final client = MockClient(
-        (_) async => http.Response(jsonEncode(_sampleMapListings()), 200),
+        (_) async => http.Response(jsonEncode(_sampleMarkers()), 200),
       );
       final service = RecommendationApiService(
         mapApiService: MapApiService(client: client),
@@ -387,7 +411,7 @@ void main() {
         addTearDown(tester.view.resetPhysicalSize);
 
         final client = MockClient(
-          (_) async => http.Response(jsonEncode(_sampleMapListings()), 200),
+          (_) async => http.Response(jsonEncode(_sampleMarkers()), 200),
         );
         final recService = RecommendationApiService(
           mapApiService: MapApiService(client: client),
@@ -414,8 +438,9 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 750));
 
-        final exploreBtn =
-            find.byKey(const Key('home_open_recommendations_btn'));
+        final exploreBtn = find.byKey(
+          const Key('home_open_recommendations_btn'),
+        );
         await tester.ensureVisible(exploreBtn);
         await tester.pumpAndSettle();
         await tester.tap(exploreBtn);

@@ -13,7 +13,7 @@ import '../models/provider_profile_model.dart';
 /// - `POST /api/v1/providers/login`
 /// - `GET /api/v1/providers/me`
 /// - `PATCH /api/v1/providers/me`
-/// - `POST /api/v1/providers/me/change-password`
+/// - `POST /api/v1/providers/change-password`
 class ProviderApiService {
   final http.Client _client;
   final Duration timeoutDuration;
@@ -28,10 +28,7 @@ class ProviderApiService {
     required String password,
   }) async {
     final url = Uri.parse(ApiConstants.providerLoginEndpoint);
-    final payload = {
-      'email': email.trim().toLowerCase(),
-      'password': password,
-    };
+    final payload = {'email': email.trim().toLowerCase(), 'password': password};
 
     try {
       final response = await _client
@@ -139,7 +136,7 @@ class ProviderApiService {
     final payload = {
       'current_password': currentPassword,
       'new_password': newPassword,
-      'confirm_new_password': confirmNewPassword,
+      'confirm_password': confirmNewPassword,
     };
 
     try {
@@ -169,7 +166,7 @@ class ProviderApiService {
     }
   }
 
-  /// Fetches provider dashboard summary (`GET /api/v1/providers/me/dashboard`).
+  /// Fetches provider dashboard summary (`GET /api/v1/provider/dashboard`).
   Future<ProviderSharedDashboardModel> getDashboard(String accessToken) async {
     _ensureToken(accessToken);
     final url = Uri.parse(ApiConstants.providerDashboardEndpoint);
@@ -295,23 +292,39 @@ class ProviderApiService {
   }) async {
     _ensureToken(accessToken);
     final params = <String, String>{
-      'page': page.toString(),
-      'page_size': pageSize.toString(),
-      if (state != null && state.trim().isNotEmpty) 'state': state.trim(),
-      if (query != null && query.trim().isNotEmpty) 'q': query.trim(),
+      'limit': pageSize.toString(),
+      'offset': ((page - 1) * pageSize).toString(),
+      if (state != null && state.trim().isNotEmpty) 'status': state.trim(),
     };
-    final url = Uri.parse(ApiConstants.providerBookingsEndpoint).replace(
-      queryParameters: params,
-    );
+    final url = Uri.parse(ApiConstants.providerBookingsEndpoint)
+        .replace(queryParameters: params);
     try {
       final response = await _client
           .get(url, headers: ApiConstants.authHeaders(accessToken))
           .timeout(timeoutDuration);
-      final data = _decodeJson(response);
-      if (response.statusCode == 200) {
-        return ProviderRealBookingPageModel.fromJson(data);
+      if (response.statusCode != 200) {
+        throw _parseApiError(response.statusCode, _decodeJson(response));
       }
-      throw _parseApiError(response.statusCode, data);
+      final rows = jsonDecode(response.body);
+      if (rows is! List) {
+        throw const FormatException('Invalid bookings response.');
+      }
+      final items = rows
+          .whereType<Map<String, dynamic>>()
+          .map(ProviderRealBookingModel.fromJson)
+          .where((booking) {
+            final term = query?.trim().toLowerCase() ?? '';
+            return term.isEmpty ||
+                booking.id.toString().contains(term) ||
+                booking.title.toLowerCase().contains(term);
+          })
+          .toList();
+      return ProviderRealBookingPageModel(
+        items: items,
+        page: page,
+        pageSize: pageSize,
+        hasMore: rows.length == pageSize,
+      );
     } on ApiError {
       rethrow;
     } on SocketException {
@@ -331,7 +344,9 @@ class ProviderApiService {
     int bookingId,
   ) async {
     _ensureToken(accessToken);
-    final url = Uri.parse(ApiConstants.providerBookingDetailEndpoint(bookingId));
+    final url = Uri.parse(
+      ApiConstants.providerBookingDetailEndpoint(bookingId),
+    );
     try {
       final response = await _client
           .get(url, headers: ApiConstants.authHeaders(accessToken))
@@ -354,7 +369,7 @@ class ProviderApiService {
     }
   }
 
-  /// Performs a booking action (`POST /api/v1/provider/bookings/{id}/action`).
+  /// Performs a booking action (`PATCH /api/v1/bookings/{id}/status`).
   Future<void> performBookingAction(
     String accessToken, {
     required int bookingId,
@@ -362,14 +377,20 @@ class ProviderApiService {
     String? reason,
   }) async {
     _ensureToken(accessToken);
-    final url = Uri.parse(ApiConstants.providerBookingActionEndpoint(bookingId));
+    final url = Uri.parse('${ApiConstants.bookingsEndpoint}/$bookingId/status');
     final body = <String, dynamic>{
-      'action': action.trim().toLowerCase(),
+      'to_status': switch (action) {
+        'accept' => 'confirmed',
+        'reject' => 'rejected',
+        'cancel' => 'cancelled',
+        'complete' => 'completed',
+        _ => throw ArgumentError.value(action),
+      },
       if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
     };
     try {
       final response = await _client
-          .post(
+          .patch(
             url,
             headers: ApiConstants.authHeaders(accessToken),
             body: jsonEncode(body),
@@ -397,26 +418,15 @@ class ProviderApiService {
     required String providerType,
   }) async {
     _ensureToken(accessToken);
-    final normalized = providerType.trim().toLowerCase();
-    String endpoint;
-    if (normalized == 'activity') {
-      endpoint = ApiConstants.providerActivitiesEndpoint;
-    } else if (normalized == 'rental' || normalized == 'vehicle_rental') {
-      endpoint = ApiConstants.providerRentalsVehiclesEndpoint;
-    } else if (normalized == 'artisan') {
-      endpoint = ApiConstants.providerArtisanListingsEndpoint;
-    } else if (normalized == 'tour_guide') {
-      endpoint = ApiConstants.providerTourGuideMeEndpoint;
-    } else {
-      throw ApiError(
-        statusCode: 501,
-        code: 'UNSUPPORTED_CATEGORY_LISTINGS',
-        message:
-            'Provider listing retrieval API is not yet available for $providerType.',
-      );
-    }
-
-    final url = Uri.parse(endpoint);
+    final categories = switch (providerType.trim().toLowerCase()) {
+      'activity' => const {'adventure'},
+      'rental' || 'vehicle_rental' => const {'bike', 'bicycle'},
+      'tour_guide' => const {'guide'},
+      'artisan' => const {'artisan'},
+      'homestay' => const {'homestay'},
+      _ => const <String>{},
+    };
+    final url = Uri.parse(ApiConstants.providerListingsEndpoint);
     try {
       final response = await _client
           .get(url, headers: ApiConstants.authHeaders(accessToken))
@@ -424,39 +434,19 @@ class ProviderApiService {
       if (response.statusCode != 200) {
         throw _parseApiError(response.statusCode, _decodeJson(response));
       }
-      final trimmed = response.body.trim();
-      if (trimmed.isEmpty) return const [];
-      final decoded = jsonDecode(trimmed);
-      if (decoded is List) {
-        return decoded
-            .whereType<Map>()
-            .map(
-              (e) => ProviderRealListingModel.fromCategoryJson(
-                normalized,
-                Map<String, dynamic>.from(e),
-              ),
-            )
-            .toList();
+      final decoded = jsonDecode(response.body);
+      if (decoded is! List) {
+        throw const FormatException('Invalid listings response.');
       }
-      if (decoded is Map<String, dynamic>) {
-        if (decoded['items'] is List) {
-          return (decoded['items'] as List)
-              .whereType<Map>()
-              .map(
-                (e) => ProviderRealListingModel.fromCategoryJson(
-                  normalized,
-                  Map<String, dynamic>.from(e),
-                ),
-              )
-              .toList();
-        }
-        if (decoded['id'] != null) {
-          return [
-            ProviderRealListingModel.fromCategoryJson(normalized, decoded),
-          ];
-        }
-      }
-      return const [];
+      return decoded
+          .whereType<Map<String, dynamic>>()
+          .map(ProviderRealListingModel.fromMvpJson)
+          .where(
+            (listing) =>
+                categories.isEmpty ||
+                categories.contains(listing.rawJson['category']),
+          )
+          .toList();
     } on ApiError {
       rethrow;
     } on SocketException {
@@ -470,6 +460,78 @@ class ProviderApiService {
     }
   }
 
+  Future<ProviderRealListingModel> saveListing(
+    String token,
+    Map<String, dynamic> fields, {
+    int? listingId,
+  }) => _sendListingMutation(
+    token,
+    method: listingId == null ? 'POST' : 'PATCH',
+    endpoint: listingId == null
+        ? ApiConstants.providerListingsEndpoint
+        : '${ApiConstants.providerListingsEndpoint}/$listingId',
+    body: fields,
+    category: 'mvp',
+  );
+
+  Future<ProviderRealListingModel> changeListingPublication(
+    String token,
+    int listingId,
+    String action,
+  ) => _sendListingMutation(
+    token,
+    method: 'POST',
+    endpoint: '${ApiConstants.providerListingsEndpoint}/$listingId/$action',
+    category: 'mvp',
+  );
+
+  Future<List<ProviderRealImageModel>> getListingPhotos(
+    String token,
+    int listingId,
+  ) async {
+    _ensureToken(token);
+    final uri = Uri.parse(
+      '${ApiConstants.providerListingsEndpoint}/$listingId',
+    );
+    final response = await _client
+        .get(uri, headers: ApiConstants.authHeaders(token))
+        .timeout(timeoutDuration);
+    final data = _decodeJson(response);
+    if (response.statusCode != 200) {
+      throw _parseApiError(response.statusCode, data);
+    }
+    final listing = ProviderRealListingModel.fromMvpJson(data);
+    final rows = listing.rawJson['media'];
+    if (rows is! List) return const [];
+    return rows
+        .whereType<Map<String, dynamic>>()
+        .map((row) => ProviderRealImageModel.fromListingPhoto(listingId, row))
+        .toList();
+  }
+
+  Future<ProviderRealImageModel> uploadListingPhoto(
+    String token,
+    int listingId, {
+    required String filePath,
+    Uint8List? bytesOverride,
+    String? filenameOverride,
+  }) => _uploadMultipartImage(
+    token,
+    endpoint: '${ApiConstants.providerListingsEndpoint}/$listingId/photos',
+    filePath: filePath,
+    primaryFieldName: '',
+    isPrimary: false,
+    listingId: listingId,
+    bytesOverride: bytesOverride,
+    filenameOverride: filenameOverride,
+  );
+
+  Future<void> removeListingPhoto(String token, int listingId, int photoId) =>
+      _deleteResource(
+        token,
+        '${ApiConstants.providerListingsEndpoint}/$listingId/photos/$photoId',
+      );
+
   // ---------------------------------------------------------------------------
   // Category-specific Listing Create / Edit / Delete / Photo APIs
   // ---------------------------------------------------------------------------
@@ -477,63 +539,58 @@ class ProviderApiService {
   Future<ProviderRealListingModel> createActivity(
     String accessToken,
     Map<String, dynamic> payload,
-  ) =>
-      _sendListingMutation(
-        accessToken,
-        method: 'POST',
-        endpoint: ApiConstants.providerActivitiesEndpoint,
-        category: 'activity',
-        body: payload,
-      );
+  ) => _sendListingMutation(
+    accessToken,
+    method: 'POST',
+    endpoint: ApiConstants.providerActivitiesEndpoint,
+    category: 'activity',
+    body: payload,
+  );
 
   Future<ProviderRealListingModel> updateActivity(
     String accessToken,
     int activityId,
     Map<String, dynamic> payload,
-  ) =>
-      _sendListingMutation(
-        accessToken,
-        method: 'PATCH',
-        endpoint: ApiConstants.providerActivityDetailEndpoint(activityId),
-        category: 'activity',
-        body: payload,
-      );
+  ) => _sendListingMutation(
+    accessToken,
+    method: 'PATCH',
+    endpoint: ApiConstants.providerActivityDetailEndpoint(activityId),
+    category: 'activity',
+    body: payload,
+  );
 
   Future<ProviderRealListingModel> submitActivity(
     String accessToken,
     int activityId,
-  ) =>
-      _sendListingMutation(
-        accessToken,
-        method: 'POST',
-        endpoint: ApiConstants.providerActivitySubmitEndpoint(activityId),
-        category: 'activity',
-      );
+  ) => _sendListingMutation(
+    accessToken,
+    method: 'POST',
+    endpoint: ApiConstants.providerActivitySubmitEndpoint(activityId),
+    category: 'activity',
+  );
 
   Future<ProviderRealListingModel> createRentalVehicle(
     String accessToken,
     Map<String, dynamic> payload,
-  ) =>
-      _sendListingMutation(
-        accessToken,
-        method: 'POST',
-        endpoint: ApiConstants.providerRentalsVehiclesEndpoint,
-        category: 'rental',
-        body: payload,
-      );
+  ) => _sendListingMutation(
+    accessToken,
+    method: 'POST',
+    endpoint: ApiConstants.providerRentalsVehiclesEndpoint,
+    category: 'rental',
+    body: payload,
+  );
 
   Future<ProviderRealListingModel> updateRentalVehicle(
     String accessToken,
     int vehicleId,
     Map<String, dynamic> payload,
-  ) =>
-      _sendListingMutation(
-        accessToken,
-        method: 'PATCH',
-        endpoint: ApiConstants.providerRentalsVehicleDetailEndpoint(vehicleId),
-        category: 'rental',
-        body: payload,
-      );
+  ) => _sendListingMutation(
+    accessToken,
+    method: 'PATCH',
+    endpoint: ApiConstants.providerRentalsVehicleDetailEndpoint(vehicleId),
+    category: 'rental',
+    body: payload,
+  );
 
   Future<void> retireRentalVehicle(String accessToken, int vehicleId) =>
       _deleteResource(
@@ -544,11 +601,10 @@ class ProviderApiService {
   Future<List<ProviderRealImageModel>> getRentalVehicleImages(
     String accessToken,
     int vehicleId,
-  ) =>
-      _fetchImageList(
-        accessToken,
-        ApiConstants.providerRentalsVehicleImagesEndpoint(vehicleId),
-      );
+  ) => _fetchImageList(
+    accessToken,
+    ApiConstants.providerRentalsVehicleImagesEndpoint(vehicleId),
+  );
 
   Future<ProviderRealImageModel> addRentalVehicleImageUrl(
     String accessToken,
@@ -594,39 +650,33 @@ class ProviderApiService {
     String accessToken,
     int vehicleId,
     int imageId,
-  ) =>
-      _deleteResource(
-        accessToken,
-        ApiConstants.providerRentalsVehicleImageDeleteEndpoint(
-          vehicleId,
-          imageId,
-        ),
-      );
+  ) => _deleteResource(
+    accessToken,
+    ApiConstants.providerRentalsVehicleImageDeleteEndpoint(vehicleId, imageId),
+  );
 
   Future<ProviderRealListingModel> createArtisanListing(
     String accessToken,
     Map<String, dynamic> payload,
-  ) =>
-      _sendListingMutation(
-        accessToken,
-        method: 'POST',
-        endpoint: ApiConstants.providerArtisanListingCreateEndpoint,
-        category: 'artisan',
-        body: payload,
-      );
+  ) => _sendListingMutation(
+    accessToken,
+    method: 'POST',
+    endpoint: ApiConstants.providerArtisanListingCreateEndpoint,
+    category: 'artisan',
+    body: payload,
+  );
 
   Future<ProviderRealListingModel> updateArtisanListing(
     String accessToken,
     int listingId,
     Map<String, dynamic> payload,
-  ) =>
-      _sendListingMutation(
-        accessToken,
-        method: 'PUT',
-        endpoint: ApiConstants.providerArtisanListingDetailEndpoint(listingId),
-        category: 'artisan',
-        body: payload,
-      );
+  ) => _sendListingMutation(
+    accessToken,
+    method: 'PUT',
+    endpoint: ApiConstants.providerArtisanListingDetailEndpoint(listingId),
+    category: 'artisan',
+    body: payload,
+  );
 
   Future<void> deleteArtisanListing(String accessToken, int listingId) =>
       _deleteResource(
@@ -637,11 +687,10 @@ class ProviderApiService {
   Future<List<ProviderRealImageModel>> getArtisanListingImages(
     String accessToken,
     int listingId,
-  ) =>
-      _fetchImageList(
-        accessToken,
-        ApiConstants.providerArtisanListingImagesEndpoint(listingId),
-      );
+  ) => _fetchImageList(
+    accessToken,
+    ApiConstants.providerArtisanListingImagesEndpoint(listingId),
+  );
 
   Future<ProviderRealImageModel> uploadArtisanListingImage(
     String accessToken,
@@ -651,59 +700,53 @@ class ProviderApiService {
     bool isPrimary = false,
     Uint8List? bytesOverride,
     String? filenameOverride,
-  }) =>
-      _uploadMultipartImage(
-        accessToken,
-        endpoint: ApiConstants.providerArtisanListingImagesEndpoint(listingId),
-        filePath: filePath,
-        primaryFieldName: 'is_primary',
-        isPrimary: isPrimary,
-        caption: caption,
-        bytesOverride: bytesOverride,
-        filenameOverride: filenameOverride,
-      );
+  }) => _uploadMultipartImage(
+    accessToken,
+    endpoint: ApiConstants.providerArtisanListingImagesEndpoint(listingId),
+    filePath: filePath,
+    primaryFieldName: 'is_primary',
+    isPrimary: isPrimary,
+    caption: caption,
+    bytesOverride: bytesOverride,
+    filenameOverride: filenameOverride,
+  );
 
   Future<void> deleteArtisanListingImage(
     String accessToken,
     int listingId,
     int imageId,
-  ) =>
-      _deleteResource(
-        accessToken,
-        ApiConstants.providerArtisanListingImageDeleteEndpoint(
-          listingId,
-          imageId,
-        ),
-      );
+  ) => _deleteResource(
+    accessToken,
+    ApiConstants.providerArtisanListingImageDeleteEndpoint(listingId, imageId),
+  );
 
   Future<ProviderRealListingModel> createTourGuideProfile(
     String accessToken,
     Map<String, dynamic> payload,
-  ) =>
-      _sendListingMutation(
-        accessToken,
-        method: 'POST',
-        endpoint: ApiConstants.providerTourGuideMeEndpoint,
-        category: 'tour_guide',
-        body: payload,
-      );
+  ) => _sendListingMutation(
+    accessToken,
+    method: 'POST',
+    endpoint: ApiConstants.providerTourGuideMeEndpoint,
+    category: 'tour_guide',
+    body: payload,
+  );
 
   Future<ProviderRealListingModel> updateTourGuideProfile(
     String accessToken,
     Map<String, dynamic> payload,
-  ) =>
-      _sendListingMutation(
-        accessToken,
-        method: 'PATCH',
-        endpoint: ApiConstants.providerTourGuideMeEndpoint,
-        category: 'tour_guide',
-        body: payload,
-      );
+  ) => _sendListingMutation(
+    accessToken,
+    method: 'PATCH',
+    endpoint: ApiConstants.providerTourGuideMeEndpoint,
+    category: 'tour_guide',
+    body: payload,
+  );
 
-  Future<List<ProviderRealImageModel>> getTourGuideImages(
-    String accessToken,
-  ) =>
-      _fetchImageList(accessToken, ApiConstants.providerTourGuideImagesEndpoint);
+  Future<List<ProviderRealImageModel>> getTourGuideImages(String accessToken) =>
+      _fetchImageList(
+        accessToken,
+        ApiConstants.providerTourGuideImagesEndpoint,
+      );
 
   Future<ProviderRealImageModel> uploadTourGuideImage(
     String accessToken, {
@@ -712,17 +755,16 @@ class ProviderApiService {
     bool isProfile = false,
     Uint8List? bytesOverride,
     String? filenameOverride,
-  }) =>
-      _uploadMultipartImage(
-        accessToken,
-        endpoint: ApiConstants.providerTourGuideImagesEndpoint,
-        filePath: filePath,
-        primaryFieldName: 'is_profile',
-        isPrimary: isProfile,
-        caption: caption,
-        bytesOverride: bytesOverride,
-        filenameOverride: filenameOverride,
-      );
+  }) => _uploadMultipartImage(
+    accessToken,
+    endpoint: ApiConstants.providerTourGuideImagesEndpoint,
+    filePath: filePath,
+    primaryFieldName: 'is_profile',
+    isPrimary: isProfile,
+    caption: caption,
+    bytesOverride: bytesOverride,
+    filenameOverride: filenameOverride,
+  );
 
   Future<void> deleteTourGuideImage(String accessToken, int imageId) =>
       _deleteResource(
@@ -803,10 +845,7 @@ class ProviderApiService {
     String? dateTo,
   }) async {
     _ensureToken(accessToken);
-    final query = <String, String>{
-      'date_from': ?dateFrom,
-      'date_to': ?dateTo,
-    };
+    final query = <String, String>{'date_from': ?dateFrom, 'date_to': ?dateTo};
     final url = Uri.parse(ApiConstants.providerTourGuideAvailabilityEndpoint)
         .replace(queryParameters: query.isEmpty ? null : query);
     try {
@@ -838,6 +877,65 @@ class ProviderApiService {
       throw ApiError.timeout();
     } on http.ClientException {
       throw ApiError.network();
+    }
+  }
+
+  Future<List<ProviderRealAvailabilityItemModel>> getListingAvailability(
+    String token,
+    int listingId,
+  ) async {
+    _ensureToken(token);
+    final url =
+        '${ApiConstants.providerListingsEndpoint}/$listingId/availability';
+    final result = <ProviderRealAvailabilityItemModel>[];
+    for (var offset = 0; ; offset += 100) {
+      final response = await _client
+          .get(
+            Uri.parse(
+              url,
+            ).replace(queryParameters: {'limit': '100', 'offset': '$offset'}),
+            headers: ApiConstants.authHeaders(token),
+          )
+          .timeout(timeoutDuration);
+      if (response.statusCode != 200) {
+        throw _parseApiError(response.statusCode, _decodeJson(response));
+      }
+      final rows = jsonDecode(response.body);
+      if (rows is! List) {
+        throw const FormatException('Invalid availability response.');
+      }
+      result.addAll(
+        rows.whereType<Map<String, dynamic>>().map(
+          ProviderRealAvailabilityItemModel.fromMvpSlot,
+        ),
+      );
+      if (rows.length < 100) return result;
+    }
+  }
+
+  Future<void> updateListingSlot(
+    String token,
+    int listingId,
+    ProviderRealAvailabilityItemModel slot,
+    bool isOpen,
+  ) async {
+    _ensureToken(token);
+    final data = slot.slotPayload;
+    if (data == null) {
+      throw const FormatException('Missing availability slot details.');
+    }
+    final url = Uri.parse(
+      '${ApiConstants.providerListingsEndpoint}/$listingId/availability/${slot.id}',
+    );
+    final response = await _client
+        .put(
+          url,
+          headers: ApiConstants.authHeaders(token),
+          body: jsonEncode({...data, 'is_open': isOpen}),
+        )
+        .timeout(timeoutDuration);
+    if (response.statusCode != 200) {
+      throw _parseApiError(response.statusCode, _decodeJson(response));
     }
   }
 
@@ -889,8 +987,9 @@ class ProviderApiService {
     int vehicleId,
   ) async {
     _ensureToken(accessToken);
-    final url =
-        Uri.parse(ApiConstants.providerRentalsVehicleBlocksEndpoint(vehicleId));
+    final url = Uri.parse(
+      ApiConstants.providerRentalsVehicleBlocksEndpoint(vehicleId),
+    );
     try {
       final response = await _client
           .get(url, headers: ApiConstants.authHeaders(accessToken))
@@ -932,8 +1031,9 @@ class ProviderApiService {
     String? reason,
   }) async {
     _ensureToken(accessToken);
-    final url =
-        Uri.parse(ApiConstants.providerRentalsVehicleBlocksEndpoint(vehicleId));
+    final url = Uri.parse(
+      ApiConstants.providerRentalsVehicleBlocksEndpoint(vehicleId),
+    );
     try {
       final response = await _client
           .post(
@@ -969,14 +1069,10 @@ class ProviderApiService {
     String accessToken,
     int vehicleId,
     int blockId,
-  ) =>
-      _deleteResource(
-        accessToken,
-        ApiConstants.providerRentalsVehicleBlockDeleteEndpoint(
-          vehicleId,
-          blockId,
-        ),
-      );
+  ) => _deleteResource(
+    accessToken,
+    ApiConstants.providerRentalsVehicleBlockDeleteEndpoint(vehicleId, blockId),
+  );
 
   Future<ProviderRealListingModel> _sendListingMutation(
     String accessToken, {
@@ -1006,7 +1102,9 @@ class ProviderApiService {
       }
       final data = _decodeJson(response);
       if (response.statusCode >= 200 && response.statusCode < 300) {
-        return ProviderRealListingModel.fromCategoryJson(category, data);
+        return category == 'mvp'
+            ? ProviderRealListingModel.fromMvpJson(data)
+            : ProviderRealListingModel.fromCategoryJson(category, data);
       }
       throw _parseApiError(response.statusCode, data);
     } on ApiError {
@@ -1039,7 +1137,10 @@ class ProviderApiService {
       if (decoded is List) {
         return decoded
             .whereType<Map>()
-            .map((e) => ProviderRealImageModel.fromJson(Map<String, dynamic>.from(e)))
+            .map(
+              (e) =>
+                  ProviderRealImageModel.fromJson(Map<String, dynamic>.from(e)),
+            )
             .toList();
       }
       return const [];
@@ -1065,17 +1166,19 @@ class ProviderApiService {
     String? caption,
     Uint8List? bytesOverride,
     String? filenameOverride,
+    int? listingId,
   }) async {
     _ensureToken(accessToken);
     final req = http.MultipartRequest('POST', Uri.parse(endpoint));
     req.headers['Authorization'] = 'Bearer $accessToken';
     req.headers['Accept'] = 'application/json';
-    req.fields[primaryFieldName] = isPrimary.toString();
+    if (primaryFieldName.isNotEmpty) {
+      req.fields[primaryFieldName] = isPrimary.toString();
+    }
     if (caption != null && caption.trim().isNotEmpty) {
       req.fields['caption'] = caption.trim();
     }
-    final filename =
-        filenameOverride ?? filePath.split(RegExp(r'[/\\]')).last;
+    final filename = filenameOverride ?? filePath.split(RegExp(r'[/\\]')).last;
     if (bytesOverride != null) {
       req.files.add(
         http.MultipartFile.fromBytes('file', bytesOverride, filename: filename),
@@ -1090,7 +1193,9 @@ class ProviderApiService {
       final response = await http.Response.fromStream(streamed);
       final data = _decodeJson(response);
       if (response.statusCode >= 200 && response.statusCode < 300) {
-        return ProviderRealImageModel.fromJson(data);
+        return listingId == null
+            ? ProviderRealImageModel.fromJson(data)
+            : ProviderRealImageModel.fromListingPhoto(listingId, data);
       }
       throw _parseApiError(response.statusCode, data);
     } on ApiError {
@@ -1169,6 +1274,17 @@ class ProviderApiService {
       );
     }
 
+    if (detail is Map && detail['code'] == 'insufficient_wallet_balance') {
+      final required = detail['required_commission'];
+      final shortfall = detail['shortfall'];
+      return ApiError(
+        statusCode: statusCode,
+        code: 'INSUFFICIENT_WALLET_BALANCE',
+        message:
+            'Insufficient wallet balance. Commission: LKR $required. Shortfall: LKR $shortfall.',
+      );
+    }
+
     if (detail is List && detail.isNotEmpty) {
       final fields = <String, String>{};
       final messages = <String>[];
@@ -1236,4 +1352,3 @@ class ProviderApiService {
     }
   }
 }
-

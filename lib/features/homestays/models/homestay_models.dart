@@ -182,8 +182,8 @@ class HomestayModel {
       checkInTime: json['check_in_time']?.toString(),
       checkOutTime: json['check_out_time']?.toString(),
       approvalStatus: (json['approval_status'] ?? 'approved').toString(),
-      verificationStatus:
-          (json['verification_status'] ?? 'verified').toString(),
+      verificationStatus: (json['verification_status'] ?? 'verified')
+          .toString(),
       cancellationPolicy: json['cancellation_policy']?.toString(),
       freeCancellationHours:
           (json['free_cancellation_hours'] as num?)?.toInt() ?? 24,
@@ -278,10 +278,13 @@ class HomestayAvailabilityModel {
 
   factory HomestayAvailabilityModel.fromJson(Map<String, dynamic> json) {
     return HomestayAvailabilityModel(
-      homestayId: (json['homestay_id'] as num?)?.toInt() ?? 0,
-      checkIn: (json['check_in'] ?? '').toString(),
-      checkOut: (json['check_out'] ?? '').toString(),
-      available: json['available'] == true,
+      homestayId:
+          ((json['listing_id'] ?? json['homestay_id']) as num?)?.toInt() ?? 0,
+      checkIn: (json['check_in'] ?? json['starts_at'] ?? '').toString(),
+      checkOut: (json['check_out'] ?? json['ends_at'] ?? '').toString(),
+      available: json['available_rooms'] is List
+          ? (json['available_rooms'] as List).isNotEmpty
+          : json['available'] == true,
     );
   }
 }
@@ -311,14 +314,27 @@ class HomestayPricePreviewModel {
 
   factory HomestayPricePreviewModel.fromJson(Map<String, dynamic> json) {
     return HomestayPricePreviewModel(
-      homestayId: (json['homestay_id'] as num?)?.toInt() ?? 0,
-      checkIn: (json['check_in'] ?? '').toString(),
-      checkOut: (json['check_out'] ?? '').toString(),
+      homestayId:
+          ((json['listing_id'] ?? json['homestay_id']) as num?)?.toInt() ?? 0,
+      checkIn: (json['check_in'] ?? json['starts_at'] ?? '').toString(),
+      checkOut: (json['check_out'] ?? json['ends_at'] ?? '').toString(),
       nights: (json['nights'] as num?)?.toInt() ?? 1,
-      pricePerNight: HomestayModel._toDouble(json['price_per_night']) ?? 0.0,
-      originalPrice: HomestayModel._toDouble(json['original_price']) ?? 0.0,
+      pricePerNight:
+          HomestayModel._toDouble(
+            json['nightly_rate'] ?? json['price_per_night'],
+          ) ??
+          0.0,
+      originalPrice:
+          HomestayModel._toDouble(
+            json['total_amount'] ?? json['original_price'],
+          ) ??
+          0.0,
       discountAmount: HomestayModel._toDouble(json['discount_amount']) ?? 0.0,
-      finalPrice: HomestayModel._toDouble(json['final_price']) ?? 0.0,
+      finalPrice:
+          HomestayModel._toDouble(
+            json['total_amount'] ?? json['final_price'],
+          ) ??
+          0.0,
       savings: HomestayModel._toDouble(json['savings']) ?? 0.0,
     );
   }
@@ -330,6 +346,8 @@ class HomestayBookingCreatePayload {
   final String checkOut;
   final int guests;
   final String paymentMethod;
+  final String? requestKey;
+  final String? paymentKey;
 
   const HomestayBookingCreatePayload({
     required this.homestayId,
@@ -337,15 +355,17 @@ class HomestayBookingCreatePayload {
     required this.checkOut,
     required this.guests,
     this.paymentMethod = 'pay_at_location',
+    this.requestKey,
+    this.paymentKey,
   });
 
   Map<String, dynamic> toJson() => {
-        'homestay_id': homestayId,
-        'check_in': checkIn,
-        'check_out': checkOut,
-        'guests': guests,
-        'payment_method': paymentMethod,
-      };
+    'homestay_id': homestayId,
+    'check_in': checkIn,
+    'check_out': checkOut,
+    'guests': guests,
+    'payment_method': paymentMethod,
+  };
 }
 
 class HomestayBookingModel {
@@ -393,16 +413,16 @@ class HomestayBookingModel {
       status == 'confirmed';
 
   String get statusLabel => switch (status) {
-        'pending' => 'Pending Approval',
-        'awaiting_payment' => 'Awaiting Payment',
-        'confirmed' => 'Confirmed',
-        'in_progress' => 'In Progress',
-        'completed' => 'Completed',
-        'cancelled' => 'Cancelled',
-        'rejected' => 'Rejected',
-        'expired' => 'Expired',
-        _ => status,
-      };
+    'pending' => 'Pending Approval',
+    'awaiting_payment' => 'Awaiting Payment',
+    'confirmed' => 'Confirmed',
+    'in_progress' => 'In Progress',
+    'completed' => 'Completed',
+    'cancelled' => 'Cancelled',
+    'rejected' => 'Rejected',
+    'expired' => 'Expired',
+    _ => status,
+  };
 
   factory HomestayBookingModel.fromJson(Map<String, dynamic> json) {
     final id = (json['id'] as num?)?.toInt();
@@ -411,20 +431,26 @@ class HomestayBookingModel {
     }
     return HomestayBookingModel(
       id: id,
-      homestayId: (json['homestay_id'] as num?)?.toInt() ?? 0,
-      userId: (json['user_id'] as num?)?.toInt() ?? 0,
-      checkIn: (json['check_in'] ?? '').toString(),
-      checkOut: (json['check_out'] ?? '').toString(),
-      guests: (json['guests'] as num?)?.toInt() ?? 1,
-      totalPrice: HomestayModel._toDouble(json['total_price']) ?? 0.0,
+      homestayId:
+          ((json['listing_id'] ?? json['homestay_id']) as num?)?.toInt() ?? 0,
+      userId: ((json['traveler_id'] ?? json['user_id']) as num?)?.toInt() ?? 0,
+      checkIn: (json['check_in'] ?? json['starts_at'] ?? '').toString(),
+      checkOut: (json['check_out'] ?? json['ends_at'] ?? '').toString(),
+      guests: ((json['quantity'] ?? json['guests']) as num?)?.toInt() ?? 1,
+      totalPrice:
+          HomestayModel._toDouble(
+            json['total_amount'] ?? json['total_price'],
+          ) ??
+          0.0,
       status: (json['status'] ?? 'pending').toString(),
       currency: (json['currency'] ?? 'LKR').toString(),
       paymentMethod: (json['payment_method'] ?? 'pay_at_location').toString(),
       paymentStatus: (json['payment_status'] ?? 'unpaid').toString(),
-      nightlyRateSnapshot:
-          HomestayModel._toDouble(json['nightly_rate_snapshot']),
-      cancellationPolicySnapshot:
-          json['cancellation_policy_snapshot']?.toString(),
+      nightlyRateSnapshot: HomestayModel._toDouble(
+        json['nightly_rate_snapshot'],
+      ),
+      cancellationPolicySnapshot: json['cancellation_policy_snapshot']
+          ?.toString(),
       freeCancellationHoursSnapshot:
           (json['free_cancellation_hours_snapshot'] as num?)?.toInt() ?? 24,
       cancellationReason: json['cancellation_reason']?.toString(),

@@ -47,7 +47,6 @@ class _InteractiveMapScreenState extends State<InteractiveMapScreen> {
 
   bool _isLoading = false;
   bool _isLoadingMore = false;
-  bool _isLoadingRoute = false;
   bool _tileLoadWarning = false;
   String? _errorMessage;
 
@@ -66,8 +65,6 @@ class _InteractiveMapScreenState extends State<InteractiveMapScreen> {
   MapCoordinates? _userOrigin;
 
   MapLocationItem? _selectedLocation;
-  MapRouteResponse? _activeRoute;
-  String? _routeError;
 
   @override
   void initState() {
@@ -149,13 +146,12 @@ class _InteractiveMapScreenState extends State<InteractiveMapScreen> {
         _currentPage = pageRes.page;
         _hasMore = pageRes.hasMore;
         _distanceType = pageRes.distanceType;
-        _allItems =
-            append ? [..._allItems, ...pageRes.items] : pageRes.items;
+        _allItems = append ? [..._allItems, ...pageRes.items] : pageRes.items;
         if (_selectedLocation != null &&
-            !_allItems.any((e) => e.uniqueKey == _selectedLocation!.uniqueKey)) {
+            !_allItems.any(
+              (e) => e.uniqueKey == _selectedLocation!.uniqueKey,
+            )) {
           _selectedLocation = null;
-          _activeRoute = null;
-          _routeError = null;
         }
       });
     } on ApiError catch (e) {
@@ -176,13 +172,14 @@ class _InteractiveMapScreenState extends State<InteractiveMapScreen> {
   }
 
   List<String> get _availableDistricts {
-    final districts = _allItems
-        .map((e) => e.district?.trim())
-        .whereType<String>()
-        .where((d) => d.isNotEmpty)
-        .toSet()
-        .toList()
-      ..sort();
+    final districts =
+        _allItems
+            .map((e) => e.district?.trim())
+            .whereType<String>()
+            .where((d) => d.isNotEmpty)
+            .toSet()
+            .toList()
+          ..sort();
     return districts;
   }
 
@@ -228,8 +225,6 @@ class _InteractiveMapScreenState extends State<InteractiveMapScreen> {
       _activeSearchQuery = normalized;
       _nearbyActive = false;
       _selectedLocation = null;
-      _activeRoute = null;
-      _routeError = null;
     });
     _fetchLocations(page: 1, append: false);
   }
@@ -247,8 +242,6 @@ class _InteractiveMapScreenState extends State<InteractiveMapScreen> {
     setState(() {
       _selectedCategory = categoryId;
       _selectedLocation = null;
-      _activeRoute = null;
-      _routeError = null;
     });
     _fetchLocations(page: 1, append: false);
   }
@@ -262,8 +255,6 @@ class _InteractiveMapScreenState extends State<InteractiveMapScreen> {
       _activeSearchQuery = '';
       _nearbyActive = false;
       _selectedLocation = null;
-      _activeRoute = null;
-      _routeError = null;
     });
     _fetchLocations(page: 1, append: false);
   }
@@ -282,14 +273,9 @@ class _InteractiveMapScreenState extends State<InteractiveMapScreen> {
       _mapController.move(items.first.latLng, 13.0);
       return;
     }
-    final bounds = LatLngBounds.fromPoints(
-      items.map((e) => e.latLng).toList(),
-    );
+    final bounds = LatLngBounds.fromPoints(items.map((e) => e.latLng).toList());
     _mapController.fitCamera(
-      CameraFit.bounds(
-        bounds: bounds,
-        padding: const EdgeInsets.all(48),
-      ),
+      CameraFit.bounds(bounds: bounds, padding: const EdgeInsets.all(48)),
     );
   }
 
@@ -347,8 +333,6 @@ class _InteractiveMapScreenState extends State<InteractiveMapScreen> {
       _activeSearchQuery = '';
       _searchController.clear();
       _selectedLocation = null;
-      _activeRoute = null;
-      _routeError = null;
     });
     _mapController.move(_userOrigin!.toLatLng(), 12.5);
     await _fetchLocations(page: 1, append: false);
@@ -378,72 +362,17 @@ class _InteractiveMapScreenState extends State<InteractiveMapScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text(
-            'Google Maps is unavailable on this device.',
-          ),
+          content: Text('Google Maps is unavailable on this device.'),
         ),
       );
-    }
-  }
-
-  Future<void> _requestInAppRoute(MapLocationItem item) async {
-    var origin = _userOrigin;
-    if (origin == null) {
-      final result = await _locationService.getCurrentLocation();
-      if (!mounted) return;
-      if (!result.isSuccess) {
-        setState(() {
-          _routeError = result.errorMessage ??
-              'Location permission is required to calculate an in-app route.';
-        });
-        return;
-      }
-      origin = MapCoordinates(
-        latitude: result.latitude!,
-        longitude: result.longitude!,
-      );
-      setState(() {
-        _userOrigin = origin;
-      });
-    }
-
-    setState(() {
-      _isLoadingRoute = true;
-      _routeError = null;
-    });
-
-    try {
-      final route = await _mapService.getRoute(
-        origin: origin,
-        destination: MapCoordinates(
-          latitude: item.latitude,
-          longitude: item.longitude,
-        ),
-      );
-      if (!mounted) return;
-      setState(() {
-        _isLoadingRoute = false;
-        _activeRoute = route;
-      });
-    } on ApiError catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _isLoadingRoute = false;
-        _routeError = e.message;
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _isLoadingRoute = false;
-        _routeError = 'Unable to calculate route right now.';
-      });
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final visible = _visibleItems;
-    final hasAnyFilter = _selectedCategory != null ||
+    final hasAnyFilter =
+        _selectedCategory != null ||
         _selectedDistrict != null ||
         _activeSearchQuery.isNotEmpty ||
         _nearbyActive;
@@ -478,7 +407,8 @@ class _InteractiveMapScreenState extends State<InteractiveMapScreen> {
           children: [
             _buildTopControls(hasAnyFilter),
             if (_errorMessage != null) _buildErrorBanner(),
-            if (_selectedDistrict != null && _hasMore) _buildPartialFilterNote(),
+            if (_selectedDistrict != null && _hasMore)
+              _buildPartialFilterNote(),
             if (_tileLoadWarning) _buildTileWarningBanner(),
             Expanded(
               child: Stack(
@@ -529,7 +459,9 @@ class _InteractiveMapScreenState extends State<InteractiveMapScreen> {
                       bottom: 16,
                       child: _buildEmptyState(hasAnyFilter),
                     ),
-                  if (_hasMore && _selectedLocation == null && visible.isNotEmpty)
+                  if (_hasMore &&
+                      _selectedLocation == null &&
+                      visible.isNotEmpty)
                     Positioned(
                       left: 16,
                       bottom: 16,
@@ -538,9 +470,9 @@ class _InteractiveMapScreenState extends State<InteractiveMapScreen> {
                         onPressed: _isLoadingMore
                             ? null
                             : () => _fetchLocations(
-                                  page: _currentPage + 1,
-                                  append: true,
-                                ),
+                                page: _currentPage + 1,
+                                append: true,
+                              ),
                         icon: _isLoadingMore
                             ? const SizedBox(
                                 width: 14,
@@ -687,10 +619,7 @@ class _InteractiveMapScreenState extends State<InteractiveMapScreen> {
                         child: Text('All Districts'),
                       ),
                       ...districts.map(
-                        (d) => PopupMenuItem(
-                          value: d,
-                          child: Text(d),
-                        ),
+                        (d) => PopupMenuItem(value: d, child: Text(d)),
                       ),
                     ],
                     child: Chip(
@@ -770,8 +699,6 @@ class _InteractiveMapScreenState extends State<InteractiveMapScreen> {
           if (_selectedLocation != null) {
             setState(() {
               _selectedLocation = null;
-              _activeRoute = null;
-              _routeError = null;
             });
           }
         },
@@ -790,18 +717,6 @@ class _InteractiveMapScreenState extends State<InteractiveMapScreen> {
                 });
               }
             },
-          ),
-        if (_activeRoute != null)
-          PolylineLayer(
-            polylines: _activeRoute!.lines
-                .map(
-                  (line) => Polyline(
-                    points: line,
-                    strokeWidth: 4.5,
-                    color: AppTheme.primaryNavy,
-                  ),
-                )
-                .toList(),
           ),
         MarkerLayer(
           markers: [
@@ -827,8 +742,6 @@ class _InteractiveMapScreenState extends State<InteractiveMapScreen> {
                   onTap: () {
                     setState(() {
                       _selectedLocation = item;
-                      _activeRoute = null;
-                      _routeError = null;
                     });
                     _mapController.move(item.latLng, 13.0);
                   },
@@ -847,8 +760,6 @@ class _InteractiveMapScreenState extends State<InteractiveMapScreen> {
         RichAttributionWidget(
           attributions: [
             const TextSourceAttribution('OpenStreetMap contributors'),
-            if (_activeRoute != null)
-              const TextSourceAttribution('Routing powered by Geoapify'),
           ],
         ),
       ],
@@ -999,8 +910,6 @@ class _InteractiveMapScreenState extends State<InteractiveMapScreen> {
                   onPressed: () {
                     setState(() {
                       _selectedLocation = null;
-                      _activeRoute = null;
-                      _routeError = null;
                     });
                   },
                   icon: const Icon(Icons.close_rounded, size: 20),
@@ -1054,38 +963,6 @@ class _InteractiveMapScreenState extends State<InteractiveMapScreen> {
                   ),
               ],
             ),
-            if (_activeRoute != null) ...[
-              const SizedBox(height: 8),
-              Container(
-                key: const Key('map_route_summary'),
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: AppTheme.primarySubtle,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  'Route (${_activeRoute!.mode}): ${_activeRoute!.distanceKm.toStringAsFixed(1)} km • ${_activeRoute!.durationMinutes.toStringAsFixed(0)} min',
-                  style: const TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.primaryNavy,
-                  ),
-                ),
-              ),
-            ],
-            if (_routeError != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                _routeError!,
-                key: const Key('map_route_error'),
-                style: const TextStyle(
-                  fontFamily: 'Inter',
-                  fontSize: 12,
-                  color: AppTheme.errorRed,
-                ),
-              ),
-            ],
             const SizedBox(height: 10),
             Wrap(
               spacing: 8,
@@ -1102,19 +979,6 @@ class _InteractiveMapScreenState extends State<InteractiveMapScreen> {
                     minimumSize: const Size(0, 40),
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                   ),
-                ),
-                OutlinedButton.icon(
-                  key: const Key('map_in_app_route_btn'),
-                  onPressed:
-                      _isLoadingRoute ? null : () => _requestInAppRoute(item),
-                  icon: _isLoadingRoute
-                      ? const SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.alt_route_rounded, size: 18),
-                  label: const Text('In-App Route'),
                 ),
                 if (detailRoute != null)
                   OutlinedButton.icon(

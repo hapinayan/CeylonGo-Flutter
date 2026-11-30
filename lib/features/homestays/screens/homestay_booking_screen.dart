@@ -1,3 +1,5 @@
+import '../../../core/utils/uuid_generator.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/services/secure_storage_service.dart';
@@ -42,6 +44,9 @@ class _HomestayBookingScreenState extends State<HomestayBookingScreen> {
   String? _availabilityError;
 
   bool _isSubmitting = false;
+  String? _requestSelection;
+  String? _bookingKey;
+  String? _paymentKey;
   String? _submitError;
   HomestayBookingModel? _createdBooking;
 
@@ -49,7 +54,8 @@ class _HomestayBookingScreenState extends State<HomestayBookingScreen> {
   void initState() {
     super.initState();
     _storageService = widget.storageService ?? SecureStorageService();
-    _service = widget.homestayService ??
+    _service =
+        widget.homestayService ??
         HomestayApiService(storageService: _storageService);
     final tomorrow = DateTime.now().add(const Duration(days: 1));
     _checkIn = DateTime(tomorrow.year, tomorrow.month, tomorrow.day);
@@ -121,11 +127,13 @@ class _HomestayBookingScreenState extends State<HomestayBookingScreen> {
         homestayId: widget.homestay.id,
         checkIn: checkInStr,
         checkOut: checkOutStr,
+        guests: _guests,
       );
       final preview = await _service.previewPrice(
         homestayId: widget.homestay.id,
         checkIn: checkInStr,
         checkOut: checkOutStr,
+        guests: _guests,
       );
       if (!mounted) return;
       setState(() {
@@ -164,8 +172,9 @@ class _HomestayBookingScreenState extends State<HomestayBookingScreen> {
       return;
     }
 
-    final wasAuthed =
-        await TravelerAuthGate.isAuthenticatedTraveler(_storageService);
+    final wasAuthed = await TravelerAuthGate.isAuthenticatedTraveler(
+      _storageService,
+    );
     if (!wasAuthed) {
       if (!mounted) return;
       final signedIn = await TravelerAuthGate.requireLogin(
@@ -187,6 +196,14 @@ class _HomestayBookingScreenState extends State<HomestayBookingScreen> {
       return;
     }
 
+    if (!mounted || _isSubmitting) return;
+    final selection =
+        '${_formatDate(_checkIn)}/${_formatDate(_checkOut)}/$_guests';
+    if (_requestSelection != selection) {
+      _requestSelection = selection;
+      _bookingKey = UuidGenerator.v4();
+      _paymentKey = UuidGenerator.v4();
+    }
     setState(() {
       _isSubmitting = true;
       _submitError = null;
@@ -200,6 +217,8 @@ class _HomestayBookingScreenState extends State<HomestayBookingScreen> {
           checkOut: _formatDate(_checkOut),
           guests: _guests,
           paymentMethod: _paymentMethod,
+          requestKey: _bookingKey,
+          paymentKey: _paymentKey,
         ),
       );
       if (!mounted) return;
@@ -374,7 +393,7 @@ class _HomestayBookingScreenState extends State<HomestayBookingScreen> {
                 ),
                 ButtonSegment(
                   value: 'online',
-                  label: Text('Online Payment'),
+                  label: Text('Simulated Online Payment'),
                 ),
               ],
               selected: {_paymentMethod},
@@ -387,8 +406,9 @@ class _HomestayBookingScreenState extends State<HomestayBookingScreen> {
             // Check Availability & Price
             OutlinedButton.icon(
               key: const Key('homestay_check_availability_btn'),
-              onPressed:
-                  _isCheckingAvailability ? null : _checkAvailabilityAndPrice,
+              onPressed: _isCheckingAvailability
+                  ? null
+                  : _checkAvailabilityAndPrice,
               icon: _isCheckingAvailability
                   ? const SizedBox(
                       width: 16,
@@ -403,7 +423,10 @@ class _HomestayBookingScreenState extends State<HomestayBookingScreen> {
               const SizedBox(height: 10),
               Text(
                 _availabilityError!,
-                style: const TextStyle(color: AppTheme.errorRed, fontSize: 12.5),
+                style: const TextStyle(
+                  color: AppTheme.errorRed,
+                  fontSize: 12.5,
+                ),
               ),
             ],
 

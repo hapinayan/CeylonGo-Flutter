@@ -1,3 +1,5 @@
+import '../../../core/utils/uuid_generator.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/services/secure_storage_service.dart';
@@ -9,15 +11,7 @@ import '../services/demo_wallet_service.dart';
 import '../services/real_earnings_api_service.dart';
 import '../services/vendor_demo_service.dart';
 
-/// Vendor Earnings, Settlements & Wallet/Commission Screen.
-///
-/// Strictly separates two modes:
-/// 1. **Real Provider Mode** (authenticated non-demo provider JWT):
-///    Calls verified read-only FastAPI endpoints and explicitly states that
-///    wallet balance/top-up is unavailable from the current backend.
-/// 2. **Offline Demo Mode**:
-///    Displays local demo earnings plus the clearly labeled
-///    `Demo Wallet — Simulated Transactions Only` simulator.
+/// Shows the authenticated provider wallet or the labeled offline demo.
 class VendorEarningsScreen extends StatefulWidget {
   final RealEarningsApiService? earningsApiService;
   final SecureStorageService? storageService;
@@ -50,8 +44,8 @@ class _VendorEarningsScreenState extends State<VendorEarningsScreen> {
   String? _activeRealToken;
   bool _isLoadingReal = false;
   String? _realError;
-  RealProviderEarningsSummary? _realSummary;
-  RealProviderSettlementPage? _realSettlements;
+  ProviderWalletSummary? _realSummary;
+  ProviderWalletTransactionPage? _realTransactions;
 
   bool get _isRealMode {
     final t = _activeRealToken?.trim();
@@ -65,7 +59,9 @@ class _VendorEarningsScreenState extends State<VendorEarningsScreen> {
     _realApi = widget.earningsApiService ?? RealEarningsApiService();
 
     final injected = widget.realAuthToken?.trim();
-    if (injected != null && injected.isNotEmpty && !injected.startsWith('demo-')) {
+    if (injected != null &&
+        injected.isNotEmpty &&
+        !injected.startsWith('demo-')) {
       _activeRealToken = injected;
       _loadRealEarnings();
     } else {
@@ -77,13 +73,13 @@ class _VendorEarningsScreenState extends State<VendorEarningsScreen> {
     final storage = widget.storageService ?? SecureStorageService();
     try {
       final token = await storage.getToken().timeout(
-            const Duration(milliseconds: 200),
-            onTimeout: () => null,
-          );
+        const Duration(milliseconds: 200),
+        onTimeout: () => null,
+      );
       final user = await storage.getUser().timeout(
-            const Duration(milliseconds: 200),
-            onTimeout: () => null,
-          );
+        const Duration(milliseconds: 200),
+        onTimeout: () => null,
+      );
       if (!mounted) return;
       final role = user?.role.trim().toLowerCase();
       final allowedRole =
@@ -126,14 +122,14 @@ class _VendorEarningsScreenState extends State<VendorEarningsScreen> {
     try {
       final token = _activeRealToken!.trim();
       final results = await Future.wait([
-        _realApi.getProviderEarningsSummary(token),
-        _realApi.getProviderSettlements(token),
+        _realApi.getWallet(token),
+        _realApi.getTransactions(token),
       ]);
       if (!mounted) return;
       setState(() {
         _isLoadingReal = false;
-        _realSummary = results[0] as RealProviderEarningsSummary;
-        _realSettlements = results[1] as RealProviderSettlementPage;
+        _realSummary = results[0] as ProviderWalletSummary;
+        _realTransactions = results[1] as ProviderWalletTransactionPage;
       });
     } on ApiError catch (e) {
       if (!mounted) return;
@@ -168,6 +164,70 @@ class _VendorEarningsScreenState extends State<VendorEarningsScreen> {
 
   String _formatDecimalLkr(double amount, {String currency = 'LKR'}) {
     return '$currency ${amount.toStringAsFixed(2)}';
+  }
+
+  String? _topUpAmount;
+  String? _topUpKey;
+  bool _isToppingUp = false;
+
+  Future<void> _showRealTopUp() async {
+    final token = _activeRealToken;
+    if (_isToppingUp || token == null) return;
+    var raw = '';
+    final amount = await showDialog<String>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Simulated Wallet Top-Up'),
+        content: TextField(
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: const InputDecoration(labelText: 'Amount (LKR)'),
+          onChanged: (value) => raw = value.trim(),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, raw),
+            child: const Text('Simulate'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || amount == null || _isToppingUp) return;
+    if (!RegExp(r'^\d{1,7}(\.\d{1,2})?$').hasMatch(amount) ||
+        double.parse(amount) <= 0 ||
+        double.parse(amount) > 1000000) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Enter an amount from LKR 0.01 to 1,000,000.'),
+        ),
+      );
+      return;
+    }
+    if (_topUpAmount != amount) {
+      _topUpAmount = amount;
+      _topUpKey = UuidGenerator.v4();
+    }
+    setState(() => _isToppingUp = true);
+    try {
+      await _realApi.simulateTopUp(token, amount, _topUpKey!);
+      if (!mounted) return;
+      _topUpAmount = null;
+      _topUpKey = null;
+      await _loadRealEarnings();
+    } on ApiError catch (error) {
+      if (!mounted) return;
+      if (error.statusCode == 401) {
+        await _handleUnauthorized();
+      } else {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    } finally {
+      if (mounted) setState(() => _isToppingUp = false);
+    }
   }
 
   Future<void> _showTopUpDialog() async {
@@ -345,25 +405,6 @@ class _VendorEarningsScreenState extends State<VendorEarningsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            key: const Key('real_wallet_unavailable_banner'),
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: const Color(0xFFFFFBEB),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFFDE68A)),
-            ),
-            child: const Text(
-              'Wallet balance is not available from the current backend. Showing verified read-only provider earnings and settlements.',
-              style: TextStyle(
-                fontFamily: 'Inter',
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
-                color: Color(0xFF92400E),
-              ),
-            ),
-          ),
-          const SizedBox(height: 14),
           if (_isLoadingReal)
             const Padding(
               key: Key('real_earnings_loading'),
@@ -407,22 +448,26 @@ class _VendorEarningsScreenState extends State<VendorEarningsScreen> {
             )
           else if (_realSummary != null) ...[
             _SummaryCard(
-              label: 'Net Payable (${_realSummary!.currency})',
+              label: 'Wallet Balance (${_realSummary!.currency})',
               amount: _formatDecimalLkr(
-                _realSummary!.netEarnings,
+                _realSummary!.balance,
                 currency: _realSummary!.currency,
               ),
               accentColor: const Color(0xFF0A4DF5),
               icon: Icons.account_balance_outlined,
+            ),
+            OutlinedButton(
+              onPressed: _isToppingUp ? null : _showRealTopUp,
+              child: Text(_isToppingUp ? 'Simulating?' : 'Simulated Top-Up'),
             ),
             const SizedBox(height: 10),
             Row(
               children: [
                 Expanded(
                   child: _SummaryCard(
-                    label: 'Gross Earnings',
+                    label: 'Total Top-ups',
                     amount: _formatDecimalLkr(
-                      _realSummary!.grossEarnings,
+                      _realSummary!.totalTopUps,
                       currency: _realSummary!.currency,
                     ),
                     accentColor: const Color(0xFF16A34A),
@@ -432,9 +477,9 @@ class _VendorEarningsScreenState extends State<VendorEarningsScreen> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: _SummaryCard(
-                    label: 'Platform Commission',
+                    label: 'Net Commission',
                     amount: _formatDecimalLkr(
-                      _realSummary!.platformCommission,
+                      _realSummary!.netCommissionPaid,
                       currency: _realSummary!.currency,
                     ),
                     accentColor: const Color(0xFFEA580C),
@@ -443,9 +488,13 @@ class _VendorEarningsScreenState extends State<VendorEarningsScreen> {
                 ),
               ],
             ),
+            const SizedBox(height: 12),
+            Text(
+              'Commission-free confirmations remaining: ${_realSummary!.freeBookingsRemaining}',
+            ),
             const SizedBox(height: 18),
             Text(
-              'Settlements (${_realSummary!.totalSettlements})',
+              'Wallet Transactions (${_realTransactions?.total ?? 0})',
               style: const TextStyle(
                 fontFamily: 'Inter',
                 fontSize: 16,
@@ -454,15 +503,15 @@ class _VendorEarningsScreenState extends State<VendorEarningsScreen> {
               ),
             ),
             const SizedBox(height: 8),
-            if (_realSettlements == null || _realSettlements!.items.isEmpty)
+            if (_realTransactions == null || _realTransactions!.items.isEmpty)
               const Text(
-                'No settlement records found yet.',
+                'No wallet transactions yet.',
                 style: TextStyle(fontFamily: 'Inter', color: Color(0xFF64748B)),
               )
             else
               Column(
-                key: const Key('real_settlements_list'),
-                children: _realSettlements!.items.map((s) {
+                key: const Key('real_wallet_transactions'),
+                children: _realTransactions!.items.map((s) {
                   return Container(
                     margin: const EdgeInsets.only(bottom: 10),
                     padding: const EdgeInsets.all(12),
@@ -478,7 +527,7 @@ class _VendorEarningsScreenState extends State<VendorEarningsScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                '${s.periodStart} to ${s.periodEnd}',
+                                s.description,
                                 style: const TextStyle(
                                   fontFamily: 'Inter',
                                   fontWeight: FontWeight.w700,
@@ -486,7 +535,8 @@ class _VendorEarningsScreenState extends State<VendorEarningsScreen> {
                                 ),
                               ),
                               Text(
-                                'Status: ${s.status} • Commission: ${_formatDecimalLkr(s.platformCommission, currency: s.currency)}',
+                                MaterialLocalizations.of(context)
+                                    .formatShortDate(s.createdAt.toLocal()),
                                 style: const TextStyle(
                                   fontFamily: 'Inter',
                                   fontSize: 12,
@@ -497,7 +547,10 @@ class _VendorEarningsScreenState extends State<VendorEarningsScreen> {
                           ),
                         ),
                         Text(
-                          _formatDecimalLkr(s.netPayable, currency: s.currency),
+                          _formatDecimalLkr(
+                            s.amount,
+                            currency: _realSummary!.currency,
+                          ),
                           style: const TextStyle(
                             fontFamily: 'Inter',
                             fontWeight: FontWeight.w700,
@@ -598,7 +651,9 @@ class _VendorEarningsScreenState extends State<VendorEarningsScreen> {
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
-              children: ['All', 'Dec 2026', 'Completed', 'Pending'].map((filter) {
+              children: ['All', 'Dec 2026', 'Completed', 'Pending'].map((
+                filter,
+              ) {
                 final isSelected = _dateFilter == filter;
                 return Padding(
                   padding: const EdgeInsets.only(right: 8),
@@ -850,8 +905,8 @@ class _VendorEarningsScreenState extends State<VendorEarningsScreen> {
               children: _wallet.transactions.take(6).map((tx) {
                 final canRefund =
                     tx.type == WalletTransactionType.commissionDeduction &&
-                        tx.bookingId != null &&
-                        !_wallet.hasRefundedBooking(tx.bookingId!);
+                    tx.bookingId != null &&
+                    !_wallet.hasRefundedBooking(tx.bookingId!);
                 return Container(
                   margin: const EdgeInsets.only(bottom: 6),
                   padding: const EdgeInsets.all(10),

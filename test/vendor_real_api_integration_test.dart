@@ -34,7 +34,8 @@ void main() {
         client: MockClient((req) async {
           expect(req.headers['Authorization'], 'Bearer provider-jwt');
           calls.add('${req.method} ${req.url.path}');
-          if (req.method == 'GET' && req.url.path == '/api/v1/providers/me/dashboard') {
+          if (req.method == 'GET' &&
+              req.url.path == '/api/v1/provider/dashboard') {
             return http.Response(
               jsonEncode({
                 'provider': {
@@ -107,7 +108,10 @@ void main() {
           if (req.method == 'POST' &&
               req.url.path == '/api/v1/providers/me/notifications/read-all') {
             return http.Response(
-              jsonEncode({'message': 'All notifications marked as read', 'updated_count': 1}),
+              jsonEncode({
+                'message': 'All notifications marked as read',
+                'updated_count': 1,
+              }),
               200,
             );
           }
@@ -132,7 +136,7 @@ void main() {
 
       await service.markAllNotificationsRead('provider-jwt');
       expect(calls, [
-        'GET /api/v1/providers/me/dashboard',
+        'GET /api/v1/provider/dashboard',
         'GET /api/v1/providers/me/notifications',
         'PATCH /api/v1/providers/me/notifications/88/read',
         'POST /api/v1/providers/me/notifications/read-all',
@@ -141,7 +145,9 @@ void main() {
 
     test('rejects empty access token with 401 ApiError', () async {
       final service = ProviderApiService(
-        client: MockClient((_) async => throw StateError('No network expected')),
+        client: MockClient(
+          (_) async => throw StateError('No network expected'),
+        ),
       );
       await expectLater(
         () => service.getDashboard('   '),
@@ -150,147 +156,161 @@ void main() {
     });
   });
 
-  group('VendorDashboardScreen & VendorNotificationsScreen Real API Widget Tests', () {
-    testWidgets('VendorDashboardScreen loads real /dashboard with Retry on 500', (
-      WidgetTester tester,
-    ) async {
-      final storage = _VendorMemoryStorage(token: 'real-provider-jwt');
-      int calls = 0;
-      final service = ProviderApiService(
-        client: MockClient((req) async {
-          if (req.url.path == '/api/v1/providers/me/dashboard') {
-            calls++;
-            if (calls == 1) {
-              return http.Response(jsonEncode({'detail': 'Temporary error'}), 500);
-            }
-            return http.Response(
-              jsonEncode({
-                'provider': {
-                  'id': 5,
-                  'business_name': 'Kandy Hill Villa',
-                  'provider_type': 'homestay',
-                  'district': 'Kandy',
-                },
-                'listings': {'total': 12, 'active': 9, 'pending': 3},
-                'bookings': {'total': 24, 'pending': 3, 'confirmed': 15},
-                'recent_bookings': [
-                  {
-                    'id': 401,
-                    'booking_date': '2026-12-05',
-                    'customer_name': 'Amaya Perera',
-                    'status': 'pending',
-                    'total_price': 18500.0,
-                    'currency': 'LKR',
-                  },
-                ],
-              }),
-              200,
-            );
-          }
-          return http.Response('{}', 404);
-        }),
+  group(
+    'VendorDashboardScreen & VendorNotificationsScreen Real API Widget Tests',
+    () {
+      testWidgets(
+        'VendorDashboardScreen loads real /dashboard with Retry on 500',
+        (WidgetTester tester) async {
+          final storage = _VendorMemoryStorage(token: 'real-provider-jwt');
+          int calls = 0;
+          final service = ProviderApiService(
+            client: MockClient((req) async {
+              if (req.url.path == '/api/v1/provider/dashboard') {
+                calls++;
+                if (calls == 1) {
+                  return http.Response(
+                    jsonEncode({'detail': 'Temporary error'}),
+                    500,
+                  );
+                }
+                return http.Response(
+                  jsonEncode({
+                    'provider': {
+                      'id': 5,
+                      'business_name': 'Kandy Hill Villa',
+                      'provider_type': 'homestay',
+                      'district': 'Kandy',
+                    },
+                    'listings': {'total': 12, 'active': 9, 'pending': 3},
+                    'bookings': {'total': 24, 'pending': 3, 'confirmed': 15},
+                    'recent_bookings': [
+                      {
+                        'id': 401,
+                        'booking_date': '2026-12-05',
+                        'customer_name': 'Amaya Perera',
+                        'status': 'pending',
+                        'total_price': 18500.0,
+                        'currency': 'LKR',
+                      },
+                    ],
+                  }),
+                  200,
+                );
+              }
+              return http.Response('{}', 404);
+            }),
+          );
+
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: AppTheme.lightTheme,
+              home: VendorDashboardScreen(
+                showBottomNav: false,
+                providerService: service,
+                storageService: storage,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(
+            find.byKey(const Key('vendor_dashboard_retry_btn')),
+            findsOneWidget,
+          );
+          await tester.tap(find.byKey(const Key('vendor_dashboard_retry_btn')));
+          await tester.pumpAndSettle();
+
+          expect(find.text('Welcome, Kandy Hill Villa'), findsOneWidget);
+          expect(find.text('12'), findsOneWidget);
+          expect(find.text('9'), findsOneWidget);
+          expect(find.text('24'), findsOneWidget);
+          expect(find.text('3'), findsOneWidget);
+          expect(find.text('Amaya Perera'), findsOneWidget);
+        },
       );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.lightTheme,
-          home: VendorDashboardScreen(
-            showBottomNav: false,
-            providerService: service,
-            storageService: storage,
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.byKey(const Key('vendor_dashboard_retry_btn')), findsOneWidget);
-      await tester.tap(find.byKey(const Key('vendor_dashboard_retry_btn')));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Welcome, Kandy Hill Villa'), findsOneWidget);
-      expect(find.text('12'), findsOneWidget);
-      expect(find.text('9'), findsOneWidget);
-      expect(find.text('24'), findsOneWidget);
-      expect(find.text('3'), findsOneWidget);
-      expect(find.text('Amaya Perera'), findsOneWidget);
-    });
-
-    testWidgets('VendorNotificationsScreen loads real notifications and marks read', (
-      WidgetTester tester,
-    ) async {
-      final storage = _VendorMemoryStorage(token: 'real-provider-jwt');
-      int calls = 0;
-      final service = ProviderApiService(
-        client: MockClient((req) async {
-          if (req.method == 'GET' &&
-              req.url.path == '/api/v1/providers/me/notifications') {
-            calls++;
-            if (calls == 1) {
-              return http.Response(jsonEncode({'detail': 'Outage'}), 500);
-            }
-            return http.Response(
-              jsonEncode({
-                'items': [
-                  {
+      testWidgets(
+        'VendorNotificationsScreen loads real notifications and marks read',
+        (WidgetTester tester) async {
+          final storage = _VendorMemoryStorage(token: 'real-provider-jwt');
+          int calls = 0;
+          final service = ProviderApiService(
+            client: MockClient((req) async {
+              if (req.method == 'GET' &&
+                  req.url.path == '/api/v1/providers/me/notifications') {
+                calls++;
+                if (calls == 1) {
+                  return http.Response(jsonEncode({'detail': 'Outage'}), 500);
+                }
+                return http.Response(
+                  jsonEncode({
+                    'items': [
+                      {
+                        'id': 88,
+                        'user_id': 5,
+                        'title': 'New Booking Request',
+                        'message': 'Amaya Perera requested Dec 5',
+                        'notification_type': 'booking',
+                        'is_read': false,
+                        'created_at': '2026-11-29T08:00:00Z',
+                      },
+                    ],
+                    'unread_count': 1,
+                    'total': 1,
+                    'page': 1,
+                    'page_size': 20,
+                    'total_pages': 1,
+                  }),
+                  200,
+                );
+              }
+              if (req.method == 'PATCH' &&
+                  req.url.path ==
+                      '/api/v1/providers/me/notifications/88/read') {
+                return http.Response(
+                  jsonEncode({
                     'id': 88,
                     'user_id': 5,
                     'title': 'New Booking Request',
                     'message': 'Amaya Perera requested Dec 5',
                     'notification_type': 'booking',
-                    'is_read': false,
+                    'is_read': true,
                     'created_at': '2026-11-29T08:00:00Z',
-                  },
-                ],
-                'unread_count': 1,
-                'total': 1,
-                'page': 1,
-                'page_size': 20,
-                'total_pages': 1,
-              }),
-              200,
-            );
-          }
-          if (req.method == 'PATCH' &&
-              req.url.path == '/api/v1/providers/me/notifications/88/read') {
-            return http.Response(
-              jsonEncode({
-                'id': 88,
-                'user_id': 5,
-                'title': 'New Booking Request',
-                'message': 'Amaya Perera requested Dec 5',
-                'notification_type': 'booking',
-                'is_read': true,
-                'created_at': '2026-11-29T08:00:00Z',
-              }),
-              200,
-            );
-          }
-          return http.Response('{}', 404);
-        }),
+                  }),
+                  200,
+                );
+              }
+              return http.Response('{}', 404);
+            }),
+          );
+
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: AppTheme.lightTheme,
+              home: VendorNotificationsScreen(
+                providerService: service,
+                storageService: storage,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(
+            find.byKey(const Key('vendor_notif_retry_btn')),
+            findsOneWidget,
+          );
+          await tester.tap(find.byKey(const Key('vendor_notif_retry_btn')));
+          await tester.pumpAndSettle();
+
+          expect(find.text('New Booking Request'), findsOneWidget);
+          expect(find.text('Unread (1)'), findsOneWidget);
+
+          await tester.tap(find.byKey(const Key('mark_read_88')));
+          await tester.pumpAndSettle();
+          expect(find.text('Unread (0)'), findsOneWidget);
+        },
       );
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.lightTheme,
-          home: VendorNotificationsScreen(
-            providerService: service,
-            storageService: storage,
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.byKey(const Key('vendor_notif_retry_btn')), findsOneWidget);
-      await tester.tap(find.byKey(const Key('vendor_notif_retry_btn')));
-      await tester.pumpAndSettle();
-
-      expect(find.text('New Booking Request'), findsOneWidget);
-      expect(find.text('Unread (1)'), findsOneWidget);
-
-      await tester.tap(find.byKey(const Key('mark_read_88')));
-      await tester.pumpAndSettle();
-      expect(find.text('Unread (0)'), findsOneWidget);
-    });
-  });
+    },
+  );
 }
-

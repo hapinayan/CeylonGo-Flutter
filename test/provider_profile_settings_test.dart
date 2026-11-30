@@ -188,8 +188,7 @@ void main() {
   });
 
   group('ProviderApiService HTTP & Error Mapping Tests', () {
-    test('Maps 401, 403, 404, 422 detail list, 429, 500, SocketException, TimeoutException',
-        () async {
+    test('Maps 401, 403, 404, 422 detail list, 429, 500, SocketException, TimeoutException', () async {
       for (final status in [401, 403, 404, 429, 500]) {
         final service = ProviderApiService(
           client: MockClient((_) async {
@@ -254,296 +253,294 @@ void main() {
 
   group('Provider Profile & Settings Widget Tests', () {
     testWidgets(
-        'Real Provider loads profile, validates, sends PATCH with modified fields only, and refreshes UI',
-        (WidgetTester tester) async {
-      Map<String, dynamic>? capturedPatchBody;
-      final storage = _TestSecureStorage()..token = 'real-provider-jwt';
-      VendorDemoService.instance.setAuthenticatedVendor(
-        id: '45',
-        businessName: 'Kandy Hilltop Villa',
-        email: 'provider@kandyvilla.lk',
-      );
+      'Real Provider loads profile, validates, sends PATCH with modified fields only, and refreshes UI',
+      (WidgetTester tester) async {
+        Map<String, dynamic>? capturedPatchBody;
+        final storage = _TestSecureStorage()..token = 'real-provider-jwt';
+        VendorDemoService.instance.setAuthenticatedVendor(
+          id: '45',
+          businessName: 'Kandy Hilltop Villa',
+          email: 'provider@kandyvilla.lk',
+        );
 
-      final service = ProviderApiService(
-        client: MockClient((req) async {
-          if (req.method == 'GET' && req.url.path.endsWith('/providers/me')) {
-            return http.Response(jsonEncode(_sampleProviderJson()), 200);
-          }
-          if (req.method == 'PATCH' && req.url.path.endsWith('/providers/me')) {
-            capturedPatchBody =
-                jsonDecode(req.body) as Map<String, dynamic>;
-            return http.Response(
-              jsonEncode(
-                _sampleProviderJson(businessName: 'Kandy Royal Villa'),
-              ),
-              200,
-            );
-          }
-          return http.Response('Not found', 404);
-        }),
-      );
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.lightTheme,
-          routes: {
-            '/vendor/login': (_) => const VendorLoginScreen(),
-          },
-          home: VendorProfileScreen(
-            providerService: service,
-            storageService: storage,
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.text('provider@kandyvilla.lk'), findsOneWidget);
-      expect(find.text('APPROVED'), findsOneWidget);
-
-      await tester.tap(find.byKey(const Key('profile_edit_btn')));
-      await tester.pumpAndSettle();
-
-      await tester.enterText(
-        find.byKey(const Key('profile_business_name_field')),
-        'Kandy Royal Villa',
-      );
-
-      await tester.drag(
-        find.byType(SingleChildScrollView),
-        const Offset(0, -500),
-      );
-      await tester.pumpAndSettle();
-      final saveBtn = find.byKey(const Key('profile_save_btn'));
-      await tester.ensureVisible(saveBtn);
-      await tester.pumpAndSettle();
-      await tester.tap(saveBtn);
-      await tester.pumpAndSettle();
-
-      expect(capturedPatchBody, {'business_name': 'Kandy Royal Villa'});
-      expect(
-        find.byKey(const Key('profile_success_banner')),
-        findsOneWidget,
-      );
-      expect(
-        VendorDemoService.instance.currentVendor.businessName,
-        'Kandy Royal Villa',
-      );
-    });
-
-    testWidgets(
-        '401 on GET /providers/me clears storage and redirects to VendorLoginScreen',
-        (WidgetTester tester) async {
-      final storage = _TestSecureStorage()..token = 'expired-jwt';
-      VendorDemoService.instance.setAuthenticatedVendor(
-        id: '45',
-        businessName: 'Kandy Hilltop Villa',
-        email: 'provider@kandyvilla.lk',
-      );
-
-      final service = ProviderApiService(
-        client: MockClient((_) async {
-          return http.Response(jsonEncode({'detail': 'Token expired'}), 401);
-        }),
-      );
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.lightTheme,
-          routes: {
-            '/vendor/login': (_) => VendorLoginScreen(storageService: storage),
-          },
-          home: VendorProfileScreen(
-            providerService: service,
-            storageService: storage,
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.byType(VendorLoginScreen), findsOneWidget);
-      expect(storage.token, isNull);
-    });
-
-    testWidgets(
-        'Settings Change Password validates inputs, calls real API, and clears fields on success',
-        (WidgetTester tester) async {
-      Map<String, dynamic>? capturedPasswordBody;
-      final storage = _TestSecureStorage()..token = 'real-provider-jwt';
-      VendorDemoService.instance.setAuthenticatedVendor(
-        id: '45',
-        businessName: 'Kandy Hilltop Villa',
-        email: 'provider@kandyvilla.lk',
-      );
-
-      final service = ProviderApiService(
-        client: MockClient((req) async {
-          if (req.method == 'POST' &&
-              req.url.path.endsWith('/providers/me/change-password')) {
-            capturedPasswordBody =
-                jsonDecode(req.body) as Map<String, dynamic>;
-            return http.Response(
-              jsonEncode({'message': 'Password changed successfully'}),
-              200,
-            );
-          }
-          return http.Response('Not found', 404);
-        }),
-      );
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.lightTheme,
-          routes: {
-            '/vendor/login': (_) => VendorLoginScreen(storageService: storage),
-            '/vendor/profile': (_) => VendorProfileScreen(
-                  providerService: service,
-                  storageService: storage,
+        final service = ProviderApiService(
+          client: MockClient((req) async {
+            if (req.method == 'GET' && req.url.path.endsWith('/providers/me')) {
+              return http.Response(jsonEncode(_sampleProviderJson()), 200);
+            }
+            if (req.method == 'PATCH' &&
+                req.url.path.endsWith('/providers/me')) {
+              capturedPatchBody = jsonDecode(req.body) as Map<String, dynamic>;
+              return http.Response(
+                jsonEncode(
+                  _sampleProviderJson(businessName: 'Kandy Royal Villa'),
                 ),
-          },
-          home: VendorSettingsScreen(
+                200,
+              );
+            }
+            return http.Response('Not found', 404);
+          }),
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            routes: {'/vendor/login': (_) => const VendorLoginScreen()},
+            home: VendorProfileScreen(
+              providerService: service,
+              storageService: storage,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('provider@kandyvilla.lk'), findsOneWidget);
+        expect(find.text('APPROVED'), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('profile_edit_btn')));
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.byKey(const Key('profile_business_name_field')),
+          'Kandy Royal Villa',
+        );
+
+        await tester.drag(
+          find.byType(SingleChildScrollView),
+          const Offset(0, -500),
+        );
+        await tester.pumpAndSettle();
+        final saveBtn = find.byKey(const Key('profile_save_btn'));
+        await tester.ensureVisible(saveBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(saveBtn);
+        await tester.pumpAndSettle();
+
+        expect(capturedPatchBody, {'business_name': 'Kandy Royal Villa'});
+        expect(find.byKey(const Key('profile_success_banner')), findsOneWidget);
+        expect(
+          VendorDemoService.instance.currentVendor.businessName,
+          'Kandy Royal Villa',
+        );
+      },
+    );
+
+    testWidgets(
+      '401 on GET /providers/me clears storage and redirects to VendorLoginScreen',
+      (WidgetTester tester) async {
+        final storage = _TestSecureStorage()..token = 'expired-jwt';
+        VendorDemoService.instance.setAuthenticatedVendor(
+          id: '45',
+          businessName: 'Kandy Hilltop Villa',
+          email: 'provider@kandyvilla.lk',
+        );
+
+        final service = ProviderApiService(
+          client: MockClient((_) async {
+            return http.Response(jsonEncode({'detail': 'Token expired'}), 401);
+          }),
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            routes: {
+              '/vendor/login': (_) =>
+                  VendorLoginScreen(storageService: storage),
+            },
+            home: VendorProfileScreen(
+              providerService: service,
+              storageService: storage,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(VendorLoginScreen), findsOneWidget);
+        expect(storage.token, isNull);
+      },
+    );
+
+    testWidgets(
+      'Settings Change Password validates inputs, calls real API, and clears fields on success',
+      (WidgetTester tester) async {
+        Map<String, dynamic>? capturedPasswordBody;
+        final storage = _TestSecureStorage()..token = 'real-provider-jwt';
+        VendorDemoService.instance.setAuthenticatedVendor(
+          id: '45',
+          businessName: 'Kandy Hilltop Villa',
+          email: 'provider@kandyvilla.lk',
+        );
+
+        final service = ProviderApiService(
+          client: MockClient((req) async {
+            if (req.method == 'POST' &&
+                req.url.path.endsWith('/providers/change-password')) {
+              capturedPasswordBody =
+                  jsonDecode(req.body) as Map<String, dynamic>;
+              return http.Response(
+                jsonEncode({'message': 'Password changed successfully'}),
+                200,
+              );
+            }
+            return http.Response('Not found', 404);
+          }),
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            routes: {
+              '/vendor/login': (_) =>
+                  VendorLoginScreen(storageService: storage),
+              '/vendor/profile': (_) => VendorProfileScreen(
+                providerService: service,
+                storageService: storage,
+              ),
+            },
+            home: VendorSettingsScreen(
+              providerService: service,
+              storageService: storage,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.byKey(const Key('settings_current_password_field')),
+          'OldPass@1234',
+        );
+        await tester.enterText(
+          find.byKey(const Key('settings_new_password_field')),
+          'NewStrong@5678',
+        );
+        await tester.enterText(
+          find.byKey(const Key('settings_confirm_password_field')),
+          'NewStrong@5678',
+        );
+
+        final changeBtn = find.byKey(const Key('settings_change_password_btn'));
+        await tester.ensureVisible(changeBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(changeBtn);
+        await tester.pumpAndSettle();
+
+        expect(capturedPasswordBody, {
+          'current_password': 'OldPass@1234',
+          'new_password': 'NewStrong@5678',
+          'confirm_password': 'NewStrong@5678',
+        });
+        expect(
+          find.byKey(const Key('settings_password_success')),
+          findsOneWidget,
+        );
+        expect(find.text('Password changed successfully'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Demo Mode never triggers real API calls in Profile or Settings',
+      (WidgetTester tester) async {
+        final storage = _TestSecureStorage();
+        VendorDemoService.instance.signInDemoVendor();
+
+        final failIfCalledService = ProviderApiService(
+          client: MockClient((req) async {
+            fail('Demo Mode must not call real API: ${req.method} ${req.url}');
+          }),
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: VendorProfileScreen(
+              providerService: failIfCalledService,
+              storageService: storage,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('profile_demo_banner')), findsOneWidget);
+        expect(find.byKey(const Key('profile_edit_btn')), findsNothing);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: VendorSettingsScreen(
+              providerService: failIfCalledService,
+              storageService: storage,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('settings_password_demo_disabled')),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'Provider Login via POST /api/v1/providers/login stores token and opens VendorDashboardScreen',
+      (WidgetTester tester) async {
+        final storage = _TestSecureStorage();
+        final service = ProviderApiService(
+          client: MockClient((req) async {
+            if (req.method == 'POST' &&
+                req.url.path.endsWith('/providers/login')) {
+              return http.Response(
+                jsonEncode({
+                  'access_token': 'provider-jwt-999',
+                  'token_type': 'bearer',
+                  'user': {
+                    'id': 45,
+                    'email': 'provider@kandyvilla.lk',
+                    'full_name': 'Nimal Perera',
+                    'role': 'provider',
+                    'is_active': true,
+                    'business_name': 'Kandy Hilltop Villa',
+                    'provider_type': 'homestay',
+                    'district': 'Kandy',
+                    'approval_status': 'approved',
+                  },
+                }),
+                200,
+              );
+            }
+            if (req.method == 'GET' && req.url.path.endsWith('/providers/me')) {
+              return http.Response(jsonEncode(_sampleProviderJson()), 200);
+            }
+            return http.Response('Not found', 404);
+          }),
+        );
+
+        await tester.pumpWidget(
+          CeylonGoApp(
             providerService: service,
             storageService: storage,
+            initialRoute: '/vendor/login',
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      await tester.enterText(
-        find.byKey(const Key('settings_current_password_field')),
-        'OldPass@1234',
-      );
-      await tester.enterText(
-        find.byKey(const Key('settings_new_password_field')),
-        'NewStrong@5678',
-      );
-      await tester.enterText(
-        find.byKey(const Key('settings_confirm_password_field')),
-        'NewStrong@5678',
-      );
+        await tester.enterText(
+          find.byKey(const Key('vendor_login_email_field')),
+          'provider@kandyvilla.lk',
+        );
+        await tester.enterText(
+          find.byKey(const Key('vendor_login_password_field')),
+          'StrongPass@1234',
+        );
+        final submitBtn = find.byKey(const Key('vendor_login_submit_btn'));
+        await tester.ensureVisible(submitBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(submitBtn);
+        await tester.pumpAndSettle();
 
-      final changeBtn = find.byKey(const Key('settings_change_password_btn'));
-      await tester.ensureVisible(changeBtn);
-      await tester.pumpAndSettle();
-      await tester.tap(changeBtn);
-      await tester.pumpAndSettle();
-
-      expect(capturedPasswordBody, {
-        'current_password': 'OldPass@1234',
-        'new_password': 'NewStrong@5678',
-        'confirm_new_password': 'NewStrong@5678',
-      });
-      expect(
-        find.byKey(const Key('settings_password_success')),
-        findsOneWidget,
-      );
-      expect(find.text('Password changed successfully'), findsOneWidget);
-    });
-
-    testWidgets(
-        'Demo Mode never triggers real API calls in Profile or Settings',
-        (WidgetTester tester) async {
-      final storage = _TestSecureStorage();
-      VendorDemoService.instance.signInDemoVendor();
-
-      final failIfCalledService = ProviderApiService(
-        client: MockClient((req) async {
-          fail('Demo Mode must not call real API: ${req.method} ${req.url}');
-        }),
-      );
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.lightTheme,
-          home: VendorProfileScreen(
-            providerService: failIfCalledService,
-            storageService: storage,
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('profile_demo_banner')), findsOneWidget);
-      expect(find.byKey(const Key('profile_edit_btn')), findsNothing);
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.lightTheme,
-          home: VendorSettingsScreen(
-            providerService: failIfCalledService,
-            storageService: storage,
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const Key('settings_password_demo_disabled')),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets(
-        'Provider Login via POST /api/v1/providers/login stores token and opens VendorDashboardScreen',
-        (WidgetTester tester) async {
-      final storage = _TestSecureStorage();
-      final service = ProviderApiService(
-        client: MockClient((req) async {
-          if (req.method == 'POST' &&
-              req.url.path.endsWith('/providers/login')) {
-            return http.Response(
-              jsonEncode({
-                'access_token': 'provider-jwt-999',
-                'token_type': 'bearer',
-                'user': {
-                  'id': 45,
-                  'email': 'provider@kandyvilla.lk',
-                  'full_name': 'Nimal Perera',
-                  'role': 'provider',
-                  'is_active': true,
-                  'business_name': 'Kandy Hilltop Villa',
-                  'provider_type': 'homestay',
-                  'district': 'Kandy',
-                  'approval_status': 'approved',
-                },
-              }),
-              200,
-            );
-          }
-          if (req.method == 'GET' && req.url.path.endsWith('/providers/me')) {
-            return http.Response(jsonEncode(_sampleProviderJson()), 200);
-          }
-          return http.Response('Not found', 404);
-        }),
-      );
-
-      await tester.pumpWidget(
-        CeylonGoApp(
-          providerService: service,
-          storageService: storage,
-          initialRoute: '/vendor/login',
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      await tester.enterText(
-        find.byKey(const Key('vendor_login_email_field')),
-        'provider@kandyvilla.lk',
-      );
-      await tester.enterText(
-        find.byKey(const Key('vendor_login_password_field')),
-        'StrongPass@1234',
-      );
-      final submitBtn = find.byKey(const Key('vendor_login_submit_btn'));
-      await tester.ensureVisible(submitBtn);
-      await tester.pumpAndSettle();
-      await tester.tap(submitBtn);
-      await tester.pumpAndSettle();
-
-      expect(find.byType(VendorDashboardScreen), findsOneWidget);
-      expect(storage.token, 'provider-jwt-999');
-      expect(
-        VendorDemoService.instance.currentVendor.isDemoSession,
-        isFalse,
-      );
-    });
+        expect(find.byType(VendorDashboardScreen), findsOneWidget);
+        expect(storage.token, 'provider-jwt-999');
+        expect(VendorDemoService.instance.currentVendor.isDemoSession, isFalse);
+      },
+    );
   });
 }
-
