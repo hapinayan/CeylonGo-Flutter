@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'package:ceylongo/core/services/secure_storage_service.dart';
+import 'package:ceylongo/features/auth/models/user_model.dart';
 import 'package:ceylongo/features/artisan/models/artisan_reservation_model.dart';
 import 'package:ceylongo/features/artisan/models/showcase_item_model.dart';
 import 'package:ceylongo/features/artisan/screens/artisan_reservation_form_screen.dart';
@@ -21,6 +22,9 @@ class MockAuthStorage extends SecureStorageService {
 
   @override
   Future<String?> getToken() async => loggedIn ? 'valid_test_token' : null;
+
+  @override
+  Future<UserModel?> getUser() async => null;
 }
 
 void main() {

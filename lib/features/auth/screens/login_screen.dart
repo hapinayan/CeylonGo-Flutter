@@ -20,12 +20,14 @@ class LoginScreen extends StatefulWidget {
   final AuthService? authService;
   final SecureStorageService? storageService;
   final String? initialEmail;
+  final bool returnToCaller;
 
   const LoginScreen({
     super.key,
     this.authService,
     this.storageService,
     this.initialEmail,
+    this.returnToCaller = false,
   });
 
   @override
@@ -44,6 +46,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _obscurePassword = true;
   bool _isLoading = false;
   bool _isSuccessPopupShowing = false;
+  bool _returnToCaller = false;
   String? _errorMessage;
   String? _emailServerError;
   String? _passwordServerError;
@@ -53,6 +56,7 @@ class _LoginScreenState extends State<LoginScreen> {
     super.initState();
     _authService = widget.authService ?? AuthService();
     _storageService = widget.storageService ?? SecureStorageService();
+    _returnToCaller = widget.returnToCaller;
     if (widget.initialEmail != null && widget.initialEmail!.isNotEmpty) {
       _emailController.text = widget.initialEmail!;
     }
@@ -61,9 +65,12 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final args =
+        ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
+    if (args?['returnToCaller'] == true) {
+      _returnToCaller = true;
+    }
     if (_emailController.text.isEmpty) {
-      final args =
-          ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
       final argEmail = args?['email'] as String?;
       if (argEmail != null && argEmail.isNotEmpty) {
         _emailController.text = argEmail;
@@ -200,6 +207,16 @@ class _LoginScreenState extends State<LoginScreen> {
 
     await Future.delayed(const Duration(milliseconds: 1500));
     if (!mounted) return;
+
+    if (_returnToCaller) {
+      // Dismiss the success dialog and return true to the gated action screen
+      // so the user resumes their preserved context without auto-submitting.
+      Navigator.of(context, rootNavigator: true).pop();
+      if (mounted && Navigator.canPop(context)) {
+        Navigator.of(context).pop(true);
+      }
+      return;
+    }
 
     Navigator.of(context).pushNamedAndRemoveUntil(
       targetRoute,
@@ -728,7 +745,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                           '/register',
                                           arguments: {
                                             'email':
-                                                _emailController.text.trim()
+                                                _emailController.text.trim(),
+                                            if (_returnToCaller)
+                                              'returnToCaller': true,
                                           },
                                         );
                                       },

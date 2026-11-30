@@ -7,6 +7,7 @@ import '../../artisan/services/artisan_demo_service.dart';
 import '../../auth/models/api_error.dart';
 import '../../auth/models/user_model.dart';
 import '../../auth/services/auth_service.dart';
+import '../../auth/widgets/traveler_auth_gate.dart';
 import '../../categories/models/discovery_models.dart';
 import '../../categories/screens/homestays_category_screen.dart';
 import '../../categories/services/discovery_service.dart';
@@ -319,6 +320,170 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
+  Future<void> _openProtectedRoute(
+    String routeName,
+    String actionDescription,
+  ) async {
+    final authed = await TravelerAuthGate.requireLogin(
+      context,
+      actionDescription: actionDescription,
+      storageService: _storageService,
+    );
+    if (authed && mounted) {
+      Navigator.pushNamed(context, routeName);
+    }
+  }
+
+  Widget _buildTravelerShortcuts(BuildContext context) {
+    final items = [
+      (
+        key: const Key('home_shortcut_map'),
+        icon: Icons.map_outlined,
+        label: 'Interactive Map',
+        onTap: () => Navigator.pushNamed(context, '/map'),
+      ),
+      (
+        key: const Key('home_shortcut_weather'),
+        icon: Icons.wb_sunny_outlined,
+        label: 'Live Weather',
+        onTap: () => Navigator.pushNamed(context, '/weather'),
+      ),
+      (
+        key: const Key('home_shortcut_wishlist'),
+        icon: Icons.favorite_border_rounded,
+        label: 'Artisan Wishlist',
+        onTap: () => _openProtectedRoute(
+          '/artisan/wishlist',
+          'view your saved artisan wishlist',
+        ),
+      ),
+      (
+        key: const Key('home_shortcut_artisan_reservations'),
+        icon: Icons.storefront_outlined,
+        label: 'Artisan Reservations',
+        onTap: () => _openProtectedRoute(
+          '/artisan/reservations',
+          'view your artisan reservations',
+        ),
+      ),
+      (
+        key: const Key('home_shortcut_homestay_bookings'),
+        icon: Icons.home_work_outlined,
+        label: 'Homestay Bookings',
+        onTap: () => _openProtectedRoute(
+          '/homestay/bookings',
+          'view your homestay bookings',
+        ),
+      ),
+      (
+        key: const Key('home_shortcut_guide_bookings'),
+        icon: Icons.tour_outlined,
+        label: 'Tour Guide Bookings',
+        onTap: () => _openProtectedRoute(
+          '/tour-guide/bookings',
+          'view your tour guide bookings',
+        ),
+      ),
+      (
+        key: const Key('home_shortcut_rental_bookings'),
+        icon: Icons.two_wheeler_outlined,
+        label: 'Rental Bookings',
+        onTap: () => _openProtectedRoute(
+          '/rental/bookings',
+          'view your vehicle rental bookings',
+        ),
+      ),
+      (
+        key: const Key('home_shortcut_activity_bookings'),
+        icon: Icons.terrain_outlined,
+        label: 'Activity Bookings',
+        onTap: () => _openProtectedRoute(
+          '/activity/bookings',
+          'view your activity bookings',
+        ),
+      ),
+      (
+        key: const Key('home_shortcut_eco_bookings'),
+        icon: Icons.eco_outlined,
+        label: 'Eco Bookings',
+        onTap: () => _openProtectedRoute(
+          '/eco/bookings',
+          'view your eco-tourism bookings',
+        ),
+      ),
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 16),
+          child: Text(
+            'Explore & Bookings',
+            style: TextStyle(
+              fontFamily: 'Inter',
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: AppTheme.primaryNavy,
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 82,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            itemCount: items.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 10),
+            itemBuilder: (context, idx) {
+              final item = items[idx];
+              return InkWell(
+                key: item.key,
+                onTap: item.onTap,
+                borderRadius: BorderRadius.circular(14),
+                child: Container(
+                  width: 112,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppTheme.primarySubtle,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: AppTheme.primaryNavy.withAlpha(35),
+                    ),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(item.icon, size: 22, color: AppTheme.primaryNavy),
+                      const SizedBox(height: 6),
+                      Text(
+                        item.label,
+                        maxLines: 2,
+                        textAlign: TextAlign.center,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontFamily: 'Inter',
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.primaryNavy,
+                          height: 1.15,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
   void _onProfileTap() {
     Navigator.pushNamed(context, '/profile');
   }
@@ -462,6 +627,8 @@ class _HomeScreenState extends State<HomeScreen>
                                 '/recommendations',
                               ),
                             ),
+                            const SizedBox(height: 14),
+                            _buildTravelerShortcuts(context),
                           ],
                         ),
                       ),

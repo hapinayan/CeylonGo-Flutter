@@ -68,21 +68,30 @@ class _VendorEarningsScreenState extends State<VendorEarningsScreen> {
     if (injected != null && injected.isNotEmpty && !injected.startsWith('demo-')) {
       _activeRealToken = injected;
       _loadRealEarnings();
-    } else if (widget.storageService != null &&
-        !_service.currentVendor.isDemoSession) {
+    } else {
       _resolveStoredProviderToken();
     }
   }
 
   Future<void> _resolveStoredProviderToken() async {
+    final storage = widget.storageService ?? SecureStorageService();
     try {
-      final token = await widget.storageService!.getToken();
-      final user = await widget.storageService!.getUser();
+      final token = await storage.getToken().timeout(
+            const Duration(milliseconds: 200),
+            onTimeout: () => null,
+          );
+      final user = await storage.getUser().timeout(
+            const Duration(milliseconds: 200),
+            onTimeout: () => null,
+          );
       if (!mounted) return;
+      final role = user?.role.trim().toLowerCase();
+      final allowedRole =
+          role == null || role == 'provider' || role == 'vendor';
       if (token != null &&
           token.trim().isNotEmpty &&
-          !token.startsWith('demo-') &&
-          user?.role == 'provider') {
+          !token.trim().startsWith('demo-') &&
+          allowedRole) {
         setState(() {
           _activeRealToken = token.trim();
         });
@@ -91,6 +100,20 @@ class _VendorEarningsScreenState extends State<VendorEarningsScreen> {
     } catch (_) {
       // Remain in Demo Mode if storage cannot be read.
     }
+  }
+
+  Future<void> _handleUnauthorized() async {
+    final storage = widget.storageService ?? SecureStorageService();
+    try {
+      await storage.clear();
+    } on SecureStorageException catch (_) {}
+    VendorDemoService.instance.signOutVendor();
+    if (!mounted) return;
+    Navigator.pushNamedAndRemoveUntil(
+      context,
+      '/vendor/login',
+      (route) => false,
+    );
   }
 
   Future<void> _loadRealEarnings() async {
@@ -114,6 +137,10 @@ class _VendorEarningsScreenState extends State<VendorEarningsScreen> {
       });
     } on ApiError catch (e) {
       if (!mounted) return;
+      if (e.statusCode == 401) {
+        await _handleUnauthorized();
+        return;
+      }
       setState(() {
         _isLoadingReal = false;
         _realError = e.message;

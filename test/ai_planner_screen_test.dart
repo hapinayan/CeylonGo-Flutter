@@ -48,9 +48,9 @@ void main() {
           findsNothing,
         );
         expect(find.text('AI Travel Planner'), findsOneWidget);
-        expect(find.text('AI Chatbot'), findsOneWidget);
+        expect(find.text('Demo / Offline Planner'), findsOneWidget);
         expect(
-          find.text('Chat with our AI and plan your perfect Sri Lanka trip.'),
+          find.text('Offline demo trip planner — responses are simulated locally.'),
           findsOneWidget,
         );
         expect(find.text('Today'), findsOneWidget);

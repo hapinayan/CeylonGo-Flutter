@@ -81,21 +81,12 @@ class _VendorProfileScreenState extends State<VendorProfileScreen> {
       _errorMessage = null;
     });
 
-    final demoVendor = VendorDemoService.instance.currentVendor;
-    if (demoVendor.isDemoSession) {
-      if (!mounted) return;
-      setState(() {
-        _isDemoMode = true;
-        _isLoading = false;
-        _profile = null;
-        _accessToken = null;
-      });
-      return;
-    }
-
     String? token;
     try {
-      token = await _storageService.getToken();
+      token = await _storageService.getToken().timeout(
+            const Duration(milliseconds: 200),
+            onTimeout: () => null,
+          );
     } on SecureStorageException catch (_) {
       token = null;
     }
@@ -111,7 +102,7 @@ class _VendorProfileScreenState extends State<VendorProfileScreen> {
       return;
     }
 
-    _accessToken = token;
+    _accessToken = token.trim();
     _isDemoMode = false;
 
     try {

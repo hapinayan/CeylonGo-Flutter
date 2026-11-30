@@ -270,8 +270,8 @@ class ProviderService {
         'locality': locality.trim(),
         'price': price.trim(),
         'currency': 'LKR',
-        if (latitude != null) 'latitude': latitude,
-        if (longitude != null) 'longitude': longitude,
+        'latitude': ?latitude,
+        'longitude': ?longitude,
       },
     );
     return ProviderListingModel.fromJson(data as Map<String, dynamic>);

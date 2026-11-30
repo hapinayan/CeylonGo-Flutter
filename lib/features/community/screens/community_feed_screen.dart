@@ -1,20 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../../core/services/api_client.dart';
 import '../../../core/services/secure_storage_service.dart';
-import '../../artisan/services/artisan_demo_service.dart';
 import '../../auth/models/api_error.dart';
-import '../../auth/models/user_model.dart';
 import '../../auth/services/auth_service.dart';
+import '../../auth/widgets/traveler_auth_gate.dart';
 import '../../home/widgets/home_bottom_navigation_bar.dart';
-import '../../profile/services/account_service.dart';
-import '../../profile/widgets/notifications_sheet.dart';
+import '../models/community_api_models.dart';
 import '../models/community_post_model.dart';
 import '../services/community_api_service.dart';
 import '../services/community_demo_service.dart';
 import '../services/community_photo_picker.dart';
-import '../services/community_service.dart';
 import '../widgets/community_comments_sheet.dart';
 import '../widgets/community_notifications_sheet.dart';
 import '../widgets/community_post_card.dart';
@@ -25,24 +21,32 @@ import 'community_author_profile_screen.dart';
 import 'community_search_screen.dart';
 
 /// CeylonGo Travel Community & Social Feed Screen
+/// Primary mobile community interface matching the approved reference design.
+/// Features:
+/// 1. White Header with CeylonGo branding, Community heading, Search, Notifications, Profile avatar
+/// 2. Three Feed Tabs: For You, Following, Saved with royal blue pill selector
+/// 3. Scrollable Trending Hashtags Bar (#Jaffna, #Ella, #TravelSriLanka, etc.)
+/// 4. Rich Community Post Cards with offline likes, comments, bookmarks, and sharing
+/// 5. Floating Royal-Blue Compose Button for creating demo posts
+/// 6. Reused HomeBottomNavigationBar with Community tab (index 3) active
 class CommunityFeedScreen extends StatefulWidget {
   final AuthService? authService;
   final SecureStorageService? storageService;
-  final CommunityService? communityService;
   final CommunityApiService? apiService;
   final CommunityPhotoPicker? photoPicker;
-  final AccountService? accountService;
+  final String? realAuthToken;
   final bool showBottomNav;
+  final bool enablePublicGuestFeed;
 
   const CommunityFeedScreen({
     super.key,
     this.authService,
     this.storageService,
-    this.communityService,
     this.apiService,
     this.photoPicker,
-    this.accountService,
+    this.realAuthToken,
     this.showBottomNav = true,
+    this.enablePublicGuestFeed = false,
   });
 
   @override
@@ -52,34 +56,48 @@ class CommunityFeedScreen extends StatefulWidget {
 class _CommunityFeedScreenState extends State<CommunityFeedScreen>
     with SingleTickerProviderStateMixin {
   final _demoService = CommunityDemoService();
-  late final SecureStorageService _storageService;
-  late final CommunityService _service;
-  late final AccountService _accountService;
   late final AnimationController _entranceController;
 
-  UserModel? _currentUser;
-  List<CommunityPostModel> _posts = [];
-  bool _isLoading = false;
-  String? _errorMessage;
-  int _unreadNotifications = 0;
-
-  int _selectedTabIndex = 0; // 0: For You, 1: My Posts/Following, 2: Saved
+  int _selectedTabIndex = 0; // 0: For You, 1: Following, 2: Saved
   String _selectedHashtag = '#All';
   double _composeScale = 1.0;
+
+  late final CommunityApiService _apiService;
+  String? _activeAuthToken;
+  int? _currentUserId;
+  bool _isLoadingRealFeed = false;
+  String? _realFeedError;
+  List<CommunityPostModel> _realPosts = const [];
+  final Set<String> _pendingLikeIds = <String>{};
+  final Set<String> _pendingSaveIds = <String>{};
+
+  bool get _isRealMode {
+    final t = _activeAuthToken?.trim();
+    return t != null && t.isNotEmpty && !t.startsWith('demo-');
+  }
+
+  bool get _usesApiFeed => _isRealMode || widget.enablePublicGuestFeed;
 
   @override
   void initState() {
     super.initState();
-    _storageService = widget.storageService ?? SecureStorageService();
-    _service = widget.communityService ??
-        CommunityService(apiClient: ApiClient(storageService: _storageService));
-    _accountService = widget.accountService ?? AccountService(storageService: _storageService);
+    _apiService = widget.apiService ?? CommunityApiService();
     _entranceController = AnimationController(
       duration: const Duration(milliseconds: 600),
       vsync: this,
     );
 
-    _loadInitialData();
+    final initialToken = widget.realAuthToken?.trim();
+    if (initialToken != null &&
+        initialToken.isNotEmpty &&
+        !initialToken.startsWith('demo-')) {
+      _activeAuthToken = initialToken;
+      _loadRealFeed();
+    } else if (widget.storageService != null) {
+      _resolveStoredTravelerSession();
+    } else if (widget.enablePublicGuestFeed) {
+      _loadRealFeed();
+    }
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
@@ -98,98 +116,243 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
     super.dispose();
   }
 
-  Future<void> _loadInitialData() async {
+  Future<void> _resolveStoredTravelerSession() async {
     try {
-      final user = await _storageService.getUser();
-      if (mounted) {
-        setState(() => _currentUser = user);
+      final token = await widget.storageService!.getToken();
+      final user = await widget.storageService!.getUser();
+      if (!mounted) return;
+      if (token != null &&
+          token.trim().isNotEmpty &&
+          !token.startsWith('demo-') &&
+          user?.role != 'provider') {
+        setState(() {
+          _activeAuthToken = token.trim();
+          _currentUserId = int.tryParse(user?.id ?? '');
+        });
+        await _loadRealFeed();
+      } else if (widget.enablePublicGuestFeed) {
+        await _loadRealFeed();
       }
-    } catch (_) {}
-
-    if (!ArtisanDemoService.isDemoMode) {
-      await Future.wait([
-        _loadPosts(),
-        _loadUnreadNotifications(),
-      ]);
+    } catch (_) {
+      if (widget.enablePublicGuestFeed && mounted) {
+        await _loadRealFeed();
+      }
     }
   }
 
-  Future<void> _loadUnreadNotifications() async {
-    try {
-      final hasToken = await _storageService.hasToken();
-      if (!hasToken) return;
-      final count = await _accountService.getUnreadCount();
-      if (mounted) setState(() => _unreadNotifications = count);
-    } catch (_) {}
-  }
-
-  Future<void> _loadPosts() async {
-    if (ArtisanDemoService.isDemoMode) return;
+  Future<void> _loadRealFeed() async {
+    if (!_usesApiFeed) return;
+    if (_selectedTabIndex == 2 && !_isRealMode) {
+      setState(() {
+        _isLoadingRealFeed = false;
+        _realFeedError = null;
+        _realPosts = const [];
+      });
+      return;
+    }
     setState(() {
-      _isLoading = true;
-      _errorMessage = null;
+      _isLoadingRealFeed = true;
+      _realFeedError = null;
     });
     try {
-      List<CommunityPostModel> fetched;
-      if (_selectedTabIndex == 1) {
-        fetched = await _service.getMyPosts();
-      } else if (_selectedTabIndex == 2) {
-        fetched = await _service.getSavedPosts();
-      } else {
-        fetched = await _service.getFeed();
-      }
+      final res = _selectedTabIndex == 2
+          ? await _apiService.getSavedPosts(authToken: _activeAuthToken!)
+          : await _apiService.getFeed(
+              authToken: _activeAuthToken,
+              followingOnly: _selectedTabIndex == 1,
+              hashtag: _selectedHashtag,
+            );
       if (!mounted) return;
       setState(() {
-        _posts = fetched;
-        _isLoading = false;
+        _isLoadingRealFeed = false;
+        _realPosts = res.items.map(mapCommunityApiPost).toList();
       });
     } on ApiError catch (e) {
       if (!mounted) return;
       setState(() {
-        _isLoading = false;
-        _errorMessage = e.message;
+        _isLoadingRealFeed = false;
+        _realFeedError = e.message;
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _isLoading = false;
-        _errorMessage = 'Unable to load community posts. Please try again.';
+        _isLoadingRealFeed = false;
+        _realFeedError = 'Unable to load community feed right now.';
       });
     }
   }
 
-  List<CommunityPostModel> _getCurrentFeedPosts() {
-    if (ArtisanDemoService.isDemoMode) {
-      switch (_selectedTabIndex) {
-        case 0:
-          return _demoService.getForYouPosts(hashtagFilter: _selectedHashtag);
-        case 1:
-          return _demoService.getFollowingPosts(hashtagFilter: _selectedHashtag);
-        case 2:
-          return _demoService.getSavedPosts(hashtagFilter: _selectedHashtag);
-        default:
-          return _demoService.getForYouPosts();
-      }
-    }
-
-    if (_selectedHashtag == '#All') {
-      return _posts;
-    }
-    final q = _selectedHashtag.toLowerCase();
-    return _posts.where((p) {
-      final inTags = p.hashtags.any((t) => t.toLowerCase() == q);
-      final inBody = p.caption.toLowerCase().contains(q);
-      return inTags || inBody;
-    }).toList();
+  Future<bool> _ensureTravelerSignedIn(String actionDescription) async {
+    if (_isRealMode) return true;
+    final authed = await TravelerAuthGate.requireLogin(
+      context,
+      actionDescription: actionDescription,
+      storageService: widget.storageService,
+    );
+    if (!authed || !mounted) return false;
+    await _resolveStoredTravelerSession();
+    return _isRealMode;
   }
 
-  void _onTabSelected(int index) {
+  Future<void> _toggleRealLike(CommunityPostModel post) async {
+    if (!await _ensureTravelerSignedIn('like community posts')) return;
+    if (!mounted) return;
+    final postId = int.tryParse(post.id);
+    if (postId == null || _pendingLikeIds.contains(post.id)) return;
+
+    final wasLiked = post.isLikedByDemoUser;
+    final optimisticCount = (post.likesCount + (wasLiked ? -1 : 1))
+        .clamp(0, 1 << 30)
+        .toInt();
+
+    setState(() {
+      _pendingLikeIds.add(post.id);
+      _replaceRealPost(
+        post.copyWith(
+          isLikedByDemoUser: !wasLiked,
+          likesCount: optimisticCount,
+        ),
+      );
+    });
+
+    try {
+      final res = wasLiked
+          ? await _apiService.unlikePost(
+              authToken: _activeAuthToken!,
+              postId: postId,
+            )
+          : await _apiService.likePost(
+              authToken: _activeAuthToken!,
+              postId: postId,
+            );
+      if (!mounted) return;
+      setState(() {
+        _replaceRealPost(
+          post.copyWith(
+            isLikedByDemoUser: res.liked,
+            likesCount: res.likesCount,
+          ),
+        );
+      });
+    } on ApiError catch (e) {
+      if (!mounted) return;
+      setState(() => _replaceRealPost(post));
+      if (e.statusCode == 401) {
+        setState(() => _activeAuthToken = null);
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.message)),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _replaceRealPost(post));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Unable to update like right now. Please try again.'),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _pendingLikeIds.remove(post.id));
+      }
+    }
+  }
+
+  Future<void> _toggleRealSave(CommunityPostModel post) async {
+    if (!await _ensureTravelerSignedIn('save community posts')) return;
+    if (!mounted) return;
+    final postId = int.tryParse(post.id);
+    if (postId == null || _pendingSaveIds.contains(post.id)) return;
+
+    final wasSaved = post.isSavedByDemoUser;
+    setState(() {
+      _pendingSaveIds.add(post.id);
+      _replaceRealPost(post.copyWith(isSavedByDemoUser: !wasSaved));
+    });
+
+    try {
+      final res = wasSaved
+          ? await _apiService.unsavePost(
+              authToken: _activeAuthToken!,
+              postId: postId,
+            )
+          : await _apiService.savePost(
+              authToken: _activeAuthToken!,
+              postId: postId,
+            );
+      if (!mounted) return;
+      setState(() {
+        if (_selectedTabIndex == 2 && !res.saved) {
+          _realPosts = _realPosts.where((p) => p.id != post.id).toList();
+        } else {
+          _replaceRealPost(post.copyWith(isSavedByDemoUser: res.saved));
+        }
+      });
+    } on ApiError catch (e) {
+      if (!mounted) return;
+      setState(() => _replaceRealPost(post));
+      if (e.statusCode == 401) {
+        setState(() => _activeAuthToken = null);
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.message)),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _replaceRealPost(post));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Unable to update bookmark right now. Please try again.'),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _pendingSaveIds.remove(post.id));
+      }
+    }
+  }
+
+  void _replaceRealPost(CommunityPostModel updated) {
+    _realPosts = _realPosts
+        .map((p) => p.id == updated.id ? updated : p)
+        .toList();
+  }
+
+  List<CommunityPostModel> _getCurrentFeedPosts() {
+    if (_usesApiFeed) {
+      return _realPosts;
+    }
+    switch (_selectedTabIndex) {
+      case 0:
+        return _demoService.getForYouPosts(hashtagFilter: _selectedHashtag);
+      case 1:
+        return _demoService.getFollowingPosts(hashtagFilter: _selectedHashtag);
+      case 2:
+        return _demoService.getSavedPosts(hashtagFilter: _selectedHashtag);
+      default:
+        return _demoService.getForYouPosts();
+    }
+  }
+
+  Future<void> _onTabSelected(int index) async {
     if (_selectedTabIndex == index) return;
+    if (_usesApiFeed && !_isRealMode && (index == 1 || index == 2)) {
+      final authed = await TravelerAuthGate.requireLogin(
+        context,
+        actionDescription: index == 1
+            ? 'view posts from people you follow'
+            : 'view your saved community posts',
+        storageService: widget.storageService,
+      );
+      if (!authed || !mounted) return;
+      await _resolveStoredTravelerSession();
+      if (!mounted) return;
+    }
     setState(() {
       _selectedTabIndex = index;
     });
-    if (!ArtisanDemoService.isDemoMode) {
-      _loadPosts();
+    if (_usesApiFeed) {
+      await _loadRealFeed();
     }
   }
 
@@ -201,66 +364,61 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
         _selectedHashtag = tag;
       }
     });
+    if (_usesApiFeed) {
+      _loadRealFeed();
+    }
   }
 
   void _onOpenSearch() {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => CommunitySearchScreen(communityService: _service),
+        builder: (_) => CommunitySearchScreen(
+          usesApiFeed: _usesApiFeed,
+          apiService: _usesApiFeed ? _apiService : null,
+          authToken: _activeAuthToken,
+          currentUserId: _currentUserId,
+          storageService: widget.storageService,
+        ),
       ),
     ).then((_) {
-      if (ArtisanDemoService.isDemoMode) {
-        setState(() {});
+      if (!mounted) return;
+      if (_usesApiFeed) {
+        _loadRealFeed();
       } else {
-        _loadPosts();
+        setState(() {});
       }
     });
   }
 
-  Future<void> _onOpenNotifications() async {
-    if (ArtisanDemoService.isDemoMode) {
-      showModalBottomSheet(
-        context: context,
-        isScrollControlled: true,
-        backgroundColor: Colors.transparent,
-        builder: (_) => const CommunityNotificationsSheet(),
-      );
-      return;
-    }
-
-    final hasToken = await _storageService.hasToken();
-    if (!hasToken) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Please sign in to view notifications.')),
-        );
-      }
-      return;
-    }
-    if (!mounted) return;
-    await showNotificationsSheet(
-      context,
-      accountService: _accountService,
-      onUpdated: _loadUnreadNotifications,
+  void _onOpenNotifications() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => const CommunityNotificationsSheet(),
     );
   }
 
-  void _onOpenAuthorProfile(CommunityPostModel post) {
+  void _onOpenAuthorProfile(String authorId) {
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => CommunityAuthorProfileScreen(
-          authorId: post.author.id,
-          initialAuthor: post.author,
-          communityService: _service,
+          authorId: authorId,
+          usesApiFeed: _usesApiFeed,
+          apiService: _usesApiFeed ? _apiService : null,
+          authToken: _activeAuthToken,
+          currentUserId: _currentUserId,
+          storageService: widget.storageService,
         ),
       ),
     ).then((_) {
-      if (ArtisanDemoService.isDemoMode) {
-        setState(() {});
+      if (!mounted) return;
+      if (_usesApiFeed) {
+        _loadRealFeed();
       } else {
-        _loadPosts();
+        setState(() {});
       }
     });
   }
@@ -273,52 +431,55 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
       builder: (_) => CommunityCommentsSheet(
         postId: post.id,
         initialComments: post.comments,
-        communityService: _service,
-        currentUserId: _currentUser?.id,
+        usesApiFeed: _usesApiFeed,
+        apiService: _usesApiFeed ? _apiService : null,
+        authToken: _activeAuthToken,
+        currentUserId: _currentUserId,
+        storageService: widget.storageService,
         onCommentsCountChanged: (count) {
-          setState(() {
-            _posts = _posts
-                .map((p) => p.id == post.id ? p.copyWith(commentsCount: count) : p)
-                .toList();
-          });
+          if (!mounted) return;
+          if (_usesApiFeed) {
+            setState(() {
+              _replaceRealPost(post.copyWith(commentsCount: count));
+            });
+          } else {
+            setState(() {});
+          }
         },
       ),
     );
   }
 
   Future<void> _onOpenCreatePost() async {
-    String? token;
-    if (!ArtisanDemoService.isDemoMode) {
-      try {
-        token = (await _storageService.getToken())?.trim();
-      } on SecureStorageException {
-        token = null;
-      }
-      if (token == null || token.isEmpty || token.startsWith('demo-')) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Please sign in to publish a post.')),
-          );
-        }
-        return;
-      }
+    if (widget.storageService != null && !_isRealMode) {
+      final authed = await TravelerAuthGate.requireLogin(
+        context,
+        actionDescription: 'create community posts and upload photos',
+        storageService: widget.storageService,
+      );
+      if (!authed || !mounted) return;
+      await _resolveStoredTravelerSession();
+      if (!mounted) return;
     }
-    if (!mounted) return;
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => CreateCommunityPostSheet(
-        authToken: token,
-        apiService: widget.apiService,
+        authToken: _activeAuthToken,
+        apiService: _apiService,
         photoPicker: widget.photoPicker,
+        onRealPostPublished: (_) {
+          _loadRealFeed();
+        },
         onPostPublished: () {
           setState(() {
-            _selectedTabIndex = 0;
+            _selectedTabIndex = 0; // Switch to For You feed to see new post immediately
             _selectedHashtag = '#All';
           });
-          if (!ArtisanDemoService.isDemoMode) {
-            _loadPosts();
+          if (_isRealMode) {
+            _loadRealFeed();
           }
         },
       ),
@@ -326,9 +487,7 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
   }
 
   void _onPostMoreOptions(CommunityPostModel post) {
-    final isOwnPost = ArtisanDemoService.isDemoMode
-        ? post.author.id == CommunityDemoService.currentUserId
-        : (_currentUser != null && _currentUser!.id == post.author.id);
+    final isOwnPost = post.author.id == CommunityDemoService.currentUserId;
 
     showModalBottomSheet(
       context: context,
@@ -369,27 +528,36 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
                 },
               ),
             ] else ...[
-              if (ArtisanDemoService.isDemoMode)
-                ListTile(
-                  key: const Key('menu_toggle_follow'),
-                  leading: Icon(
-                    _demoService.isFollowing(post.author.id)
-                        ? Icons.person_remove_outlined
-                        : Icons.person_add_alt_1_outlined,
-                    color: const Color(0xFF073B91),
-                  ),
-                  title: Text(
-                    _demoService.isFollowing(post.author.id)
-                        ? 'Unfollow @${post.author.handle}'
-                        : 'Follow @${post.author.handle}',
-                    style: const TextStyle(fontFamily: 'Inter'),
-                  ),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    _demoService.toggleFollow(post.author.id);
-                    setState(() {});
-                  },
+              ListTile(
+                key: const Key('menu_toggle_follow'),
+                leading: Icon(
+                  _demoService.isFollowing(post.author.id)
+                      ? Icons.person_remove_outlined
+                      : Icons.person_add_alt_1_outlined,
+                  color: const Color(0xFF073B91),
                 ),
+                title: Text(
+                  _demoService.isFollowing(post.author.id)
+                      ? 'Unfollow @${post.author.handle}'
+                      : 'Follow @${post.author.handle}',
+                  style: const TextStyle(fontFamily: 'Inter'),
+                ),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _demoService.toggleFollow(post.author.id);
+                  setState(() {});
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        _demoService.isFollowing(post.author.id)
+                            ? 'Now following ${post.author.name}'
+                            : 'Unfollowed ${post.author.name}',
+                      ),
+                      duration: const Duration(seconds: 2),
+                    ),
+                  );
+                },
+              ),
               ListTile(
                 key: const Key('menu_report_post'),
                 leading: const Icon(Icons.flag_outlined, color: Color(0xFFDC2626)),
@@ -434,30 +602,13 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF073B91), foregroundColor: Colors.white),
-            onPressed: () async {
-              final nextBody = controller.text.trim();
+            onPressed: () {
               Navigator.pop(ctx);
-              if (nextBody.isEmpty) return;
-              if (ArtisanDemoService.isDemoMode) {
-                _demoService.editPost(post.id, nextBody);
-                setState(() {});
-                return;
-              }
-              final idInt = int.tryParse(post.id);
-              if (idInt == null) return;
-              try {
-                final updated = await _service.updatePost(idInt, body: nextBody);
-                if (!mounted) return;
-                setState(() {
-                  _posts = _posts.map((p) => p.id == post.id ? updated : p).toList();
-                });
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Post updated!'), duration: Duration(seconds: 2)),
-                );
-              } on ApiError catch (e) {
-                if (!mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
-              }
+              _demoService.editPost(post.id, controller.text);
+              setState(() {});
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Post caption updated!'), duration: Duration(seconds: 2)),
+              );
             },
             child: const Text('Save'),
           ),
@@ -476,28 +627,13 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFDC2626), foregroundColor: Colors.white),
-            onPressed: () async {
+            onPressed: () {
               Navigator.pop(ctx);
-              if (ArtisanDemoService.isDemoMode) {
-                _demoService.deletePost(post.id);
-                setState(() {});
-                return;
-              }
-              final idInt = int.tryParse(post.id);
-              if (idInt == null) return;
-              try {
-                await _service.deletePost(idInt);
-                if (!mounted) return;
-                setState(() {
-                  _posts.removeWhere((p) => p.id == post.id);
-                });
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Post deleted.'), duration: Duration(seconds: 2)),
-                );
-              } on ApiError catch (e) {
-                if (!mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
-              }
+              _demoService.deletePost(post.id);
+              setState(() {});
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Post deleted from demo feed.'), duration: Duration(seconds: 2)),
+              );
             },
             child: const Text('Delete'),
           ),
@@ -515,35 +651,16 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
         children: reasons
             .map(
               (r) => SimpleDialogOption(
-                onPressed: () async {
+                onPressed: () {
                   Navigator.pop(ctx);
-                  if (ArtisanDemoService.isDemoMode) {
-                    _demoService.reportPost(post.id, r);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Thank you. This demo report has been recorded locally.'),
-                        backgroundColor: Color(0xFF073B91),
-                        duration: Duration(seconds: 2),
-                      ),
-                    );
-                    return;
-                  }
-                  final idInt = int.tryParse(post.id);
-                  if (idInt == null) return;
-                  try {
-                    await _service.reportPost(postId: idInt, reason: r);
-                    if (!mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Report submitted for moderation review.'),
-                        backgroundColor: Color(0xFF073B91),
-                        duration: Duration(seconds: 2),
-                      ),
-                    );
-                  } on ApiError catch (e) {
-                    if (!mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
-                  }
+                  _demoService.reportPost(post.id, r);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Thank you. This demo report has been recorded locally.'),
+                      backgroundColor: Color(0xFF073B91),
+                      duration: Duration(seconds: 2),
+                    ),
+                  );
                 },
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 4.0),
@@ -616,21 +733,33 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
 
               // 4. Community Posts Feed
               Expanded(
-                child: _isLoading
-                    ? const Center(child: CircularProgressIndicator())
-                    : _errorMessage != null
+                child: _usesApiFeed && _isLoadingRealFeed && posts.isEmpty
+                    ? const Center(
+                        key: Key('community_real_loading'),
+                        child: CircularProgressIndicator(
+                          color: Color(0xFF073B91),
+                        ),
+                      )
+                    : _usesApiFeed && _realFeedError != null && posts.isEmpty
                         ? Center(
+                            key: const Key('community_real_error'),
                             child: Padding(
                               padding: const EdgeInsets.all(24),
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Text(_errorMessage!, textAlign: TextAlign.center),
+                                  Text(
+                                    _realFeedError!,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      fontFamily: 'Inter',
+                                      color: Color(0xFF475569),
+                                    ),
+                                  ),
                                   const SizedBox(height: 12),
-                                  ElevatedButton.icon(
-                                    onPressed: _loadPosts,
-                                    icon: const Icon(Icons.refresh, size: 18),
-                                    label: const Text('Retry'),
+                                  ElevatedButton(
+                                    onPressed: _loadRealFeed,
+                                    child: const Text('Retry'),
                                   ),
                                 ],
                               ),
@@ -640,95 +769,47 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
                             ? _buildEmptyState()
                             : RefreshIndicator(
                                 onRefresh: () async {
-                                  if (ArtisanDemoService.isDemoMode) {
-                                    setState(() {});
+                                  if (_usesApiFeed) {
+                                    await _loadRealFeed();
                                   } else {
-                                    await _loadPosts();
+                                    setState(() {});
                                   }
                                 },
-                                color: const Color(0xFF073B91),
-                                child: ListView.builder(
-                                  key: const Key('community_feed_list'),
-                                  physics: const AlwaysScrollableScrollPhysics(
-                                    parent: BouncingScrollPhysics(),
-                                  ),
-                                  padding: const EdgeInsets.only(bottom: 80.0),
-                                  itemCount: posts.length,
-                                  itemBuilder: (context, index) {
-                                    final post = posts[index];
-                                    return CommunityPostCard(
-                                      post: post,
-                                      onLike: () async {
-                                        if (ArtisanDemoService.isDemoMode) {
-                                          _demoService.toggleLike(post.id);
-                                          setState(() {});
-                                          return;
-                                        }
-                                        final idInt = int.tryParse(post.id);
-                                        if (idInt == null) return;
-                                        try {
-                                          final res = await _service.toggleLike(idInt);
-                                          if (!mounted) return;
-                                          setState(() {
-                                            _posts = _posts
-                                                .map((p) => p.id == post.id
-                                                    ? p.copyWith(
-                                                        isLikedByDemoUser: res.liked,
-                                                        likesCount: res.likesCount,
-                                                      )
-                                                    : p)
-                                                .toList();
-                                          });
-                                        } on ApiError catch (e) {
-                                          if (!mounted) return;
-                                          ScaffoldMessenger.of(this.context).showSnackBar(
-                                            SnackBar(content: Text(e.message)),
-                                          );
-                                        }
-                                      },
-                                      onSave: () async {
-                                        if (ArtisanDemoService.isDemoMode) {
-                                          _demoService.toggleSave(post.id);
-                                          setState(() {});
-                                          return;
-                                        }
-                                        final idInt = int.tryParse(post.id);
-                                        if (idInt == null) return;
-                                        try {
-                                          final nextSaved = await _service.setSaved(
-                                            idInt,
-                                            save: !post.isSavedByDemoUser,
-                                          );
-                                          if (!mounted) return;
-                                          setState(() {
-                                            if (_selectedTabIndex == 2 && !nextSaved) {
-                                              _posts.removeWhere((p) => p.id == post.id);
-                                            } else {
-                                              _posts = _posts
-                                                  .map((p) => p.id == post.id
-                                                      ? p.copyWith(
-                                                          isSavedByDemoUser: nextSaved,
-                                                        )
-                                                      : p)
-                                                  .toList();
-                                            }
-                                          });
-                                        } on ApiError catch (e) {
-                                          if (!mounted) return;
-                                          ScaffoldMessenger.of(this.context).showSnackBar(
-                                            SnackBar(content: Text(e.message)),
-                                          );
-                                        }
-                                      },
-                                      onComment: () => _onOpenComments(post),
-                                      onShare: () => CommunityShareDialog.show(context, post),
-                                      onAuthorTap: () => _onOpenAuthorProfile(post),
-                                      onMoreOptions: () => _onPostMoreOptions(post),
-                                      onWorkshopTap: () => Navigator.pushNamed(context, '/artisan'),
-                                    );
-                                  },
-                                ),
-                              ),
+                        color: const Color(0xFF073B91),
+                        child: ListView.builder(
+                          key: const Key('community_feed_list'),
+                          physics: const BouncingScrollPhysics(),
+                          padding: const EdgeInsets.only(bottom: 80.0),
+                          itemCount: posts.length,
+                          itemBuilder: (context, index) {
+                            final post = posts[index];
+                            return CommunityPostCard(
+                              post: post,
+                              onLike: () async {
+                                if (_usesApiFeed) {
+                                  await _toggleRealLike(post);
+                                  return;
+                                }
+                                _demoService.toggleLike(post.id);
+                                setState(() {});
+                              },
+                              onSave: () async {
+                                if (_usesApiFeed) {
+                                  await _toggleRealSave(post);
+                                  return;
+                                }
+                                _demoService.toggleSave(post.id);
+                                setState(() {});
+                              },
+                              onComment: () => _onOpenComments(post),
+                              onShare: () => CommunityShareDialog.show(context, post),
+                              onAuthorTap: () => _onOpenAuthorProfile(post.author.id),
+                              onMoreOptions: () => _onPostMoreOptions(post),
+                              onWorkshopTap: () => Navigator.pushNamed(context, '/artisan'),
+                            );
+                          },
+                        ),
+                      ),
               ),
             ],
           ),
@@ -860,19 +941,18 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
                       color: Color(0xFF082B5C),
                       size: 22,
                     ),
-                    if (_unreadNotifications > 0 || ArtisanDemoService.isDemoMode)
-                      Positioned(
-                        top: 4,
-                        right: 4,
-                        child: Container(
-                          width: 7,
-                          height: 7,
-                          decoration: const BoxDecoration(
-                            color: Color(0xFF073B91),
-                            shape: BoxShape.circle,
-                          ),
+                    Positioned(
+                      top: 4,
+                      right: 4,
+                      child: Container(
+                        width: 7,
+                        height: 7,
+                        decoration: const BoxDecoration(
+                          color: Color(0xFF073B91),
+                          shape: BoxShape.circle,
                         ),
                       ),
+                    ),
                   ],
                 ),
                 onPressed: _onOpenNotifications,
@@ -892,20 +972,10 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
                     color: const Color(0xFFEEF4FF),
                     border: Border.all(color: const Color(0xFFBFDBFE), width: 1.5),
                   ),
-                  child: Center(
+                  child: const Center(
                     child: Text(
-                      ArtisanDemoService.isDemoMode
-                          ? 'DT'
-                          : (_currentUser != null &&
-                                  _currentUser!.fullName.trim().isNotEmpty
-                              ? _currentUser!.fullName
-                                  .trim()
-                                  .split(RegExp(r'\s+'))
-                                  .take(2)
-                                  .map((p) => p[0].toUpperCase())
-                                  .join()
-                              : 'CG'),
-                      style: const TextStyle(
+                      'DT',
+                      style: TextStyle(
                         fontFamily: 'Inter',
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
@@ -922,11 +992,10 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
     );
   }
 
-  /// Feed Navigation Tabs: For You, My Posts (Following in Demo), Saved
+  /// Feed Navigation Tabs: For You, Following, Saved
+  /// Selected tab styled as royal blue pill with white text
   Widget _buildFeedTabs() {
-    final tabs = ArtisanDemoService.isDemoMode
-        ? ['For You', 'Following', 'Saved']
-        : ['For You', 'My Posts', 'Saved'];
+    final tabs = ['For You', 'Following', 'Saved'];
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16.0),
@@ -993,12 +1062,8 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
     IconData icon = Icons.feed_outlined;
 
     if (_selectedTabIndex == 1) {
-      title = ArtisanDemoService.isDemoMode
-          ? 'No posts from followed accounts'
-          : 'You have not published any posts yet';
-      description = ArtisanDemoService.isDemoMode
-          ? 'Follow Sri Lankan travelers or verified artisan workshops to see their stories here!'
-          : 'Tap the compose button below to share your Sri Lankan travel tips with the community!';
+      title = 'No posts from followed accounts';
+      description = 'Follow Sri Lankan travelers or verified artisan workshops to see their stories here!';
       icon = Icons.people_outline_rounded;
     } else if (_selectedTabIndex == 2) {
       title = 'No saved posts yet';

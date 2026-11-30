@@ -86,10 +86,10 @@ class AiPlannerService {
       'quantity': quantity,
       if (startsAt != null) 'starts_at': startsAt.toUtc().toIso8601String(),
       if (endsAt != null) 'ends_at': endsAt.toUtc().toIso8601String(),
-      if (day != null) 'day': day,
-      if (roomId != null) 'room_id': roomId,
-      if (slotId != null) 'slot_id': slotId,
-      if (packageId != null) 'package_id': packageId,
+      'day': ?day,
+      'room_id': ?roomId,
+      'slot_id': ?slotId,
+      'package_id': ?packageId,
     };
     final data = await _api.post(
       ApiConstants.aiPlannerBookingQuotesEndpoint,
@@ -107,7 +107,7 @@ class AiPlannerService {
       'confirmation_token': confirmationToken,
       'confirm': true,
       'motorcycle_license_confirmed': motorcycleLicenseConfirmed,
-      if (licenseValidUntil != null) 'license_valid_until': licenseValidUntil,
+      'license_valid_until': ?licenseValidUntil,
     };
     final data = await _api.post(
       ApiConstants.aiPlannerBookingsConfirmEndpoint,

@@ -8,6 +8,11 @@ import 'features/categories/screens/eco_tourism_category_screen.dart';
 import 'features/categories/screens/homestays_category_screen.dart';
 import 'features/categories/screens/local_guides_category_screen.dart';
 import 'features/categories/screens/rentals_category_screen.dart';
+import 'features/activities/screens/activity_booking_history_screen.dart';
+import 'features/eco_tourism/screens/eco_booking_history_screen.dart';
+import 'features/homestays/screens/homestay_booking_history_screen.dart';
+import 'features/tour_guides/screens/tour_guide_booking_history_screen.dart';
+import 'features/vehicle_rentals/screens/rental_vehicle_booking_history_screen.dart';
 import 'features/artisan/screens/artisan_business_detail_screen.dart';
 import 'features/artisan/screens/artisan_product_catalog_screen.dart';
 import 'features/artisan/screens/artisan_product_detail_screen.dart';
@@ -31,15 +36,11 @@ import 'features/auth/services/auth_service.dart';
 import 'features/vendor/screens/provider_onboarding_screen.dart';
 import 'features/vendor/screens/vendor_about_screen.dart';
 import 'features/vendor/screens/vendor_availability_screen.dart';
-import 'features/vendor/screens/vendor_bookings_screen.dart';
-import 'features/vendor/screens/vendor_dashboard_screen.dart';
 import 'features/vendor/screens/vendor_earnings_screen.dart';
 import 'features/vendor/screens/vendor_identity_upload_screen.dart';
-import 'features/vendor/screens/vendor_listings_screen.dart';
 import 'features/vendor/screens/vendor_login_screen.dart';
-import 'features/vendor/screens/vendor_more_screen.dart';
+import 'features/vendor/screens/vendor_navigation_shell.dart';
 import 'features/vendor/screens/vendor_notifications_screen.dart';
-import 'features/vendor/screens/vendor_onboarding_screen.dart';
 import 'features/vendor/screens/vendor_profile_screen.dart';
 import 'features/vendor/screens/vendor_register_screen.dart';
 import 'features/vendor/screens/vendor_reviews_screen.dart';
@@ -143,9 +144,7 @@ class CeylonGoApp extends StatefulWidget {
     RecommendationPreferencesStore? preferencesStore,
   }) {
     return {
-      '/role-selection': (context) => RoleSelectionScreen(
-            storageService: storageService,
-          ),
+      '/role-selection': (context) => const RoleSelectionScreen(),
       '/auth': (context) => const AuthLandingScreen(),
       '/login': (context) => LoginScreen(
             authService: authService,
@@ -203,18 +202,42 @@ class CeylonGoApp extends StatefulWidget {
             authService: authService,
             storageService: storageService,
           ),
-      '/category/homestays': (context) => const HomestaysCategoryScreen(),
-      '/category/eco': (context) => const EcoTourismCategoryScreen(),
-      '/category/activities': (context) => const ActivitiesCategoryScreen(),
-      '/category/guides': (context) => const LocalGuidesCategoryScreen(),
-      '/category/tour_guides': (context) => const LocalGuidesCategoryScreen(),
-      '/category/rentals': (context) => const RentalsCategoryScreen(),
+      '/category/homestays': (context) => HomestaysCategoryScreen(
+            storageService: storageService,
+          ),
+      '/homestay/bookings': (context) => HomestayBookingHistoryScreen(
+            storageService: storageService,
+          ),
+      '/category/eco': (context) => EcoTourismCategoryScreen(
+            storageService: storageService,
+          ),
+      '/eco/bookings': (context) => EcoBookingHistoryScreen(
+            storageService: storageService,
+          ),
+      '/category/activities': (context) => ActivitiesCategoryScreen(
+            storageService: storageService,
+          ),
+      '/activity/bookings': (context) => ActivityBookingHistoryScreen(
+            storageService: storageService,
+          ),
+      '/category/guides': (context) => LocalGuidesCategoryScreen(
+            storageService: storageService,
+          ),
+      '/tour-guide/bookings': (context) => TourGuideBookingHistoryScreen(
+            storageService: storageService,
+          ),
+      '/category/rentals': (context) => RentalsCategoryScreen(
+            storageService: storageService,
+          ),
+      '/rental/bookings': (context) => RentalVehicleBookingHistoryScreen(
+            storageService: storageService,
+          ),
+      '/category/tour_guides': (context) => LocalGuidesCategoryScreen(
+            storageService: storageService,
+          ),
       '/vendor/login': (context) => VendorLoginScreen(
             authService: authService,
             providerService: providerService,
-            storageService: storageService,
-          ),
-      '/vendor/intro': (context) => VendorOnboardingScreen(
             storageService: storageService,
           ),
       '/vendor/register': (context) => VendorRegisterScreen(
@@ -224,16 +247,37 @@ class CeylonGoApp extends StatefulWidget {
           const ProviderOnboardingScreen(),
       '/vendor/register/identity': (context) =>
           const VendorIdentityUploadScreen(),
-      '/vendor/dashboard': (context) => const VendorDashboardScreen(),
-      '/vendor/listings': (context) => const VendorListingsScreen(),
-      '/vendor/bookings': (context) => const VendorBookingsScreen(),
-      '/vendor/more': (context) => VendorMoreScreen(
+      '/vendor/dashboard': (context) => VendorNavigationShell(
+            initialIndex: 0,
             storageService: storageService,
           ),
-      '/vendor/availability': (context) => const VendorAvailabilityScreen(),
-      '/vendor/earnings': (context) => const VendorEarningsScreen(),
-      '/vendor/reviews': (context) => const VendorReviewsScreen(),
-      '/vendor/notifications': (context) => const VendorNotificationsScreen(),
+      '/vendor/listings': (context) => VendorNavigationShell(
+            initialIndex: 1,
+            storageService: storageService,
+          ),
+      '/vendor/bookings': (context) => VendorNavigationShell(
+            initialIndex: 2,
+            storageService: storageService,
+          ),
+      '/vendor/more': (context) => VendorNavigationShell(
+            initialIndex: 3,
+            storageService: storageService,
+          ),
+      '/vendor/availability': (context) => VendorAvailabilityScreen(
+            providerService: providerService,
+            storageService: storageService,
+          ),
+      '/vendor/earnings': (context) => VendorEarningsScreen(
+            storageService: storageService,
+          ),
+      '/vendor/reviews': (context) => VendorReviewsScreen(
+            providerService: providerService,
+            storageService: storageService,
+          ),
+      '/vendor/notifications': (context) => VendorNotificationsScreen(
+            providerService: providerService,
+            storageService: storageService,
+          ),
       '/vendor/settings': (context) => VendorSettingsScreen(
             providerService: providerService,
             storageService: storageService,
@@ -743,10 +787,13 @@ class _AuthGateState extends State<AuthGate> {
         );
 
       case AuthStatus.authenticatedVendor:
-        return const VendorDashboardScreen();
+        return VendorNavigationShell(
+          initialIndex: 0,
+          storageService: _storageService,
+        );
 
       case AuthStatus.unauthenticated:
-        return RoleSelectionScreen(storageService: _storageService);
+        return const RoleSelectionScreen();
 
       case AuthStatus.networkError:
         return Scaffold(

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/services/secure_storage_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../auth/models/api_error.dart';
+import '../../auth/widgets/traveler_auth_gate.dart';
 import '../models/artisan_listing_model.dart';
 import '../models/artisan_promotion_model.dart';
 import '../models/artisan_reservation_model.dart';
@@ -247,11 +248,12 @@ class _ArtisanBusinessDetailScreenState
   }
 
   Future<void> _handleWriteReview() async {
-    final hasToken = await _storageService.hasToken();
-    if (!hasToken) {
-      _showLoginRequiredDialog('submit a review for this workshop');
-      return;
-    }
+    final authed = await TravelerAuthGate.requireLogin(
+      context,
+      actionDescription: 'submit a review for this workshop',
+      storageService: _storageService,
+    );
+    if (!authed || !mounted) return;
 
     try {
       final completedReservations = await _artisanService.getMyReservations(

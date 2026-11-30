@@ -1,28 +1,36 @@
 import 'package:flutter/material.dart';
 
-import '../../artisan/services/artisan_demo_service.dart';
+import '../../../core/services/secure_storage_service.dart';
 import '../../auth/models/api_error.dart';
+import '../../auth/widgets/traveler_auth_gate.dart';
+import '../models/community_api_models.dart';
 import '../models/community_comment_model.dart';
+import '../services/community_api_service.dart';
 import '../services/community_demo_service.dart';
-import '../services/community_service.dart';
 
 /// Community Comments Bottom Sheet
-/// Displays discussion threads, supports adding new comments,
-/// and deleting comments authored by the signed-in user.
+/// Displays discussion threads, supports replying, adding new comments,
+/// and deleting comments authored by the current traveler.
 class CommunityCommentsSheet extends StatefulWidget {
   final String postId;
   final List<CommunityCommentModel> initialComments;
   final ValueChanged<int> onCommentsCountChanged;
-  final CommunityService? communityService;
-  final String? currentUserId;
+  final bool usesApiFeed;
+  final CommunityApiService? apiService;
+  final String? authToken;
+  final int? currentUserId;
+  final SecureStorageService? storageService;
 
   const CommunityCommentsSheet({
     super.key,
     required this.postId,
     required this.initialComments,
     required this.onCommentsCountChanged,
-    this.communityService,
+    this.usesApiFeed = false,
+    this.apiService,
+    this.authToken,
     this.currentUserId,
+    this.storageService,
   });
 
   @override
@@ -33,21 +41,67 @@ class _CommunityCommentsSheetState extends State<CommunityCommentsSheet> {
   final _commentController = TextEditingController();
   final _focusNode = FocusNode();
   final _demoService = CommunityDemoService();
-  late final CommunityService _service;
 
+  late final CommunityApiService _apiService;
   late List<CommunityCommentModel> _comments;
   CommunityCommentModel? _replyingTo;
+  String? _activeAuthToken;
+  int? _currentUserId;
   bool _isLoading = false;
   bool _isSubmitting = false;
-  String? _error;
+  String? _errorMessage;
+  int _totalCommentsCount = 0;
+
+  bool get _hasRealAuth {
+    final t = _activeAuthToken?.trim();
+    return t != null && t.isNotEmpty && !t.startsWith('demo-');
+  }
 
   @override
   void initState() {
     super.initState();
-    _service = widget.communityService ?? CommunityService();
+    _apiService = widget.apiService ?? CommunityApiService();
+    _activeAuthToken = widget.authToken;
+    _currentUserId = widget.currentUserId;
     _comments = List.from(widget.initialComments);
-    if (!ArtisanDemoService.isDemoMode) {
-      _loadComments();
+    _totalCommentsCount = _comments.length;
+    if (widget.usesApiFeed) {
+      _loadRealComments();
+    }
+  }
+
+  Future<void> _loadRealComments() async {
+    final postId = int.tryParse(widget.postId);
+    if (postId == null) return;
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+    try {
+      final res = await _apiService.getPostComments(
+        postId: postId,
+        authToken: _activeAuthToken,
+      );
+      if (!mounted) return;
+      final mapped = flattenCommunityApiComments(res.items);
+      setState(() {
+        _isLoading = false;
+        _comments = mapped;
+        _totalCommentsCount = res.totalCommentsOnPost;
+      });
+      widget.onCommentsCountChanged(res.totalCommentsOnPost);
+    } on ApiError catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _errorMessage = e.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _errorMessage = 'Unable to load comments right now.';
+      });
     }
   }
 
@@ -58,112 +112,126 @@ class _CommunityCommentsSheetState extends State<CommunityCommentsSheet> {
     super.dispose();
   }
 
-  Future<void> _loadComments() async {
-    final postIdInt = int.tryParse(widget.postId);
-    if (postIdInt == null) return;
-    setState(() {
-      _isLoading = true;
-      _error = null;
-    });
-    try {
-      final list = await _service.getComments(postIdInt);
-      if (!mounted) return;
-      setState(() {
-        _comments = list;
-        _isLoading = false;
-      });
-      widget.onCommentsCountChanged(_comments.length);
-    } on ApiError catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _isLoading = false;
-        _error = e.message;
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _isLoading = false;
-        _error = 'Unable to load comments.';
-      });
-    }
-  }
-
   Future<void> _onSendComment() async {
-    final rawText = _commentController.text.trim();
-    if (rawText.isEmpty || _isSubmitting) return;
+    final text = _commentController.text.trim();
+    if (text.isEmpty || _isSubmitting) return;
 
-    if (ArtisanDemoService.isDemoMode) {
+    if (!widget.usesApiFeed) {
       final newComment = _demoService.addComment(
         postId: widget.postId,
-        text: rawText,
+        text: text,
         replyToCommentId: _replyingTo?.id,
       );
+
       setState(() {
         _comments.add(newComment);
+        _totalCommentsCount = _comments.length;
         _commentController.clear();
         _replyingTo = null;
       });
+
       widget.onCommentsCountChanged(_comments.length);
       _focusNode.unfocus();
       return;
     }
 
-    final postIdInt = int.tryParse(widget.postId);
-    if (postIdInt == null) return;
-    final body = _replyingTo != null
-        ? '@${_replyingTo!.authorName} $rawText'
-        : rawText;
+    if (!_hasRealAuth) {
+      final authed = await TravelerAuthGate.requireLogin(
+        context,
+        actionDescription: 'comment on community posts',
+        storageService: widget.storageService,
+      );
+      if (!authed || !mounted) return;
+      if (widget.storageService != null) {
+        final token = await widget.storageService!.getToken();
+        final user = await widget.storageService!.getUser();
+        if (!mounted) return;
+        setState(() {
+          _activeAuthToken = token?.trim();
+          _currentUserId = int.tryParse(user?.id ?? '');
+        });
+      }
+      if (!_hasRealAuth) return;
+    }
+
+    final postId = int.tryParse(widget.postId);
+    if (postId == null) return;
 
     setState(() => _isSubmitting = true);
     try {
-      final created = await _service.createComment(postIdInt, body: body);
+      await _apiService.createComment(
+        authToken: _activeAuthToken!,
+        postId: postId,
+        content: text,
+        parentCommentId: int.tryParse(_replyingTo?.id ?? ''),
+      );
       if (!mounted) return;
+      _commentController.clear();
       setState(() {
-        _comments.add(created);
-        _commentController.clear();
         _replyingTo = null;
-        _isSubmitting = false;
       });
-      widget.onCommentsCountChanged(_comments.length);
       _focusNode.unfocus();
+      await _loadRealComments();
     } on ApiError catch (e) {
       if (!mounted) return;
-      setState(() => _isSubmitting = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.message)),
+      );
     } catch (_) {
       if (!mounted) return;
-      setState(() => _isSubmitting = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Failed to post comment. Please try again.')),
+        const SnackBar(
+          content: Text('Unable to post comment right now. Please try again.'),
+        ),
       );
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
     }
   }
 
   Future<void> _onDeleteComment(String commentId) async {
-    if (ArtisanDemoService.isDemoMode) {
+    if (!widget.usesApiFeed) {
       final success = _demoService.deleteComment(widget.postId, commentId);
       if (success) {
         setState(() {
           _comments.removeWhere((c) => c.id == commentId);
+          _totalCommentsCount = _comments.length;
         });
         widget.onCommentsCountChanged(_comments.length);
       }
       return;
     }
 
-    final idInt = int.tryParse(commentId);
-    if (idInt == null) return;
+    if (!_hasRealAuth) return;
+    final parsedId = int.tryParse(commentId);
+    if (parsedId == null) return;
+
     try {
-      await _service.deleteComment(idInt);
+      final res = await _apiService.deleteComment(
+        authToken: _activeAuthToken!,
+        commentId: parsedId,
+      );
       if (!mounted) return;
       setState(() {
-        _comments.removeWhere((c) => c.id == commentId);
+        _totalCommentsCount = res.commentsCount;
       });
-      widget.onCommentsCountChanged(_comments.length);
+      widget.onCommentsCountChanged(res.commentsCount);
+      await _loadRealComments();
     } on ApiError catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
-    } catch (_) {}
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.message)),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Unable to delete comment right now.'),
+        ),
+      );
+    }
   }
 
   void _onStartReply(CommunityCommentModel comment) {
@@ -204,7 +272,7 @@ class _CommunityCommentsSheetState extends State<CommunityCommentsSheet> {
               children: [
                 Expanded(
                   child: Text(
-                    'Comments (${_comments.length})',
+                    'Comments (${widget.usesApiFeed ? _totalCommentsCount : _comments.length})',
                     style: const TextStyle(
                       fontFamily: 'Inter',
                       fontSize: 17,
@@ -226,43 +294,58 @@ class _CommunityCommentsSheetState extends State<CommunityCommentsSheet> {
           // Comments List
           Expanded(
             child: _isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : _error != null
+                ? const Center(
+                    child: CircularProgressIndicator(color: Color(0xFF073B91)),
+                  )
+                : _errorMessage != null && _comments.isEmpty
                     ? Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(_error!, textAlign: TextAlign.center),
-                            const SizedBox(height: 10),
-                            ElevatedButton(
-                              onPressed: _loadComments,
-                              child: const Text('Retry'),
-                            ),
-                          ],
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                _errorMessage!,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  fontFamily: 'Inter',
+                                  fontSize: 13.5,
+                                  color: Color(0xFF64748B),
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              ElevatedButton(
+                                onPressed: _loadRealComments,
+                                child: const Text('Retry'),
+                              ),
+                            ],
+                          ),
                         ),
                       )
                     : _comments.isEmpty
-                        ? const Center(
-                            child: Text(
-                              'No comments yet. Start the conversation!',
-                              style: TextStyle(
-                                fontFamily: 'Inter',
-                                fontSize: 13.5,
-                                color: Color(0xFF94A3B8),
-                              ),
-                            ),
-                          )
-                        : ListView.separated(
-                            padding: const EdgeInsets.all(16.0),
-                            physics: const BouncingScrollPhysics(),
-                            itemCount: _comments.length,
-                            separatorBuilder: (context, index) => const SizedBox(height: 14),
-                            itemBuilder: (context, index) {
-                              final cmt = _comments[index];
-                              final isDemoAuthor = ArtisanDemoService.isDemoMode
-                                  ? cmt.authorId == CommunityDemoService.currentUserId
-                                  : (widget.currentUserId != null &&
-                                      widget.currentUserId == cmt.authorId);
+                ? const Center(
+                    child: Text(
+                      'No comments yet. Start the conversation!',
+                      style: TextStyle(
+                        fontFamily: 'Inter',
+                        fontSize: 13.5,
+                        color: Color(0xFF94A3B8),
+                      ),
+                    ),
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.all(16.0),
+                    physics: const BouncingScrollPhysics(),
+                    itemCount: _comments.length,
+                    separatorBuilder: (context, index) => const SizedBox(height: 14),
+                    itemBuilder: (context, index) {
+                      final cmt = _comments[index];
+                      final isOwnComment = widget.usesApiFeed
+                          ? (_hasRealAuth &&
+                              _currentUserId != null &&
+                              cmt.authorId == _currentUserId.toString() &&
+                              cmt.text != '[deleted]')
+                          : cmt.authorId == CommunityDemoService.currentUserId;
 
                       return Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -355,7 +438,7 @@ class _CommunityCommentsSheetState extends State<CommunityCommentsSheet> {
                                         ),
                                       ),
                                     ),
-                                    if (isDemoAuthor) ...[
+                                    if (isOwnComment) ...[
                                       const SizedBox(width: 14),
                                       GestureDetector(
                                         key: Key('comment_delete_${cmt.id}'),
@@ -451,8 +534,17 @@ class _CommunityCommentsSheetState extends State<CommunityCommentsSheet> {
                     backgroundColor: const Color(0xFF073B91),
                     foregroundColor: Colors.white,
                   ),
-                  icon: const Icon(Icons.send_rounded, size: 18),
-                  onPressed: _onSendComment,
+                  icon: _isSubmitting
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.send_rounded, size: 18),
+                  onPressed: _isSubmitting ? null : _onSendComment,
                 ),
               ],
             ),

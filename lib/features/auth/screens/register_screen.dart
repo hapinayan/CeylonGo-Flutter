@@ -199,6 +199,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
           ),
         );
 
+        final args =
+            ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
+        final returnToCaller = args?['returnToCaller'] == true;
+
         if (response.requiresOtpVerification && response.challenge != null) {
           Navigator.pushReplacementNamed(
             context,
@@ -208,6 +212,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               'registrationId': response.challenge!.registrationId,
               'resendAfter': response.challenge!.resendAfter,
               'fullName': _fullNameController.text.trim(),
+              if (returnToCaller) 'returnToCaller': true,
             },
           );
         } else {
@@ -218,6 +223,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
             arguments: {
               'user': response.user,
               'message': response.message,
+              if (returnToCaller) 'returnToCaller': true,
             },
           );
         }

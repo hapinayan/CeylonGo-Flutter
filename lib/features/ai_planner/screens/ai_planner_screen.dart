@@ -670,7 +670,9 @@ class _AiPlannerScreenState extends State<AiPlannerScreen> {
                         icon: const Icon(Icons.delete_outline, color: AppTheme.errorRed, size: 19),
                         onPressed: () async {
                           await _plannerService.deleteConversation(t.id);
+                          if (!ctx.mounted) return;
                           Navigator.pop(ctx);
+                          if (!mounted) return;
                           if (_activeThreadId == t.id) {
                             _activeThreadId = null;
                           }
@@ -778,7 +780,9 @@ class _AiPlannerScreenState extends State<AiPlannerScreen> {
                         icon: const Icon(Icons.delete_outline, color: AppTheme.errorRed),
                         onPressed: () async {
                           await _plannerService.deleteSavedTrip(trip.id);
+                          if (!ctx.mounted) return;
                           Navigator.pop(ctx);
+                          if (!mounted) return;
                           setState(() {
                             _savedTrips.removeWhere((t) => t.id == trip.id);
                           });
@@ -822,7 +826,7 @@ class _AiPlannerScreenState extends State<AiPlannerScreen> {
               ),
               const SizedBox(height: 10),
               DropdownButtonFormField<int>(
-                value: days,
+                initialValue: days,
                 decoration: const InputDecoration(labelText: 'Duration (Days)'),
                 items: [1, 2, 3, 5, 7]
                     .map((d) => DropdownMenuItem(value: d, child: Text('$d Days')))
@@ -831,7 +835,7 @@ class _AiPlannerScreenState extends State<AiPlannerScreen> {
               ),
               const SizedBox(height: 10),
               DropdownButtonFormField<String>(
-                value: budget,
+                initialValue: budget,
                 decoration: const InputDecoration(labelText: 'Budget Level'),
                 items: const ['budget', 'moderate', 'luxury']
                     .map((b) => DropdownMenuItem(value: b, child: Text(b)))

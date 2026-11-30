@@ -65,20 +65,12 @@ class _VendorSettingsScreenState extends State<VendorSettingsScreen> {
   }
 
   Future<void> _resolveSession() async {
-    final vendor = VendorDemoService.instance.currentVendor;
-    if (vendor.isDemoSession) {
-      if (!mounted) return;
-      setState(() {
-        _isCheckingSession = false;
-        _isDemoMode = true;
-        _accessToken = null;
-      });
-      return;
-    }
-
     String? token;
     try {
-      token = await _storageService.getToken();
+      token = await _storageService.getToken().timeout(
+            const Duration(milliseconds: 200),
+            onTimeout: () => null,
+          );
     } on SecureStorageException catch (_) {
       token = null;
     }
@@ -90,7 +82,7 @@ class _VendorSettingsScreenState extends State<VendorSettingsScreen> {
     setState(() {
       _isCheckingSession = false;
       _isDemoMode = isDemo;
-      _accessToken = isDemo ? null : token;
+      _accessToken = isDemo ? null : token?.trim();
     });
   }
 

@@ -9,10 +9,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'package:ceylongo/core/constants/api_constants.dart';
-import 'package:ceylongo/core/services/api_client.dart';
 import 'package:ceylongo/core/services/secure_storage_service.dart';
 import 'package:ceylongo/features/artisan/services/artisan_demo_service.dart';
-import 'package:ceylongo/features/community/services/community_service.dart';
 import 'package:ceylongo/core/theme/app_theme.dart';
 import 'package:ceylongo/features/auth/models/api_error.dart';
 import 'package:ceylongo/features/auth/models/user_model.dart';
@@ -409,9 +407,6 @@ void main() {
             theme: AppTheme.lightTheme,
             home: CommunityFeedScreen(
               storageService: storage,
-              communityService: CommunityService(
-                apiClient: ApiClient(client: client, storageService: storage),
-              ),
               apiService: apiService,
               photoPicker: picker,
               showBottomNav: false,

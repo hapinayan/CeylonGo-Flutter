@@ -406,7 +406,7 @@ class _ProviderOnboardingScreenState extends State<ProviderOnboardingScreen> {
               margin: const EdgeInsets.all(14),
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: AppTheme.errorRed.withOpacity(0.1),
+                color: AppTheme.errorRed.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Text(
@@ -507,7 +507,7 @@ class _ProviderOnboardingScreenState extends State<ProviderOnboardingScreen> {
         ),
         const SizedBox(height: 10),
         DropdownButtonFormField<String>(
-          value: _gender,
+          initialValue: _gender,
           decoration: const InputDecoration(labelText: 'Gender'),
           items: const ['male', 'female', 'other']
               .map((g) => DropdownMenuItem(value: g, child: Text(g)))
@@ -576,7 +576,7 @@ class _ProviderOnboardingScreenState extends State<ProviderOnboardingScreen> {
         ),
         const SizedBox(height: 10),
         DropdownButtonFormField<String>(
-          value: _providerType,
+          initialValue: _providerType,
           decoration: const InputDecoration(labelText: 'Service Type *'),
           items: _providerTypes
               .map((t) => DropdownMenuItem(value: t.$1, child: Text(t.$2)))

@@ -2,269 +2,121 @@ import 'package:flutter/material.dart';
 
 import '../../../core/services/secure_storage_service.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../artisan/services/artisan_demo_service.dart';
-import '../../auth/models/api_error.dart';
-import '../data/category_demo_data.dart';
-import '../models/discovery_models.dart';
-import '../services/discovery_service.dart';
-import '../widgets/category_page_scaffold.dart';
-import 'activity_detail_screen.dart';
+import '../../auth/widgets/traveler_auth_gate.dart';
 
-class ActivitiesCategoryScreen extends StatefulWidget {
-  final DiscoveryService? discoveryService;
+/// Activities Category Screen.
+///
+/// Honest backend-contract status:
+/// `CeylonGo-Backend` currently exposes public activity slots
+/// (`GET /api/v1/activities/{activity_id}/slots`) and authenticated traveler
+/// bookings (`POST /api/v1/activity-bookings`, `GET /api/v1/activity-bookings/me`,
+/// `POST /api/v1/activity-bookings/{booking_id}/cancel`), but does NOT yet expose
+/// public activity discovery (`GET /api/v1/activities`) or activity detail
+/// (`GET /api/v1/activities/{activity_id}`) endpoints.
+class ActivitiesCategoryScreen extends StatelessWidget {
   final SecureStorageService? storageService;
 
-  const ActivitiesCategoryScreen({
-    super.key,
-    this.discoveryService,
-    this.storageService,
-  });
+  const ActivitiesCategoryScreen({super.key, this.storageService});
 
-  @override
-  State<ActivitiesCategoryScreen> createState() =>
-      _ActivitiesCategoryScreenState();
-}
-
-class _ActivitiesCategoryScreenState extends State<ActivitiesCategoryScreen> {
-  final TextEditingController _searchController = TextEditingController();
-  late final DiscoveryService _discoveryService;
-  late final SecureStorageService _storage;
-
-  String _selectedCategory = 'All';
-  List<ActivityListingModel> _items = [];
-  final Set<int> _favoriteIds = {};
-  bool _isLoading = true;
-  String? _errorMessage;
-
-  static const _categories = [
-    'All',
-    'Hiking',
-    'Surfing',
-    'Cycling',
-    'Wildlife',
-    'Cultural',
-    'Water Sports',
-  ];
-
-  static const Map<String, String> _categoryParamMap = {
-    'Hiking': 'hiking',
-    'Surfing': 'surfing',
-    'Cycling': 'cycling',
-    'Wildlife': 'wildlife',
-    'Cultural': 'cultural',
-    'Water Sports': 'water_sports',
-  };
-
-  @override
-  void initState() {
-    super.initState();
-    _discoveryService = widget.discoveryService ?? DiscoveryService();
-    _storage = widget.storageService ?? SecureStorageService();
-    _loadActivities();
-  }
-
-  @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _loadActivities() async {
-    if (ArtisanDemoService.isDemoMode) {
-      setState(() {
-        _items = CategoryDemoData.activities
-            .asMap()
-            .entries
-            .map(
-              (entry) => ActivityListingModel(
-                id: entry.key + 1,
-                title: entry.value.name,
-                description: entry.value.description,
-                district: entry.value.location,
-                locality: entry.value.location,
-                pricePerParticipant: entry.value.priceLkr.toString(),
-                providerName: 'Demo Provider',
-                category: entry.value.category,
-                imageUrls: [entry.value.imageUrl],
-              ),
-            )
-            .toList();
-        _isLoading = false;
-        _errorMessage = null;
-      });
-      return;
-    }
-
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-    });
-
-    try {
-      final items = await _discoveryService.searchActivities(
-        destination: _searchController.text.trim().isEmpty
-            ? null
-            : _searchController.text.trim(),
-        category: _categoryParamMap[_selectedCategory],
-      );
-
-      final savedIds = <int>{};
-      if (await _storage.hasToken()) {
-        try {
-          final wl = await _discoveryService.getActivityWishlist();
-          savedIds.addAll(wl.map((e) => e.id));
-        } catch (_) {}
-      }
-
-      if (!mounted) return;
-      setState(() {
-        _items = items;
-        _favoriteIds
-          ..clear()
-          ..addAll(savedIds);
-        _isLoading = false;
-      });
-    } on ApiError catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _isLoading = false;
-        _errorMessage = e.message;
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _isLoading = false;
-        _errorMessage = 'Unable to load adventure activities.';
-      });
-    }
-  }
-
-  Future<void> _toggleFavorite(ActivityListingModel item) async {
-    if (ArtisanDemoService.isDemoMode) return;
-    if (!await _storage.hasToken()) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('Please sign in to save activities.'),
-          action: SnackBarAction(
-            label: 'Sign In',
-            onPressed: () => Navigator.pushNamed(context, '/login'),
-          ),
-        ),
-      );
-      return;
-    }
-
-    final currentlyFav = _favoriteIds.contains(item.id);
-    setState(() {
-      if (currentlyFav) {
-        _favoriteIds.remove(item.id);
-      } else {
-        _favoriteIds.add(item.id);
-      }
-    });
-    try {
-      await _discoveryService.setActivityWishlist(item.id, save: !currentlyFav);
-    } on ApiError catch (e) {
-      if (!mounted) return;
-      setState(() {
-        if (currentlyFav) {
-          _favoriteIds.add(item.id);
-        } else {
-          _favoriteIds.remove(item.id);
-        }
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message), backgroundColor: AppTheme.errorRed),
-      );
-    }
-  }
-
-  List<ActivityListingModel> get _filteredItems {
-    if (!ArtisanDemoService.isDemoMode) return _items;
-    final query = _searchController.text.trim().toLowerCase();
-    return _items.where((item) {
-      if (_selectedCategory != 'All' &&
-          item.category.toLowerCase() != _selectedCategory.toLowerCase()) {
-        return false;
-      }
-      if (query.isNotEmpty &&
-          !item.title.toLowerCase().contains(query) &&
-          !item.district.toLowerCase().contains(query)) {
-        return false;
-      }
-      return true;
-    }).toList();
-  }
-
-  void _openDetail(ActivityListingModel item) {
-    Navigator.push(
+  Future<void> _openMyActivityBookings(BuildContext context) async {
+    final storage = storageService ?? SecureStorageService();
+    final authed = await TravelerAuthGate.requireLogin(
       context,
-      MaterialPageRoute(
-        builder: (_) => ActivityDetailScreen(
-          listingId: item.id,
-          initialListing: item,
-        ),
-      ),
-    ).then((_) => _loadActivities());
+      actionDescription: 'view your activity bookings',
+      storageService: storage,
+    );
+    if (!context.mounted || !authed) return;
+    Navigator.pushNamed(context, '/activity/bookings');
   }
 
   @override
   Widget build(BuildContext context) {
-    final items = _filteredItems;
-    return CategoryPageScaffold(
-      title: 'Activities',
-      subtitle: 'Adventures & cultural experiences',
-      searchHint: 'Search by destination (e.g. Ella, Kandy)...',
-      searchController: _searchController,
-      onSearchChanged: (_) {
-        if (ArtisanDemoService.isDemoMode) setState(() {});
-      },
-      onSearchSubmitted: (_) => _loadActivities(),
-      onClearFilters: () {
-        setState(() {
-          _searchController.clear();
-          _selectedCategory = 'All';
-        });
-        _loadActivities();
-      },
-      isLoading: _isLoading,
-      errorMessage: _errorMessage,
-      onRetry: _loadActivities,
-      onRefresh: _loadActivities,
-      isDemoPreview: ArtisanDemoService.isDemoMode,
-      filterBars: [
-        CategoryChipFilterRow(
-          options: _categories,
-          selected: _selectedCategory,
-          onSelected: (val) {
-            setState(() => _selectedCategory = val);
-            if (!ArtisanDemoService.isDemoMode) _loadActivities();
-          },
+    return Scaffold(
+      backgroundColor: Colors.white,
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        foregroundColor: AppTheme.primaryNavy,
+        elevation: 0,
+        leading: IconButton(
+          key: const Key('category_back_btn'),
+          onPressed: () => Navigator.pop(context),
+          icon: const Icon(
+            Icons.arrow_back_rounded,
+            color: AppTheme.primaryNavy,
+            size: 24,
+          ),
         ),
-      ],
-      itemCount: items.length,
-      itemBuilder: (context, index) {
-        final item = items[index];
-        final isFav = _favoriteIds.contains(item.id);
-        return CategoryListingCard(
-          title: item.title,
-          location: '${item.locationLabel} • ${item.durationMinutes} min',
-          imageUrl: item.coverImageUrl,
-          fallbackIcon: Icons.terrain_rounded,
-          badgeText: item.category,
-          badgeColor: const Color(0xFF0284C7),
-          metaText: item.description,
-          priceText: formatLkrAmount(item.pricePerParticipant),
-          showFavorite: !ArtisanDemoService.isDemoMode,
-          isFavorite: isFav,
-          onFavoriteTap: () => _toggleFavorite(item),
-          primaryButtonLabel: 'View Details',
-          onPrimaryTap: () => _openDetail(item),
-          secondaryButtonLabel: 'Book Activity',
-          onSecondaryTap: () => _openDetail(item),
-        );
-      },
+        title: const Text(
+          'Activities',
+          style: TextStyle(
+            fontFamily: 'Inter',
+            fontWeight: FontWeight.w800,
+            color: AppTheme.primaryNavy,
+          ),
+        ),
+      ),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 72,
+                height: 72,
+                decoration: BoxDecoration(
+                  color: AppTheme.primarySubtle,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: const Icon(
+                  Icons.terrain_rounded,
+                  size: 38,
+                  color: AppTheme.primaryNavy,
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Public Activity Discovery Pending Backend API',
+                key: Key('activities_backend_blocker_title'),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: 'Inter',
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: AppTheme.primaryNavy,
+                ),
+              ),
+              const SizedBox(height: 10),
+              const Text(
+                'Live public activity listings (GET /api/v1/activities) and activity details are not yet available in the backend API. '
+                'You can still view or cancel your existing activity bookings.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: 'Inter',
+                  fontSize: 13.5,
+                  color: AppTheme.textSecondary,
+                  height: 1.45,
+                ),
+              ),
+              const SizedBox(height: 20),
+              ElevatedButton.icon(
+                key: const Key('activities_open_my_bookings_btn'),
+                onPressed: () => _openMyActivityBookings(context),
+                icon: const Icon(Icons.event_note_outlined),
+                label: const Text('My Activity Bookings'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppTheme.primaryNavy,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size(220, 46),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

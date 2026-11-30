@@ -79,7 +79,7 @@ class _ProviderListingsScreenState extends State<ProviderListingsScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 DropdownButtonFormField<String>(
-                  value: category,
+                  initialValue: category,
                   decoration: const InputDecoration(labelText: 'Category'),
                   items: const [
                     DropdownMenuItem(value: 'homestay', child: Text('Homestay')),

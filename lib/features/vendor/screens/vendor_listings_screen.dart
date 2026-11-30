@@ -1,20 +1,34 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/services/secure_storage_service.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../auth/models/api_error.dart';
+import '../models/provider_profile_model.dart';
 import '../models/vendor_models.dart';
+import '../services/provider_api_service.dart';
 import '../services/vendor_demo_service.dart';
 import '../services/vendor_photo_picker.dart';
 import '../widgets/vendor_bottom_nav_bar.dart';
 import '../widgets/vendor_listing_image.dart';
 import '../widgets/vendor_listing_photo_section.dart';
+import 'vendor_real_listing_form_screen.dart';
 
-/// Vendor Listing Management Screen (In-Memory Demo State)
-/// Supports search, status & category filtering, Add, Edit, Details,
-/// Active/Inactive toggle, and Delete with confirmation.
+/// Vendor Listing Management Screen.
+/// Uses verified category-specific FastAPI endpoints when a real provider JWT
+/// is active; preserves `VendorDemoService` in Demo Mode.
 class VendorListingsScreen extends StatefulWidget {
   final VendorPhotoPicker? photoPicker;
+  final bool showBottomNav;
+  final ProviderApiService? providerService;
+  final SecureStorageService? storageService;
 
-  const VendorListingsScreen({super.key, this.photoPicker});
+  const VendorListingsScreen({
+    super.key,
+    this.photoPicker,
+    this.showBottomNav = true,
+    this.providerService,
+    this.storageService,
+  });
 
   @override
   State<VendorListingsScreen> createState() => _VendorListingsScreenState();
@@ -23,8 +37,230 @@ class VendorListingsScreen extends StatefulWidget {
 class _VendorListingsScreenState extends State<VendorListingsScreen> {
   final VendorDemoService _service = VendorDemoService.instance;
   final TextEditingController _searchController = TextEditingController();
+  late final ProviderApiService _apiService;
+  late final SecureStorageService _storageService;
 
   VendorCategory? _categoryFilter;
+  bool _useRealApi = false;
+  bool _isLoadingApi = false;
+  String? _accessToken;
+  String? _providerType;
+  String? _apiError;
+  List<ProviderRealListingModel> _realListings = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _apiService = widget.providerService ?? ProviderApiService();
+    _storageService = widget.storageService ?? SecureStorageService();
+    _initSession();
+  }
+
+  Future<void> _initSession() async {
+    String? token;
+    try {
+      token = await _storageService.getToken();
+    } catch (_) {}
+    if (!mounted) return;
+    if (token != null &&
+        token.trim().isNotEmpty &&
+        !token.trim().startsWith('demo-')) {
+      setState(() {
+        _useRealApi = true;
+        _accessToken = token!.trim();
+      });
+      await _loadRealListings();
+    }
+  }
+
+  Future<void> _loadRealListings() async {
+    final token = _accessToken;
+    if (!_useRealApi || token == null) return;
+    setState(() {
+      _isLoadingApi = true;
+      _apiError = null;
+    });
+    try {
+      final profile = await _apiService.getProfile(token);
+      final list = await _apiService.getProviderListingsByCategory(
+        token,
+        providerType: profile.providerType,
+      );
+      if (!mounted) return;
+      setState(() {
+        _isLoadingApi = false;
+        _providerType = profile.providerType.trim().toLowerCase();
+        _realListings = list;
+      });
+    } on ApiError catch (e) {
+      if (!mounted) return;
+      if (e.statusCode == 401) {
+        await _handleUnauthorized();
+        return;
+      }
+      setState(() {
+        _isLoadingApi = false;
+        _apiError = e.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isLoadingApi = false;
+        _apiError = 'Unable to load listings right now.';
+      });
+    }
+  }
+
+  Future<void> _handleUnauthorized() async {
+    try {
+      await _storageService.clear();
+    } on SecureStorageException catch (_) {}
+    VendorDemoService.instance.signOutVendor();
+    if (!mounted) return;
+    Navigator.pushNamedAndRemoveUntil(
+      context,
+      '/vendor/login',
+      (route) => false,
+    );
+  }
+
+  List<ProviderRealListingModel> get _filteredRealListings {
+    final q = _searchController.text.trim().toLowerCase();
+    if (q.isEmpty) return _realListings;
+    return _realListings
+        .where(
+          (item) =>
+              item.title.toLowerCase().contains(q) ||
+              item.location.toLowerCase().contains(q),
+        )
+        .toList();
+  }
+
+  bool get _canCreateRealListing {
+    if (!_useRealApi || _apiError != null || _providerType == null) {
+      return false;
+    }
+    if (_providerType == 'activity' ||
+        _providerType == 'rental' ||
+        _providerType == 'vehicle_rental' ||
+        _providerType == 'artisan') {
+      return true;
+    }
+    if (_providerType == 'tour_guide') {
+      return _realListings.isEmpty;
+    }
+    return false;
+  }
+
+  Future<void> _openRealForm({ProviderRealListingModel? existing}) async {
+    final token = _accessToken;
+    final pType = _providerType ?? existing?.category;
+    if (token == null || pType == null) return;
+    final mutated = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => VendorRealListingFormScreen(
+          providerType: pType,
+          accessToken: token,
+          existing: existing,
+          providerService: _apiService,
+          storageService: _storageService,
+          photoPicker: widget.photoPicker,
+        ),
+      ),
+    );
+    if (mutated == true && mounted) {
+      await _loadRealListings();
+    }
+  }
+
+  void _showRealListingDetails(ProviderRealListingModel item) {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                item.title,
+                style: const TextStyle(
+                  fontFamily: 'Inter',
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: AppTheme.primaryNavy,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '${item.category.toUpperCase()} • ${item.location} • ${item.status.toUpperCase()}',
+                style: const TextStyle(
+                  fontFamily: 'Inter',
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF0A4DF5),
+                ),
+              ),
+              if (item.price != null) ...[
+                const SizedBox(height: 6),
+                Text(
+                  'Price: ${item.currency} ${item.price!.toStringAsFixed(2)}',
+                  style: const TextStyle(
+                    fontFamily: 'Inter',
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.primaryNavy,
+                  ),
+                ),
+              ],
+              if (item.description != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  item.description!,
+                  style: const TextStyle(
+                    fontFamily: 'Inter',
+                    fontSize: 13,
+                    color: Color(0xFF475569),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      key: Key('real_listing_edit_btn_${item.id}'),
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        _openRealForm(existing: item);
+                      },
+                      icon: const Icon(Icons.edit_outlined, size: 18),
+                      label: const Text('Edit / Photos'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF0A4DF5),
+                        foregroundColor: Colors.white,
+                      ),
+                      child: const Text('Close'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   static const List<({VendorCategory category, String label})> _filterTabs = [
     (category: VendorCategory.homestay, label: 'Homestay'),
@@ -225,7 +461,18 @@ class _VendorListingsScreenState extends State<VendorListingsScreen> {
           ),
         ),
       ),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: _useRealApi
+          ? (_canCreateRealListing
+              ? FloatingActionButton.extended(
+                  key: const Key('vendor_add_listing_fab'),
+                  backgroundColor: const Color(0xFF0A4DF5),
+                  foregroundColor: Colors.white,
+                  onPressed: () => _openRealForm(),
+                  icon: const Icon(Icons.add_rounded),
+                  label: const Text('Add Listing'),
+                )
+              : null)
+          : FloatingActionButton.extended(
         key: const Key('vendor_add_listing_fab'),
         backgroundColor: const Color(0xFF0A4DF5),
         foregroundColor: Colors.white,
@@ -233,7 +480,9 @@ class _VendorListingsScreenState extends State<VendorListingsScreen> {
         icon: const Icon(Icons.add_rounded),
         label: const Text('Add Listing'),
       ),
-      bottomNavigationBar: const VendorBottomNavigationBar(currentIndex: 1),
+      bottomNavigationBar: widget.showBottomNav
+          ? const VendorBottomNavigationBar(currentIndex: 1)
+          : null,
       body: Column(
         children: [
           Padding(
@@ -255,51 +504,23 @@ class _VendorListingsScreenState extends State<VendorListingsScreen> {
               ),
             ),
           ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            child: Row(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(
-                    key: const Key('category_filter_all'),
-                    label: const Text('All'),
-                    selected: _categoryFilter == null,
-                    selectedColor: const Color(0xFF0A4DF5),
-                    backgroundColor: const Color(0xFFF8FAFC),
-                    checkmarkColor: Colors.white,
-                    side: BorderSide(
-                      color: _categoryFilter == null
-                          ? const Color(0xFF0A4DF5)
-                          : const Color(0xFFDBEAFE),
-                    ),
-                    labelStyle: TextStyle(
-                      fontFamily: 'Inter',
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: _categoryFilter == null
-                          ? Colors.white
-                          : AppTheme.primaryNavy,
-                    ),
-                    onSelected: (_) {
-                      setState(() => _categoryFilter = null);
-                    },
-                  ),
-                ),
-                ..._filterTabs.map((tab) {
-                  final isSelected = _categoryFilter == tab.category;
-                  return Padding(
+          if (!_useRealApi)
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              child: Row(
+                children: [
+                  Padding(
                     padding: const EdgeInsets.only(right: 8),
                     child: ChoiceChip(
-                      key: Key('category_filter_${tab.category.name}'),
-                      label: Text(tab.label),
-                      selected: isSelected,
+                      key: const Key('category_filter_all'),
+                      label: const Text('All'),
+                      selected: _categoryFilter == null,
                       selectedColor: const Color(0xFF0A4DF5),
                       backgroundColor: const Color(0xFFF8FAFC),
                       checkmarkColor: Colors.white,
                       side: BorderSide(
-                        color: isSelected
+                        color: _categoryFilter == null
                             ? const Color(0xFF0A4DF5)
                             : const Color(0xFFDBEAFE),
                       ),
@@ -307,21 +528,155 @@ class _VendorListingsScreenState extends State<VendorListingsScreen> {
                         fontFamily: 'Inter',
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
-                        color: isSelected ? Colors.white : AppTheme.primaryNavy,
+                        color: _categoryFilter == null
+                            ? Colors.white
+                            : AppTheme.primaryNavy,
                       ),
-                      onSelected: (sel) {
-                        setState(() {
-                          _categoryFilter = sel ? tab.category : null;
-                        });
+                      onSelected: (_) {
+                        setState(() => _categoryFilter = null);
                       },
                     ),
-                  );
-                }),
-              ],
+                  ),
+                  ..._filterTabs.map((tab) {
+                    final isSelected = _categoryFilter == tab.category;
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        key: Key('category_filter_${tab.category.name}'),
+                        label: Text(tab.label),
+                        selected: isSelected,
+                        selectedColor: const Color(0xFF0A4DF5),
+                        backgroundColor: const Color(0xFFF8FAFC),
+                        checkmarkColor: Colors.white,
+                        side: BorderSide(
+                          color: isSelected
+                              ? const Color(0xFF0A4DF5)
+                              : const Color(0xFFDBEAFE),
+                        ),
+                        labelStyle: TextStyle(
+                          fontFamily: 'Inter',
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color:
+                              isSelected ? Colors.white : AppTheme.primaryNavy,
+                        ),
+                        onSelected: (sel) {
+                          setState(() {
+                            _categoryFilter = sel ? tab.category : null;
+                          });
+                        },
+                      ),
+                    );
+                  }),
+                ],
+              ),
             ),
-          ),
           Expanded(
-            child: items.isEmpty
+            child: _useRealApi
+                ? (_isLoadingApi
+                    ? const Center(
+                        child: CircularProgressIndicator(
+                          color: AppTheme.primaryNavy,
+                        ),
+                      )
+                    : _apiError != null
+                        ? Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(_apiError!, textAlign: TextAlign.center),
+                                  const SizedBox(height: 12),
+                                  ElevatedButton(
+                                    key: const Key('vendor_listings_retry_btn'),
+                                    onPressed: _loadRealListings,
+                                    child: const Text('Retry'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          )
+                        : _filteredRealListings.isEmpty
+                            ? const Center(
+                                child: Text(
+                                  'No listings found.',
+                                  style: TextStyle(color: Color(0xFF64748B)),
+                                ),
+                              )
+                            : RefreshIndicator(
+                                onRefresh: _loadRealListings,
+                                child: ListView.separated(
+                                  padding:
+                                      const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                                  itemCount: _filteredRealListings.length,
+                                  separatorBuilder: (_, _) =>
+                                      const SizedBox(height: 12),
+                                  itemBuilder: (context, index) {
+                                    final item = _filteredRealListings[index];
+                                    return InkWell(
+                                      key: Key('real_listing_card_${item.id}'),
+                                      onTap: () =>
+                                          _showRealListingDetails(item),
+                                      borderRadius: BorderRadius.circular(16),
+                                      child: Container(
+                                        padding: const EdgeInsets.all(14),
+                                        decoration: BoxDecoration(
+                                          color: Colors.white,
+                                          borderRadius:
+                                              BorderRadius.circular(16),
+                                          border: Border.all(
+                                            color: const Color(0xFFDBEAFE),
+                                          ),
+                                        ),
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Row(
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment.spaceBetween,
+                                              children: [
+                                                Expanded(
+                                                  child: Text(
+                                                    item.title,
+                                                    style: const TextStyle(
+                                                      fontFamily: 'Inter',
+                                                      fontSize: 15,
+                                                      fontWeight:
+                                                          FontWeight.bold,
+                                                      color:
+                                                          AppTheme.primaryNavy,
+                                                    ),
+                                                  ),
+                                                ),
+                                                Chip(
+                                                  label: Text(
+                                                    item.status.toUpperCase(),
+                                                    style: const TextStyle(
+                                                      fontSize: 11,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              '${item.location}${item.price != null ? ' • ${item.currency} ${item.price!.toStringAsFixed(0)}' : ''}',
+                                              style: const TextStyle(
+                                                fontFamily: 'Inter',
+                                                fontSize: 13,
+                                                color: Color(0xFF475569),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ))
+                : items.isEmpty
                 ? const Center(
                     child: Text(
                       'No listings match your filter.',
