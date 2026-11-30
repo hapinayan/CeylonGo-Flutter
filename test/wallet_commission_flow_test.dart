@@ -18,38 +18,28 @@ import 'package:ceylongo/features/vendor/services/demo_wallet_service.dart';
 import 'package:ceylongo/features/vendor/services/real_earnings_api_service.dart';
 import 'package:ceylongo/main.dart';
 
-Map<String, dynamic> _sampleDashboardSummaryJson() => {
-      'gross_earnings': '45000.00',
-      'platform_commission': '4500.00',
-      'net_payable': '40500.00',
-      'currency': 'LKR',
-      'total_settlements': 2,
-      'pending_settlements': 1,
-      'completed_settlements': 1,
-    };
+Map<String, dynamic> _sampleWalletJson() => {
+  'balance': '40500.00',
+  'total_top_ups': '45000.00',
+  'net_commission_paid': '4500.00',
+  'currency': 'LKR',
+  'free_bookings_remaining': 0,
+};
 
-Map<String, dynamic> _sampleSettlementPageJson() => {
-      'items': [
-        {
-          'id': 12,
-          'provider_profile_id': 5,
-          'period_start': '2026-11-01',
-          'period_end': '2026-11-15',
-          'gross_earnings': '25000.00',
-          'platform_commission': '2500.00',
-          'net_payable': '22500.00',
-          'currency': 'LKR',
-          'status': 'paid',
-          'settlement_reference': 'SET-2026-11-A',
-          'settled_at': '2026-11-16T10:00:00',
-          'created_at': '2026-11-16T09:00:00',
-        },
-      ],
-      'total': 1,
-      'page': 1,
-      'page_size': 20,
-      'total_pages': 1,
-    };
+Map<String, dynamic> _sampleWalletTransactionsJson() => {
+  'items': [
+    {
+      'id': 12,
+      'transaction_type': 'commission_deduction',
+      'description': 'Commission deduction',
+      'amount': '22500.00',
+      'created_at': '2026-11-16T09:00:00Z',
+    },
+  ],
+  'total': 1,
+  'page': 1,
+  'page_size': 20,
+};
 
 void main() {
   setUp(() {
@@ -57,29 +47,32 @@ void main() {
   });
 
   group('DemoWalletService & Commission Policy Unit Tests', () {
-    test('starts at LKR 0, validates top-up, and prevents duplicate top-up', () {
-      final wallet = DemoWalletService.instance;
-      expect(wallet.balanceLkr, 0);
+    test(
+      'starts at LKR 0, validates top-up, and prevents duplicate top-up',
+      () {
+        final wallet = DemoWalletService.instance;
+        expect(wallet.balanceLkr, 0);
 
-      // Invalid amounts rejected
-      expect(wallet.topUp(amountLkr: 0).success, isFalse);
-      expect(wallet.topUp(amountLkr: -500).success, isFalse);
-      expect(wallet.topUp(amountLkr: 50).success, isFalse);
-      expect(wallet.topUp(amountLkr: 600000).success, isFalse);
-      expect(wallet.balanceLkr, 0);
+        // Invalid amounts rejected
+        expect(wallet.topUp(amountLkr: 0).success, isFalse);
+        expect(wallet.topUp(amountLkr: -500).success, isFalse);
+        expect(wallet.topUp(amountLkr: 50).success, isFalse);
+        expect(wallet.topUp(amountLkr: 600000).success, isFalse);
+        expect(wallet.balanceLkr, 0);
 
-      // Valid top-up
-      final ok = wallet.topUp(amountLkr: 1500, idempotencyKey: 'topup_1');
-      expect(ok.success, isTrue);
-      expect(wallet.balanceLkr, 1500);
-      expect(wallet.transactions, hasLength(1));
+        // Valid top-up
+        final ok = wallet.topUp(amountLkr: 1500, idempotencyKey: 'topup_1');
+        expect(ok.success, isTrue);
+        expect(wallet.balanceLkr, 1500);
+        expect(wallet.transactions, hasLength(1));
 
-      // Duplicate top-up rejected
-      final dup = wallet.topUp(amountLkr: 1500, idempotencyKey: 'topup_1');
-      expect(dup.success, isFalse);
-      expect(dup.duplicateRejected, isTrue);
-      expect(wallet.balanceLkr, 1500);
-    });
+        // Duplicate top-up rejected
+        final dup = wallet.topUp(amountLkr: 1500, idempotencyKey: 'topup_1');
+        expect(dup.success, isFalse);
+        expect(dup.duplicateRejected, isTrue);
+        expect(wallet.balanceLkr, 1500);
+      },
+    );
 
     test('enforces first 3 commission-free bookings, ignores pending/rejected, and charges 10% on 4th+', () {
       final wallet = DemoWalletService.instance;
@@ -198,48 +191,58 @@ void main() {
   });
 
   group('RealEarningsApiService HTTP & Error Handling Tests', () {
-    test('fetches and parses earnings summary and settlements with Bearer token',
-        () async {
-      final captured = <http.Request>[];
-      final client = MockClient((request) async {
-        captured.add(request);
-        if (request.url.path.endsWith('/earnings/summary')) {
-          return http.Response(jsonEncode(_sampleDashboardSummaryJson()), 200);
-        }
-        return http.Response(jsonEncode(_sampleSettlementPageJson()), 200);
-      });
+    test(
+      'fetches and parses wallet and transactions with Bearer token',
+      () async {
+        final captured = <http.Request>[];
+        final client = MockClient((request) async {
+          captured.add(request);
+          if (request.url.path.endsWith('/provider/wallet')) {
+            return http.Response(jsonEncode(_sampleWalletJson()), 200);
+          }
+          return http.Response(
+            jsonEncode(_sampleWalletTransactionsJson()),
+            200,
+          );
+        });
 
-      final api = RealEarningsApiService(client: client);
-      final summary = await api.getProviderEarningsSummary('real-provider-jwt');
-      final settlements = await api.getProviderSettlements('real-provider-jwt');
+        final api = RealEarningsApiService(client: client);
+        final summary = await api.getWallet('real-provider-jwt');
+        final settlements = await api.getTransactions('real-provider-jwt');
 
-      expect(captured[0].url.toString(), ApiConstants.providerEarningsSummaryEndpoint);
-      expect(captured[0].headers['Authorization'], 'Bearer real-provider-jwt');
-      expect(summary.grossEarnings, 45000.0);
-      expect(summary.platformCommission, 4500.0);
-      expect(summary.netEarnings, 40500.0);
-      expect(settlements.items, hasLength(1));
-      expect(settlements.items.first.netPayable, 22500.0);
-    });
+        expect(captured[0].url.toString(), ApiConstants.providerWalletEndpoint);
+        expect(captured[1].url.path, '/api/v1/provider/wallet/transactions');
+        expect(captured[1].url.queryParameters['page_size'], '20');
+        expect(
+          captured[0].headers['Authorization'],
+          'Bearer real-provider-jwt',
+        );
+        expect(summary.totalTopUps, 45000.0);
+        expect(summary.netCommissionPaid, 4500.0);
+        expect(summary.balance, 40500.0);
+        expect(settlements.items, hasLength(1));
+        expect(settlements.items.first.amount, 22500.0);
+      },
+    );
 
-    test('rejects demo- tokens and handles 401, 403, 503, timeout, and SocketException',
-        () async {
+    test('rejects demo- tokens and handles 401, 403, 503, timeout, and SocketException', () async {
       final api = RealEarningsApiService(
         client: MockClient((_) async => http.Response('{}', 200)),
       );
       expect(
-        () => api.getProviderEarningsSummary('demo-vendor-token'),
+        () => api.getWallet('demo-vendor-token'),
         throwsA(isA<ApiError>().having((e) => e.statusCode, 'status', 401)),
       );
 
       for (final code in [401, 403, 404, 422, 429, 503]) {
         final errApi = RealEarningsApiService(
           client: MockClient(
-            (_) async => http.Response(jsonEncode({'detail': 'Err $code'}), code),
+            (_) async =>
+                http.Response(jsonEncode({'detail': 'Err $code'}), code),
           ),
         );
         expect(
-          () => errApi.getProviderEarningsSummary('real-jwt'),
+          () => errApi.getWallet('real-jwt'),
           throwsA(isA<ApiError>().having((e) => e.statusCode, 'status', code)),
         );
       }
@@ -248,7 +251,7 @@ void main() {
         client: MockClient((_) async => throw TimeoutException('timeout')),
       );
       expect(
-        () => timeoutApi.getProviderSettlements('real-jwt'),
+        () => timeoutApi.getTransactions('real-jwt'),
         throwsA(isA<ApiError>().having((e) => e.code, 'code', 'TIMEOUT')),
       );
 
@@ -256,7 +259,7 @@ void main() {
         client: MockClient((_) async => throw const SocketException('offline')),
       );
       expect(
-        () => offlineApi.getProviderSettlements('real-jwt'),
+        () => offlineApi.getTransactions('real-jwt'),
         throwsA(isA<ApiError>().having((e) => e.code, 'code', 'NETWORK_ERROR')),
       );
     });
@@ -283,7 +286,9 @@ void main() {
         expect(find.text('0 of 3 free used'), findsOneWidget);
 
         // Simulate 3 free bookings
-        final simBtn = find.byKey(const Key('demo_wallet_simulate_booking_btn'));
+        final simBtn = find.byKey(
+          const Key('demo_wallet_simulate_booking_btn'),
+        );
         for (var i = 0; i < 3; i++) {
           await tester.tap(simBtn);
           await tester.pumpAndSettle();
@@ -323,17 +328,20 @@ void main() {
     );
 
     testWidgets(
-      'Real Provider Mode: Displays server earnings & settlements and states wallet balance unavailable on 360x800',
+      'Real Provider Mode: Displays server wallet and transactions on 360x800',
       (tester) async {
         tester.view.physicalSize = const Size(360, 800);
         tester.view.devicePixelRatio = 1.0;
         addTearDown(tester.view.resetPhysicalSize);
 
         final client = MockClient((request) async {
-          if (request.url.path.endsWith('/earnings/summary')) {
-            return http.Response(jsonEncode(_sampleDashboardSummaryJson()), 200);
+          if (request.url.path.endsWith('/provider/wallet')) {
+            return http.Response(jsonEncode(_sampleWalletJson()), 200);
           }
-          return http.Response(jsonEncode(_sampleSettlementPageJson()), 200);
+          return http.Response(
+            jsonEncode(_sampleWalletTransactionsJson()),
+            200,
+          );
         });
 
         await tester.pumpWidget(
@@ -347,19 +355,20 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(
-          find.byKey(const Key('real_wallet_unavailable_banner')),
-          findsOneWidget,
-        );
+        expect(find.text('Wallet Balance (LKR)'), findsOneWidget);
         expect(find.byKey(const Key('demo_wallet_section')), findsNothing);
         expect(find.text('LKR 40500.00'), findsOneWidget);
-        expect(find.byKey(const Key('real_settlements_list')), findsOneWidget);
+        expect(
+          find.byKey(const Key('real_wallet_transactions')),
+          findsOneWidget,
+        );
         expect(tester.takeException(), isNull);
       },
     );
 
-    testWidgets('Navigates from Vendor More -> Earnings & Payments cleanly',
-        (tester) async {
+    testWidgets('Navigates from Vendor More -> Earnings & Payments cleanly', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(360, 800);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -381,4 +390,3 @@ void main() {
     });
   });
 }
-

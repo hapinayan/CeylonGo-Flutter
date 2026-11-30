@@ -188,8 +188,8 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
                             _useRealApi && _dashboard != null
                                 ? '${_dashboard!.providerType} • ${_dashboard!.district}'
                                 : vendor.isDemoSession
-                                    ? '${vendor.category.label} • ${vendor.location} (Demo Mode)'
-                                    : '${vendor.category.label} • ${vendor.location}',
+                                ? '${vendor.category.label} • ${vendor.location} (Demo Mode)'
+                                : '${vendor.category.label} • ${vendor.location}',
                             style: const TextStyle(
                               fontFamily: 'Inter',
                               fontSize: 12.5,
@@ -233,7 +233,9 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
                       ),
                     ),
                   ),
-                ] else if (_useRealApi && _apiError != null && _dashboard == null) ...[
+                ] else if (_useRealApi &&
+                    _apiError != null &&
+                    _dashboard == null) ...[
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 24),
                     child: Column(
@@ -249,60 +251,70 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
                     ),
                   ),
                 ] else ...[
-                // 2x2 KPI Cards
-                Row(
-                  children: [
-                    Expanded(
-                      child: _MetricCard(
-                        label: 'Total Listings',
-                        value: _useRealApi && _dashboard != null
-                            ? '${_dashboard!.listings.total}'
-                            : '${_service.totalListingsCount}',
-                        icon: Icons.storefront_outlined,
-                        accentColor: const Color(0xFF0A4DF5),
+                  // 2x2 KPI Cards
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _MetricCard(
+                          label: 'Total Listings',
+                          value: _useRealApi && _dashboard != null
+                              ? '${_dashboard!.listings.total}'
+                              : '${_service.totalListingsCount}',
+                          icon: Icons.storefront_outlined,
+                          accentColor: const Color(0xFF0A4DF5),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _MetricCard(
-                        label: 'Active Listings',
-                        value: _useRealApi && _dashboard != null
-                            ? '${_dashboard!.listings.active}'
-                            : '${_service.activeListingsCount}',
-                        icon: Icons.check_circle_outline_rounded,
-                        accentColor: const Color(0xFF16A34A),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _MetricCard(
+                          label: 'Active Listings',
+                          value: _useRealApi && _dashboard != null
+                              ? '${_dashboard!.listings.active}'
+                              : '${_service.activeListingsCount}',
+                          icon: Icons.check_circle_outline_rounded,
+                          accentColor: const Color(0xFF16A34A),
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _MetricCard(
-                        label: 'Total Booking Requests',
-                        value: _useRealApi && _dashboard != null
-                            ? '${_dashboard!.bookings.total}'
-                            : '${_service.totalBookingsCount}',
-                        icon: Icons.event_note_outlined,
-                        accentColor: AppTheme.primaryNavy,
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _MetricCard(
+                          label: 'Total Booking Requests',
+                          value: _useRealApi && _dashboard != null
+                              ? '${_dashboard!.bookings.total}'
+                              : '${_service.totalBookingsCount}',
+                          icon: Icons.event_note_outlined,
+                          accentColor: AppTheme.primaryNavy,
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _MetricCard(
-                        label: 'Pending Bookings',
-                        value: _useRealApi && _dashboard != null
-                            ? '${_dashboard!.bookings.pending}'
-                            : '${_service.pendingBookingsCount}',
-                        icon: Icons.hourglass_top_rounded,
-                        accentColor: const Color(0xFFEA580C),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _MetricCard(
+                          label: 'Pending Bookings',
+                          value: _useRealApi && _dashboard != null
+                              ? '${_dashboard!.bookings.pending}'
+                              : '${_service.pendingBookingsCount}',
+                          icon: Icons.hourglass_top_rounded,
+                          accentColor: const Color(0xFFEA580C),
+                        ),
                       ),
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
                 ],
                 const SizedBox(height: 22),
+
+                if (_useRealApi && _dashboard?.walletBalance != null)
+                  ListTile(
+                    leading: const Icon(Icons.account_balance_wallet_outlined),
+                    title: const Text('Wallet balance'),
+                    subtitle: Text(
+                      'LKR ${_dashboard!.walletBalance!.toStringAsFixed(2)}',
+                    ),
+                    onTap: () => _navigateAndRefresh('/vendor/earnings'),
+                  ),
 
                 // Recent Booking Requests
                 Row(
@@ -324,7 +336,8 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
                     const SizedBox(width: 8),
                     InkWell(
                       key: const Key('vendor_view_all_bookings'),
-                      onTap: widget.onOpenBookings ??
+                      onTap:
+                          widget.onOpenBookings ??
                           () => _navigateAndRefresh('/vendor/bookings'),
                       child: const Text(
                         'View all →',
@@ -401,90 +414,92 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
                         ),
                       ),
                     ),
-                ] else ...recentBookings.map((booking) {
-                  final matchedListing = _findListingForBooking(booking);
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: GestureDetector(
-                      onTap: widget.onOpenBookings ??
-                          () => _navigateAndRefresh('/vendor/bookings'),
-                      child: Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: const Color(0xFFDBEAFE)),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withAlpha(8),
-                              blurRadius: 8,
-                              offset: const Offset(0, 2),
-                            ),
-                          ],
-                        ),
-                        child: Row(
-                          children: [
-                            SizedBox(
-                              width: 54,
-                              height: 54,
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(10),
-                                child: VendorListingImage(
-                                  photo: matchedListing?.coverPhoto,
-                                  fallbackImageUrl:
-                                      matchedListing?.imageUrl ?? '',
-                                  fallbackIcon: Icons.calendar_today_outlined,
+                ] else
+                  ...recentBookings.map((booking) {
+                    final matchedListing = _findListingForBooking(booking);
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: GestureDetector(
+                        onTap:
+                            widget.onOpenBookings ??
+                            () => _navigateAndRefresh('/vendor/bookings'),
+                        child: Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: const Color(0xFFDBEAFE)),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withAlpha(8),
+                                blurRadius: 8,
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          child: Row(
+                            children: [
+                              SizedBox(
+                                width: 54,
+                                height: 54,
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(10),
+                                  child: VendorListingImage(
+                                    photo: matchedListing?.coverPhoto,
+                                    fallbackImageUrl:
+                                        matchedListing?.imageUrl ?? '',
+                                    fallbackIcon: Icons.calendar_today_outlined,
+                                  ),
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    booking.listingTitle,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontFamily: 'Inter',
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppTheme.primaryNavy,
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      booking.listingTitle,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontFamily: 'Inter',
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppTheme.primaryNavy,
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    '${booking.customerName} • ${booking.dateRange}',
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontFamily: 'Inter',
-                                      fontSize: 12,
-                                      color: Color(0xFF475569),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      '${booking.customerName} • ${booking.dateRange}',
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontFamily: 'Inter',
+                                        fontSize: 12,
+                                        color: Color(0xFF475569),
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    _formatLkr(booking.totalLkr),
-                                    style: const TextStyle(
-                                      fontFamily: 'Inter',
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: Color(0xFF0A4DF5),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      _formatLkr(booking.totalLkr),
+                                      style: const TextStyle(
+                                        fontFamily: 'Inter',
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: Color(0xFF0A4DF5),
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
-                            ),
-                            const SizedBox(width: 8),
-                            _StatusPill(status: booking.status),
-                          ],
+                              const SizedBox(width: 8),
+                              _StatusPill(status: booking.status),
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                  );
-                }),
+                    );
+                  }),
               ],
             ),
           ),

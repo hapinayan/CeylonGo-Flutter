@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 
 import '../../../core/constants/api_constants.dart';
+import '../../../core/utils/uuid_generator.dart';
 import '../../../core/services/secure_storage_service.dart';
 import '../../auth/models/api_error.dart';
 import '../models/activity_models.dart';
@@ -27,13 +28,15 @@ class ActivityApiService {
     http.Client? client,
     SecureStorageService? storageService,
     this.timeoutDuration = const Duration(seconds: 20),
-  })  : _client = client ?? http.Client(),
-        _storageService = storageService ?? SecureStorageService();
+  }) : _client = client ?? http.Client(),
+       _storageService = storageService ?? SecureStorageService();
 
   Future<List<ActivitySlotAvailabilityModel>> getPublicActivitySlots(
     int activityId,
   ) async {
-    final uri = Uri.parse(ApiConstants.activitySlotsEndpoint(activityId));
+    final uri = Uri.parse(
+      '${ApiConstants.activitiesEndpoint}/$activityId/availability',
+    );
     final decoded = await _send(
       () => _client
           .get(uri, headers: ApiConstants.defaultHeaders)
@@ -47,9 +50,10 @@ class ActivityApiService {
       return decoded
           .whereType<Map>()
           .map(
-            (e) => ActivitySlotAvailabilityModel.fromJson(
-              Map<String, dynamic>.from(e),
-            ),
+            (e) => ActivitySlotAvailabilityModel.fromJson({
+              ...Map<String, dynamic>.from(e),
+              'activity_id': activityId,
+            }),
           )
           .toList();
     } on FormatException {
@@ -94,13 +98,29 @@ class ActivityApiService {
     ActivityBookingCreatePayload payload,
   ) async {
     final token = await _requireTravelerToken();
-    final uri = Uri.parse(ApiConstants.activityBookingsEndpoint);
+    final uri = Uri.parse(ApiConstants.bookingsEndpoint);
+    if (payload.listingId == null ||
+        payload.startsAt == null ||
+        payload.endsAt == null) {
+      throw const ApiError(
+        statusCode: 422,
+        code: 'INVALID_SLOT',
+        message: 'Select an available activity slot.',
+      );
+    }
     final decoded = await _send(
       () => _client
           .post(
             uri,
             headers: ApiConstants.authHeaders(token),
-            body: jsonEncode(payload.toJson()),
+            body: jsonEncode({
+              'listing_id': payload.listingId,
+              'slot_id': payload.activitySlotId,
+              'starts_at': payload.startsAt,
+              'ends_at': payload.endsAt,
+              'quantity': payload.participants,
+              'request_key': payload.requestKey ?? UuidGenerator.v4(),
+            }),
           )
           .timeout(timeoutDuration),
       expectedStatuses: const {201},
@@ -109,7 +129,33 @@ class ActivityApiService {
       throw _invalidResponseError();
     }
     try {
-      return ActivityBookingModel.fromJson(decoded);
+      final online = payload.paymentMethod == 'online';
+      final paymentUri = Uri.parse(
+        online
+            ? ApiConstants.simulatedPaymentEndpoint
+            : ApiConstants.atLocationPaymentEndpoint,
+      );
+      final payment = await _send(
+        () => _client
+            .post(
+              paymentUri,
+              headers: ApiConstants.authHeaders(token),
+              body: jsonEncode({
+                'booking_id': decoded['id'],
+                'request_key': payload.paymentKey ?? UuidGenerator.v4(),
+                if (online) 'attempt_no': 1,
+                if (online) 'simulate_outcome': 'success',
+              }),
+            )
+            .timeout(timeoutDuration),
+        expectedStatuses: const {200},
+      );
+      if (payment is! Map<String, dynamic>) throw _invalidResponseError();
+      return ActivityBookingModel.fromJson({
+        ...decoded,
+        'payment_status': payment['status'],
+        'payment_method': payment['method'],
+      });
     } on FormatException {
       throw _invalidResponseError();
     }
@@ -117,7 +163,8 @@ class ActivityApiService {
 
   Future<List<ActivityBookingModel>> getMyBookings() async {
     final token = await _requireTravelerToken();
-    final uri = Uri.parse(ApiConstants.myActivityBookingsEndpoint);
+    final uri = Uri.parse(ApiConstants.myBookingsEndpoint)
+        .replace(queryParameters: {'category': 'adventure'});
     final decoded = await _send(
       () => _client
           .get(uri, headers: ApiConstants.authHeaders(token))
@@ -152,13 +199,16 @@ class ActivityApiService {
       );
     }
     final token = await _requireTravelerToken();
-    final uri = Uri.parse(ApiConstants.cancelActivityBookingEndpoint(bookingId));
+    final uri = Uri.parse('${ApiConstants.bookingsEndpoint}/$bookingId/status');
     final decoded = await _send(
       () => _client
-          .post(
+          .patch(
             uri,
             headers: ApiConstants.authHeaders(token),
-            body: jsonEncode({'reason': cleanedReason}),
+            body: jsonEncode({
+              'to_status': 'cancelled',
+              'reason': cleanedReason,
+            }),
           )
           .timeout(timeoutDuration),
       expectedStatuses: const {200},
@@ -183,8 +233,9 @@ class ActivityApiService {
       if (expectedStatuses.contains(response.statusCode)) {
         return decoded;
       }
-      final errMap =
-          decoded is Map<String, dynamic> ? decoded : <String, dynamic>{};
+      final errMap = decoded is Map<String, dynamic>
+          ? decoded
+          : <String, dynamic>{};
       throw ApiError.fromJson(response.statusCode, errMap);
     } on ApiError {
       rethrow;
@@ -209,8 +260,8 @@ class ActivityApiService {
   }
 
   ApiError _invalidResponseError() => const ApiError(
-        statusCode: 500,
-        code: 'MALFORMED_RESPONSE',
-        message: 'Unexpected response format from CeylonGo server.',
-      );
+    statusCode: 500,
+    code: 'MALFORMED_RESPONSE',
+    message: 'Unexpected response format from CeylonGo server.',
+  );
 }

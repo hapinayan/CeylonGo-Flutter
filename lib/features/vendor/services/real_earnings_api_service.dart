@@ -8,13 +8,7 @@ import '../../../core/constants/api_constants.dart';
 import '../../auth/models/api_error.dart';
 import '../models/wallet_commission_models.dart';
 
-/// Read-only HTTP client for verified CeylonGo FastAPI provider earnings &
-/// settlement endpoints:
-/// - `GET /api/v1/providers/me/earnings/summary`
-/// - `GET /api/v1/providers/me/settlements`
-/// - `GET /api/v1/payments/provider/earnings`
-///
-/// Security: Never logs JWT tokens or financial figures.
+/// Read-only client for the provider wallet and its transaction history.
 class RealEarningsApiService {
   final http.Client _client;
   final Duration timeoutDuration;
@@ -24,35 +18,19 @@ class RealEarningsApiService {
     this.timeoutDuration = const Duration(seconds: 15),
   }) : _client = client ?? http.Client();
 
-  Future<RealProviderEarningsSummary> getProviderEarningsSummary(
-    String accessToken,
-  ) async {
+  Future<ProviderWalletSummary> getWallet(String accessToken) async {
     _ensureToken(accessToken);
-    final uri = Uri.parse(ApiConstants.providerEarningsSummaryEndpoint);
+    final uri = Uri.parse(ApiConstants.providerWalletEndpoint);
     final data = await _getJson(uri, accessToken);
     try {
-      return RealProviderEarningsSummary.fromProviderDashboardJson(data);
+      return ProviderWalletSummary.fromJson(data);
     } on FormatException {
       throw _invalidResponseError();
     }
   }
 
-  Future<RealProviderEarningsSummary> getHomestayPaymentsEarnings(
-    String accessToken,
-  ) async {
-    _ensureToken(accessToken);
-    final uri = Uri.parse(ApiConstants.paymentsProviderEarningsEndpoint);
-    final data = await _getJson(uri, accessToken);
-    try {
-      return RealProviderEarningsSummary.fromPaymentsProviderJson(data);
-    } on FormatException {
-      throw _invalidResponseError();
-    }
-  }
-
-  Future<RealProviderSettlementPage> getProviderSettlements(
+  Future<ProviderWalletTransactionPage> getTransactions(
     String accessToken, {
-    String? status,
     int page = 1,
     int pageSize = 20,
   }) async {
@@ -60,16 +38,46 @@ class RealEarningsApiService {
     final params = <String, String>{
       'page': page.toString(),
       'page_size': pageSize.toString(),
-      if (status != null && status.trim().isNotEmpty) 'status': status.trim(),
     };
-    final uri = Uri.parse(ApiConstants.providerSettlementsEndpoint).replace(
-      queryParameters: params,
-    );
+    final uri = Uri.parse(ApiConstants.providerWalletTransactionsEndpoint)
+        .replace(queryParameters: params);
     final data = await _getJson(uri, accessToken);
     try {
-      return RealProviderSettlementPage.fromJson(data);
+      return ProviderWalletTransactionPage.fromJson(data);
     } on FormatException {
       throw _invalidResponseError();
+    }
+  }
+
+  Future<void> simulateTopUp(
+    String token,
+    String amount,
+    String requestKey,
+  ) async {
+    _ensureToken(token);
+    try {
+      final response = await _client
+          .post(
+            Uri.parse('${ApiConstants.providerWalletEndpoint}/top-up'),
+            headers: ApiConstants.authHeaders(token),
+            body: jsonEncode({
+              'amount': amount,
+              'request_key': requestKey,
+              'simulate_outcome': 'success',
+            }),
+          )
+          .timeout(timeoutDuration);
+      final data = _decodeJsonMap(response.body) ?? const <String, dynamic>{};
+      if (response.statusCode != 200) {
+        throw _parseApiError(response.statusCode, data);
+      }
+      if (data['success'] != true) throw _invalidResponseError();
+    } on TimeoutException {
+      throw ApiError.timeout();
+    } on SocketException {
+      throw ApiError.network();
+    } on http.ClientException {
+      throw ApiError.network();
     }
   }
 
@@ -101,7 +109,7 @@ class RealEarningsApiService {
       throw const ApiError(
         statusCode: 401,
         code: 'UNAUTHORIZED',
-        message: 'Sign in with a verified Provider account to view real earnings.',
+        message: 'Sign in with a verified Provider account to view the wallet.',
       );
     }
   }
@@ -122,7 +130,7 @@ class RealEarningsApiService {
     return const ApiError(
       statusCode: 502,
       code: 'INVALID_RESPONSE',
-      message: 'Received an unexpected earnings response. Please try again.',
+      message: 'Received an unexpected wallet response. Please try again.',
     );
   }
 
@@ -167,16 +175,15 @@ class RealEarningsApiService {
       case 401:
         return 'Session expired. Please sign in again.';
       case 403:
-        return 'Your provider account is not authorized to view earnings yet.';
+        return 'Your provider account is not authorized to view the wallet yet.';
       case 404:
-        return 'Earnings or settlement data was not found.';
+        return 'Wallet data was not found.';
       case 422:
-        return 'Invalid earnings query parameters.';
+        return 'Invalid wallet query parameters.';
       case 429:
         return 'Too many requests. Please wait before retrying.';
       default:
-        return 'Unable to load earnings right now ($status).';
+        return 'Unable to load the wallet right now ($status).';
     }
   }
 }
-

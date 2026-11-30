@@ -1,20 +1,10 @@
-// Strongly typed models for CeylonGo FastAPI Interactive Map endpoints:
-// - `GET /api/v1/map/locations`
-// - `GET /api/v1/map/nearby`
-// - `GET /api/v1/map/search`
-// - `GET /api/v1/map/categories`
-// - `POST /api/v1/map/route`
-
 import 'package:latlong2/latlong.dart';
 
 class MapCoordinates {
   final double latitude;
   final double longitude;
 
-  const MapCoordinates({
-    required this.latitude,
-    required this.longitude,
-  });
+  const MapCoordinates({required this.latitude, required this.longitude});
 
   static bool isValidLatLon(double? lat, double? lon) {
     if (lat == null || lon == null) return false;
@@ -25,9 +15,9 @@ class MapCoordinates {
   LatLng toLatLng() => LatLng(latitude, longitude);
 
   Map<String, dynamic> toJson() => {
-        'latitude': latitude,
-        'longitude': longitude,
-      };
+    'latitude': latitude,
+    'longitude': longitude,
+  };
 
   factory MapCoordinates.fromJson(Map<String, dynamic> json) {
     final lat = _asDouble(json['latitude']);
@@ -65,7 +55,8 @@ class MapBounds {
   bool get isValid =>
       MapCoordinates.isValidLatLon(south, west) &&
       MapCoordinates.isValidLatLon(north, east) &&
-      south <= north;
+      south < north &&
+      west < east;
 }
 
 class MapCategoryItem {
@@ -379,7 +370,8 @@ class MapRouteResponse {
       distanceM: distanceM,
       distanceKm: _asDouble(json['distance_km']) ?? (distanceM / 1000.0),
       durationSeconds: durationS,
-      durationMinutes: _asDouble(json['duration_minutes']) ?? (durationS / 60.0),
+      durationMinutes:
+          _asDouble(json['duration_minutes']) ?? (durationS / 60.0),
       instructions: instructions,
       attribution: attribution,
     );
@@ -433,4 +425,3 @@ String? _asNonEmptyString(dynamic value) {
   }
   return null;
 }
-

@@ -1,3 +1,4 @@
+import '../../../core/constants/api_constants.dart';
 import '../../auth/models/user_model.dart';
 
 /// Strongly-typed user summary returned by `POST /api/v1/providers/login`.
@@ -149,16 +150,16 @@ class ProviderProfile {
       secondaryPhone: _nullableTrimmed(json['secondary_phone']),
       district: (json['district'] as String?) ?? '',
       description: _nullableTrimmed(json['description']),
-      businessRegistrationNumber:
-          _nullableTrimmed(json['business_registration_number']),
+      businessRegistrationNumber: _nullableTrimmed(
+        json['business_registration_number'],
+      ),
       approvalStatus: (json['approval_status'] as String?) ?? '',
       businessProvince: _nullableTrimmed(json['business_province']),
       businessDistrict: _nullableTrimmed(json['business_district']),
       businessCity: _nullableTrimmed(json['business_city']),
       businessLandmark: _nullableTrimmed(json['business_landmark']),
       businessPostalCode: _nullableTrimmed(json['business_postal_code']),
-      createdAt:
-          rawCreatedAt != null ? DateTime.tryParse(rawCreatedAt) : null,
+      createdAt: rawCreatedAt != null ? DateTime.tryParse(rawCreatedAt) : null,
     );
   }
 
@@ -436,13 +437,13 @@ class ProviderNotificationListModel {
     final rawItems = json['items'];
     final items = rawItems is List
         ? rawItems
-            .whereType<Map>()
-            .map(
-              (e) => ProviderNotificationItemModel.fromJson(
-                Map<String, dynamic>.from(e),
-              ),
-            )
-            .toList()
+              .whereType<Map>()
+              .map(
+                (e) => ProviderNotificationItemModel.fromJson(
+                  Map<String, dynamic>.from(e),
+                ),
+              )
+              .toList()
         : const <ProviderNotificationItemModel>[];
     return ProviderNotificationListModel(
       items: items,
@@ -519,13 +520,13 @@ class ProviderRecentBookingModel {
   });
 
   factory ProviderRecentBookingModel.fromJson(Map<String, dynamic> json) {
-    final rawPrice = json['total_price'];
+    final rawPrice = json['total_amount'] ?? json['total_price'];
     final parsedPrice = rawPrice is num
         ? rawPrice.toDouble()
         : double.tryParse(rawPrice?.toString() ?? '');
     return ProviderRecentBookingModel(
       id: _parseInt(json['id']),
-      bookingDate: _nullableTrimmed(json['booking_date']),
+      bookingDate: _nullableTrimmed(json['starts_at'] ?? json['booking_date']),
       customerName: _nullableTrimmed(json['customer_name']),
       status: (json['status'] as String?) ?? 'pending',
       totalPrice: parsedPrice,
@@ -535,6 +536,7 @@ class ProviderRecentBookingModel {
 }
 
 class ProviderSharedDashboardModel {
+  final double? walletBalance;
   final String businessName;
   final String providerType;
   final String district;
@@ -543,6 +545,7 @@ class ProviderSharedDashboardModel {
   final List<ProviderRecentBookingModel> recentBookings;
 
   const ProviderSharedDashboardModel({
+    this.walletBalance,
     required this.businessName,
     required this.providerType,
     required this.district,
@@ -564,20 +567,39 @@ class ProviderSharedDashboardModel {
     final rawRecent = json['recent_bookings'];
     final recent = rawRecent is List
         ? rawRecent
-            .whereType<Map>()
-            .map(
-              (e) => ProviderRecentBookingModel.fromJson(
-                Map<String, dynamic>.from(e),
-              ),
-            )
-            .toList()
+              .whereType<Map>()
+              .map(
+                (e) => ProviderRecentBookingModel.fromJson(
+                  Map<String, dynamic>.from(e),
+                ),
+              )
+              .toList()
         : const <ProviderRecentBookingModel>[];
     return ProviderSharedDashboardModel(
+      walletBalance: double.tryParse('${json['wallet_balance']}'),
       businessName: (provider['business_name'] as String?) ?? 'Provider',
       providerType: (provider['provider_type'] as String?) ?? '',
       district: (provider['district'] as String?) ?? 'Sri Lanka',
-      listings: ProviderListingMetricsModel.fromJson(listings),
-      bookings: ProviderBookingMetricsModel.fromJson(bookings),
+      listings: ProviderListingMetricsModel.fromJson(
+        json.containsKey('total_services')
+            ? {
+                'total': json['total_services'],
+                'active': json['published_services'],
+                'pending': json['pending_verification_services'],
+              }
+            : listings,
+      ),
+      bookings: ProviderBookingMetricsModel.fromJson(
+        json.containsKey('total_bookings')
+            ? {
+                'total': json['total_bookings'],
+                'pending': json['pending_bookings'],
+                'confirmed': json['confirmed_bookings'],
+                'completed': json['completed_bookings'],
+                'cancelled': json['cancelled_bookings'],
+              }
+            : bookings,
+      ),
       recentBookings: recent,
     );
   }
@@ -613,29 +635,45 @@ class ProviderRealBookingModel {
   });
 
   factory ProviderRealBookingModel.fromJson(Map<String, dynamic> json) {
-    final rawPrice = json['total_price'];
+    final rawPrice = json['total_amount'] ?? json['total_price'];
     final price = rawPrice is num
         ? rawPrice.toDouble()
         : (double.tryParse(rawPrice?.toString() ?? '') ?? 0.0);
     final rawActions = json['actions'];
+    final payments = json['payments'];
+    final payment = payments is List && payments.isNotEmpty
+        ? payments.last
+        : null;
     final actions = rawActions is List
         ? rawActions.map((e) => e.toString().toLowerCase()).toList()
-        : const <String>[];
+        : switch (json['status']) {
+            'pending' => [
+              if (payment is Map && payment['status'] != 'demo_failed')
+                'accept',
+              'reject',
+            ],
+            'confirmed' => ['cancel'],
+            _ => const <String>[],
+          };
     return ProviderRealBookingModel(
       id: _parseInt(json['id']),
       listingId: _parseInt(json['listing_id']),
       title: (json['title'] as String?) ?? 'Booking #${_parseInt(json['id'])}',
       status: (json['status'] as String?) ?? 'pending',
-      paymentStatus: _nullableTrimmed(json['payment_status']),
+      paymentStatus: _nullableTrimmed(
+        payment is Map ? payment['status'] : json['payment_status'],
+      ),
       totalPrice: price,
       currency: (json['currency'] as String?) ?? 'LKR',
-      starts: _nullableTrimmed(json['starts']),
-      ends: _nullableTrimmed(json['ends']),
+      starts: _nullableTrimmed(json['starts_at'] ?? json['starts']),
+      ends: _nullableTrimmed(json['ends_at'] ?? json['ends']),
       createdAt: json['created_at'] is String
           ? DateTime.tryParse(json['created_at'] as String)
           : null,
       actions: actions,
-      paymentMethod: _nullableTrimmed(json['payment_method']),
+      paymentMethod: _nullableTrimmed(
+        payment is Map ? payment['method'] : json['payment_method'],
+      ),
     );
   }
 }
@@ -657,13 +695,13 @@ class ProviderRealBookingPageModel {
     final rawItems = json['items'];
     final items = rawItems is List
         ? rawItems
-            .whereType<Map>()
-            .map(
-              (e) => ProviderRealBookingModel.fromJson(
-                Map<String, dynamic>.from(e),
-              ),
-            )
-            .toList()
+              .whereType<Map>()
+              .map(
+                (e) => ProviderRealBookingModel.fromJson(
+                  Map<String, dynamic>.from(e),
+                ),
+              )
+              .toList()
         : const <ProviderRealBookingModel>[];
     return ProviderRealBookingPageModel(
       items: items,
@@ -711,13 +749,13 @@ class ProviderRealBookingDetailModel {
     final rawHistory = json['history'];
     final history = rawHistory is List
         ? rawHistory
-            .whereType<Map>()
-            .map(
-              (e) => ProviderBookingHistoryEntry.fromJson(
-                Map<String, dynamic>.from(e),
-              ),
-            )
-            .toList()
+              .whereType<Map>()
+              .map(
+                (e) => ProviderBookingHistoryEntry.fromJson(
+                  Map<String, dynamic>.from(e),
+                ),
+              )
+              .toList()
         : const <ProviderBookingHistoryEntry>[];
     return ProviderRealBookingDetailModel(
       booking: ProviderRealBookingModel.fromJson(json),
@@ -741,6 +779,22 @@ class ProviderRealImageModel {
     this.isPrimary = false,
     this.displayOrder = 0,
   });
+
+  factory ProviderRealImageModel.fromListingPhoto(
+    int listingId,
+    Map<String, dynamic> json,
+  ) {
+    final id = _parseInt(json['id']);
+    return ProviderRealImageModel(
+      id: id,
+      imageUrl: ApiConstants.resolveMediaUrl(
+        json['image_url'] as String? ??
+            '/api/v1/listings/$listingId/photos/$id',
+      ),
+      caption: _nullableTrimmed(json['alt_text']),
+      displayOrder: _parseInt(json['sort_order']),
+    );
+  }
 
   factory ProviderRealImageModel.fromJson(Map<String, dynamic> json) {
     return ProviderRealImageModel(
@@ -776,27 +830,51 @@ class ProviderRealListingModel {
     this.rawJson = const {},
   });
 
+  factory ProviderRealListingModel.fromMvpJson(Map<String, dynamic> response) {
+    final listing = response['listing'];
+    if (listing is! Map<String, dynamic>) {
+      throw const FormatException('Missing listing in provider response.');
+    }
+    final category = switch (listing['category']) {
+      'adventure' => 'activity',
+      'guide' => 'tour_guide',
+      'bike' || 'bicycle' => 'rental',
+      final String value => value,
+      _ => '',
+    };
+    return ProviderRealListingModel.fromCategoryJson(category, {
+      ...listing,
+      'approval_status': response['verification_status'],
+      'is_published': response['is_published'],
+      'details': response['details'],
+    });
+  }
+
   factory ProviderRealListingModel.fromCategoryJson(
     String category,
     Map<String, dynamic> json,
   ) {
-    final title = _nullableTrimmed(json['title']) ??
+    final title =
+        _nullableTrimmed(json['title']) ??
         _nullableTrimmed(json['vehicle_name']) ??
         _nullableTrimmed(json['business_name']) ??
         _nullableTrimmed(json['full_name']) ??
         'Listing #${_parseInt(json['id'])}';
-    final city = _nullableTrimmed(json['city']) ??
+    final city =
+        _nullableTrimmed(json['city']) ??
         _nullableTrimmed(json['base_city']) ??
         _nullableTrimmed(json['locality']) ??
         _nullableTrimmed(json['location_name']);
-    final district = _nullableTrimmed(json['district']) ??
+    final district =
+        _nullableTrimmed(json['district']) ??
         _nullableTrimmed(json['base_district']);
     final location = [
       ?city,
       if (district != null && district != city) district,
     ].join(', ');
 
-    final rawPrice = json['price_per_day'] ??
+    final rawPrice =
+        json['price_per_day'] ??
         json['daily_rate'] ??
         json['price_per_person'] ??
         json['base_price'] ??
@@ -805,7 +883,8 @@ class ProviderRealListingModel {
         ? rawPrice.toDouble()
         : double.tryParse(rawPrice?.toString() ?? '');
 
-    final status = _nullableTrimmed(json['approval_status']) ??
+    final status =
+        _nullableTrimmed(json['approval_status']) ??
         _nullableTrimmed(json['status']) ??
         (json['is_active'] == false ? 'inactive' : 'active');
 
@@ -817,7 +896,8 @@ class ProviderRealListingModel {
       status: status,
       price: parsedPrice,
       currency: _nullableTrimmed(json['currency']) ?? 'LKR',
-      description: _nullableTrimmed(json['description']) ??
+      description:
+          _nullableTrimmed(json['description']) ??
           _nullableTrimmed(json['bio']),
       rawJson: Map<String, dynamic>.from(json),
     );
@@ -887,13 +967,13 @@ class ProviderRealReviewListModel {
     final rawItems = json['items'];
     final items = rawItems is List
         ? rawItems
-            .whereType<Map>()
-            .map(
-              (e) => ProviderRealReviewItemModel.fromJson(
-                Map<String, dynamic>.from(e),
-              ),
-            )
-            .toList()
+              .whereType<Map>()
+              .map(
+                (e) => ProviderRealReviewItemModel.fromJson(
+                  Map<String, dynamic>.from(e),
+                ),
+              )
+              .toList()
         : const <ProviderRealReviewItemModel>[];
     return ProviderRealReviewListModel(
       items: items,
@@ -940,6 +1020,7 @@ class ProviderRealReviewSummaryModel {
 
 class ProviderRealAvailabilityItemModel {
   final int id;
+  final Map<String, dynamic>? slotPayload;
   final DateTime date;
   final DateTime? endDate;
   final bool isAvailable;
@@ -947,16 +1028,38 @@ class ProviderRealAvailabilityItemModel {
 
   const ProviderRealAvailabilityItemModel({
     required this.id,
+    this.slotPayload,
     required this.date,
     this.endDate,
     required this.isAvailable,
     this.notes,
   });
 
+  factory ProviderRealAvailabilityItemModel.fromMvpSlot(
+    Map<String, dynamic> json,
+  ) {
+    final start = DateTime.parse(json['starts_at'] as String);
+    final end = DateTime.parse(json['ends_at'] as String);
+    final lastDay = end.subtract(const Duration(microseconds: 1));
+    return ProviderRealAvailabilityItemModel(
+      id: _parseInt(json['id']),
+      date: DateTime(start.year, start.month, start.day),
+      endDate: DateTime(lastDay.year, lastDay.month, lastDay.day),
+      isAvailable: json['is_open'] == true,
+      slotPayload: {
+        'unit_id': json['unit_id'],
+        'starts_at': json['starts_at'],
+        'ends_at': json['ends_at'],
+        'capacity': json['capacity'],
+      },
+    );
+  }
+
   factory ProviderRealAvailabilityItemModel.fromTourGuideJson(
     Map<String, dynamic> json,
   ) {
-    final parsed = DateTime.tryParse(json['available_date']?.toString() ?? '') ??
+    final parsed =
+        DateTime.tryParse(json['available_date']?.toString() ?? '') ??
         DateTime.now();
     return ProviderRealAvailabilityItemModel(
       id: _parseInt(json['id']),
@@ -971,16 +1074,16 @@ class ProviderRealAvailabilityItemModel {
   ) {
     final start =
         DateTime.tryParse(json['start_datetime']?.toString() ?? '') ??
-            DateTime.now();
+        DateTime.now();
     final end = DateTime.tryParse(json['end_datetime']?.toString() ?? '');
     return ProviderRealAvailabilityItemModel(
       id: _parseInt(json['id']),
       date: DateTime(start.year, start.month, start.day),
       endDate: end != null ? DateTime(end.year, end.month, end.day) : null,
       isAvailable: json['is_active'] == false,
-      notes: _nullableTrimmed(json['reason']) ??
+      notes:
+          _nullableTrimmed(json['reason']) ??
           _nullableTrimmed(json['block_type']),
     );
   }
 }
-

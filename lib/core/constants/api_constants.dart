@@ -44,11 +44,13 @@ class ApiConstants {
   static String get changePasswordEndpoint => '$apiV1/auth/change-password';
   static String get checkEmailEndpoint => '$apiV1/auth/check-email';
   static String get forgotPasswordEndpoint => '$apiV1/auth/forgot-password';
-  static String get verifyResetTokenEndpoint => '$apiV1/auth/verify-reset-token';
+  static String get verifyResetTokenEndpoint =>
+      '$apiV1/auth/verify-reset-token';
   static String get resetPasswordEndpoint => '$apiV1/auth/reset-password';
 
   static String userAvatarEndpoint(int userId) => '$apiV1/users/$userId/avatar';
-  static String get travelerPreferencesEndpoint => '$apiV1/traveler/preferences';
+  static String get travelerPreferencesEndpoint =>
+      '$apiV1/traveler/preferences';
   static String get travelerNotificationSettingsEndpoint =>
       '$apiV1/traveler/settings/notifications';
   static String get notificationsEndpoint => '$apiV1/notifications';
@@ -97,7 +99,7 @@ class ApiConstants {
   static String get providerDraftEndpoint =>
       '$apiV1/providers/registration/draft';
   static String get providerChangePasswordEndpoint =>
-      '$apiV1/providers/me/change-password';
+      '$apiV1/providers/change-password';
   static String get providerIdentityUploadEndpoint => providerIdentityEndpoint;
   static String get providerPersonalEndpoint =>
       '$apiV1/providers/registration/personal';
@@ -112,7 +114,7 @@ class ApiConstants {
   static String get providerLoginEndpoint => '$apiV1/providers/login';
   static String get providerLogoutEndpoint => '$apiV1/providers/logout';
   static String get providerMeEndpoint => '$apiV1/providers/me';
-  static String get providerDashboardEndpoint => '$apiV1/providers/me/dashboard';
+  static String get providerDashboardEndpoint => '$apiV1/provider/dashboard';
   static String get providerNotificationsEndpoint =>
       '$apiV1/providers/me/notifications';
   static String providerNotificationReadEndpoint(int id) =>
@@ -140,8 +142,7 @@ class ApiConstants {
   static String providerRentalsVehicleImageDeleteEndpoint(
     int vehicleId,
     int imageId,
-  ) =>
-      '$apiV1/provider/rentals/vehicles/$vehicleId/images/$imageId';
+  ) => '$apiV1/provider/rentals/vehicles/$vehicleId/images/$imageId';
   static String get providerArtisanListingsEndpoint =>
       '$apiV1/artisan-listings/me/listings';
   static String get providerArtisanListingCreateEndpoint =>
@@ -153,8 +154,7 @@ class ApiConstants {
   static String providerArtisanListingImageDeleteEndpoint(
     int listingId,
     int imageId,
-  ) =>
-      '$apiV1/artisan-listings/$listingId/images/$imageId';
+  ) => '$apiV1/artisan-listings/$listingId/images/$imageId';
   static String get providerTourGuideMeEndpoint =>
       '$apiV1/provider/tour-guides';
   static String get providerTourGuideImagesEndpoint =>
@@ -173,19 +173,14 @@ class ApiConstants {
   static String providerRentalsVehicleBlockDeleteEndpoint(
     int vehicleId,
     int blockId,
-  ) =>
-      '$apiV1/provider/rentals/vehicles/$vehicleId/blocks/$blockId';
+  ) => '$apiV1/provider/rentals/vehicles/$vehicleId/blocks/$blockId';
   // Weather Endpoints (FastAPI /api/v1/weather)
   static String get weatherLocationsEndpoint => '$apiV1/weather/locations';
   static String get weatherCurrentEndpoint => '$apiV1/weather/current';
   static String get weatherForecastEndpoint => '$apiV1/weather/forecast';
 
   // Interactive Map Endpoints (FastAPI /api/v1/map)
-  static String get mapLocationsEndpoint => '$apiV1/map/locations';
-  static String get mapNearbyEndpoint => '$apiV1/map/nearby';
-  static String get mapSearchEndpoint => '$apiV1/map/search';
-  static String get mapCategoriesEndpoint => '$apiV1/map/categories';
-  static String get mapRouteEndpoint => '$apiV1/map/route';
+  static String get mapMarkersEndpoint => '$apiV1/map/markers';
 
   // Travel Community Endpoints (FastAPI /api/v1/community)
   static String get communityFeedEndpoint => '$apiV1/community/feed';
@@ -224,7 +219,7 @@ class ApiConstants {
   static String homestayPricePreviewEndpoint(int homestayId) =>
       '$apiV1/homestays/$homestayId/price-preview';
   static String get bookingsEndpoint => '$apiV1/bookings';
-  static String get myBookingsEndpoint => '$apiV1/bookings/me';
+  static String get myBookingsEndpoint => '$apiV1/bookings/my';
   static String cancelBookingEndpoint(int bookingId) =>
       '$apiV1/bookings/$bookingId/cancel';
 
@@ -285,7 +280,8 @@ class ApiConstants {
 
   // Eco-Tourism Discovery, Availability & Reservations (Read-Only FastAPI contracts)
   static String get ecoExperiencesEndpoint => '$apiV1/eco-experiences';
-  static String get ecoCategoriesEndpoint => '$apiV1/eco-experiences/categories';
+  static String get ecoCategoriesEndpoint =>
+      '$apiV1/eco-experiences/categories';
   static String get ecoDistrictsEndpoint => '$apiV1/eco-experiences/districts';
   static String ecoExperienceDetailEndpoint(int experienceId) =>
       '$apiV1/eco-experiences/$experienceId';
@@ -297,16 +293,9 @@ class ApiConstants {
       '$apiV1/eco-reservations/$bookingId/cancel';
 
   // Provider Financial & Settlement Endpoints (Read-Only FastAPI contracts)
-  static String get providerEarningsSummaryEndpoint =>
-      '$apiV1/providers/me/earnings/summary';
-  static String get providerSettlementsEndpoint =>
-      '$apiV1/providers/me/settlements';
-  static String get paymentsProviderEarningsEndpoint =>
-      '$apiV1/payments/provider/earnings';
-  static String get paymentsProviderSettlementsEndpoint =>
-      '$apiV1/payments/provider/settlements';
-  static String get tourGuideProviderEarningsEndpoint =>
-      '$apiV1/provider/tour-guides/earnings';
+  static String get providerWalletEndpoint => '$apiV1/provider/wallet';
+  static String get providerWalletTransactionsEndpoint =>
+      '$apiV1/provider/wallet/transactions';
 
   // Standard JSON Headers
   static const Map<String, String> defaultHeaders = {

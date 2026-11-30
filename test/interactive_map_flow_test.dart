@@ -25,20 +25,24 @@ class _FakeLocationService extends ArtisanLocationService {
   @override
   Future<ArtisanLocationResult> getCurrentLocation({
     Duration timeout = const Duration(seconds: 10),
-  }) async =>
-      result;
+  }) async => result;
 }
 
 List<Map<String, dynamic>> _sampleCategoriesJson() => [
-      {'id': 'homestay', 'label': 'Homestays', 'available': true, 'reason': null},
-      {'id': 'artisan', 'label': 'Artisan shops', 'available': true, 'reason': null},
-      {
-        'id': 'tourist_attraction',
-        'label': 'Tourist attractions',
-        'available': false,
-        'reason': 'There is no standalone tourist-attraction catalog.',
-      },
-    ];
+  {'id': 'homestay', 'label': 'Homestays', 'available': true, 'reason': null},
+  {
+    'id': 'artisan',
+    'label': 'Artisan shops',
+    'available': true,
+    'reason': null,
+  },
+  {
+    'id': 'tourist_attraction',
+    'label': 'Tourist attractions',
+    'available': false,
+    'reason': 'There is no standalone tourist-attraction catalog.',
+  },
+];
 
 Map<String, dynamic> _sampleMapPageJson({
   bool empty = false,
@@ -105,28 +109,23 @@ Map<String, dynamic> _sampleMapPageJson({
   };
 }
 
-Map<String, dynamic> _sampleRouteJson() => {
-      'mode': 'driving',
-      'geometry': {
-        'type': 'MultiLineString',
-        'coordinates': [
-          [
-            [79.8612, 6.9271],
-            [80.6337, 7.2906],
-          ],
-        ],
-      },
-      'distance_m': 115000.0,
-      'distance_km': 115.0,
-      'duration_seconds': 9600.0,
-      'duration_minutes': 160.0,
-      'instructions': [
-        {'text': 'Head east toward Kandy', 'distance_m': 115000.0, 'duration_seconds': 9600.0},
-      ],
-      'attribution': [
-        {'label': 'Powered by Geoapify', 'url': 'https://www.geoapify.com/'},
-      ],
-    };
+List<Map<String, dynamic>> _sampleMarkers({bool empty = false}) => [
+  if (!empty)
+    for (final item in _sampleMapPageJson()['items'] as List)
+      if (item is Map && item['listing_id'] != null)
+        {
+          'listing_id': item['listing_id'],
+          'title': item['name'],
+          'category': item['module_type'],
+          'latitude': item['latitude'],
+          'longitude': item['longitude'],
+          'district': item['district'],
+          'display_price': item['price'],
+          'currency': item['currency'],
+          'cover_image_url': item['image_url'],
+          'detail_url': item['detail_path'],
+        },
+];
 
 void main() {
   group('Map Models & Directions URL Tests', () {
@@ -140,7 +139,10 @@ void main() {
 
       // Homestay has no Flutter detail route; Artisan maps to /artisan/business?id=25
       expect(page.items[0].supportedFlutterDetailRoute, isNull);
-      expect(page.items[1].supportedFlutterDetailRoute, '/artisan/business?id=25');
+      expect(
+        page.items[1].supportedFlutterDetailRoute,
+        '/artisan/business?id=25',
+      );
       expect(page.items[1].rating, isNull);
       expect(page.items[1].price, isNull);
     });
@@ -155,96 +157,119 @@ void main() {
       expect(cats[2].reason, contains('standalone'));
     });
 
-    test('constructs Google Maps directions URL with validated coordinates', () {
-      final uri = buildGoogleMapsDirectionsUri(
-        destinationLat: 7.2906,
-        destinationLon: 80.6337,
-        originLat: 6.9271,
-        originLon: 79.8612,
-      );
-      expect(uri.host, 'www.google.com');
-      expect(uri.path, '/maps/dir/');
-      expect(uri.queryParameters['destination'], '7.290600,80.633700');
-      expect(uri.queryParameters['origin'], '6.927100,79.861200');
-      expect(uri.queryParameters['travelmode'], 'driving');
+    test(
+      'constructs Google Maps directions URL with validated coordinates',
+      () {
+        final uri = buildGoogleMapsDirectionsUri(
+          destinationLat: 7.2906,
+          destinationLon: 80.6337,
+          originLat: 6.9271,
+          originLon: 79.8612,
+        );
+        expect(uri.host, 'www.google.com');
+        expect(uri.path, '/maps/dir/');
+        expect(uri.queryParameters['destination'], '7.290600,80.633700');
+        expect(uri.queryParameters['origin'], '6.927100,79.861200');
+        expect(uri.queryParameters['travelmode'], 'driving');
 
-      expect(
-        () => buildGoogleMapsDirectionsUri(
-          destinationLat: 120.0,
-          destinationLon: 80.0,
-        ),
-        throwsFormatException,
-      );
-    });
+        expect(
+          () => buildGoogleMapsDirectionsUri(
+            destinationLat: 120.0,
+            destinationLon: 80.0,
+          ),
+          throwsFormatException,
+        );
+      },
+    );
   });
 
   group('MapApiService HTTP & Error Handling Tests', () {
-    test('sends exact query parameters for locations, search, and nearby', () async {
-      final captured = <Uri>[];
-      final client = MockClient((request) async {
-        captured.add(request.url);
-        return http.Response(jsonEncode(_sampleMapPageJson(distanceType: 'straight_line')), 200);
-      });
+    test(
+      'sends exact query parameters for locations, search, and nearby',
+      () async {
+        final captured = <Uri>[];
+        final client = MockClient((request) async {
+          captured.add(request.url);
+          return http.Response(jsonEncode(_sampleMarkers()), 200);
+        });
 
-      final service = MapApiService(client: client);
-      await service.getLocations(category: 'homestay', page: 2, pageSize: 10);
-      await service.searchLocations(query: '  Kandy  ', category: 'homestay');
-      await service.getNearby(latitude: 7.29, longitude: 80.63, radiusKm: 25);
+        final service = MapApiService(client: client);
+        await service.getLocations(category: 'homestay', page: 2, pageSize: 10);
+        await service.searchLocations(query: '  Kandy  ', category: 'homestay');
+        await service.getNearby(latitude: 7.29, longitude: 80.63, radiusKm: 25);
 
-      expect(captured[0].toString(), startsWith(ApiConstants.mapLocationsEndpoint));
-      expect(captured[0].queryParameters['category'], 'homestay');
-      expect(captured[0].queryParameters['page'], '2');
-      expect(captured[0].queryParameters['page_size'], '10');
+        expect(
+          captured[0].toString(),
+          startsWith(ApiConstants.mapMarkersEndpoint),
+        );
+        expect(captured[0].queryParameters['category'], 'homestay');
+        expect(captured[0].queryParameters['bbox']!.split(','), hasLength(4));
+        expect(captured[0].queryParameters['limit'], '200');
+        expect(captured[1].path, '/api/v1/map/markers');
+        expect(captured[1].queryParameters['q'], 'Kandy');
+        expect(captured[2].path, '/api/v1/map/markers');
+        expect(captured[2].queryParameters['bbox']!.split(','), hasLength(4));
+      },
+    );
 
-      expect(captured[1].toString(), startsWith(ApiConstants.mapSearchEndpoint));
-      expect(captured[1].queryParameters['q'], 'Kandy');
+    test(
+      'handles malformed JSON, TimeoutException, and SocketException',
+      () async {
+        final badJsonService = MapApiService(
+          client: MockClient((_) async => http.Response('{bad', 200)),
+        );
+        expect(
+          () => badJsonService.getLocations(),
+          throwsA(
+            isA<ApiError>().having(
+              (e) => e.code,
+              'code',
+              'map_invalid_response',
+            ),
+          ),
+        );
 
-      expect(captured[2].toString(), startsWith(ApiConstants.mapNearbyEndpoint));
-      expect(captured[2].queryParameters['lat'], '7.29');
-      expect(captured[2].queryParameters['lon'], '80.63');
-      expect(captured[2].queryParameters['radius_km'], '25');
-    });
+        final timeoutService = MapApiService(
+          client: MockClient((_) async => throw TimeoutException('timeout')),
+        );
+        expect(
+          () => timeoutService.getLocations(),
+          throwsA(isA<ApiError>().having((e) => e.code, 'code', 'TIMEOUT')),
+        );
 
-    test('handles malformed JSON, TimeoutException, and SocketException', () async {
-      final badJsonService = MapApiService(
-        client: MockClient((_) async => http.Response('{bad', 200)),
-      );
-      expect(
-        () => badJsonService.getLocations(),
-        throwsA(isA<ApiError>().having((e) => e.code, 'code', 'map_invalid_response')),
-      );
-
-      final timeoutService = MapApiService(
-        client: MockClient((_) async => throw TimeoutException('timeout')),
-      );
-      expect(
-        () => timeoutService.getCategories(),
-        throwsA(isA<ApiError>().having((e) => e.code, 'code', 'TIMEOUT')),
-      );
-
-      final offlineService = MapApiService(
-        client: MockClient((_) async => throw const SocketException('no host')),
-      );
-      expect(
-        () => offlineService.searchLocations(query: 'Galle'),
-        throwsA(isA<ApiError>().having((e) => e.code, 'code', 'NETWORK_ERROR')),
-      );
-    });
+        final offlineService = MapApiService(
+          client: MockClient(
+            (_) async => throw const SocketException('no host'),
+          ),
+        );
+        expect(
+          () => offlineService.searchLocations(query: 'Galle'),
+          throwsA(
+            isA<ApiError>().having((e) => e.code, 'code', 'NETWORK_ERROR'),
+          ),
+        );
+      },
+    );
 
     test('handles HTTP 400, 404, 422, 429, 503 (map_routing_not_configured), and 504', () async {
       for (final status in [400, 404, 422, 429, 503, 504]) {
         final body = status == 503
-            ? {'detail': {'code': 'map_routing_not_configured'}}
-            : {'detail': {'code': 'ERR_$status'}};
+            ? {
+                'detail': {'code': 'map_routing_not_configured'},
+              }
+            : {
+                'detail': {'code': 'ERR_$status'},
+              };
         final service = MapApiService(
-          client: MockClient((_) async => http.Response(jsonEncode(body), status)),
+          client: MockClient(
+            (_) async => http.Response(jsonEncode(body), status),
+          ),
         );
         expect(
-          () => service.getRoute(
-            origin: const MapCoordinates(latitude: 6.92, longitude: 79.86),
-            destination: const MapCoordinates(latitude: 7.29, longitude: 80.63),
+          () => service.getLocations(),
+          throwsA(
+            isA<ApiError>().having((e) => e.statusCode, 'status', status),
           ),
-          throwsA(isA<ApiError>().having((e) => e.statusCode, 'status', status)),
         );
       }
     });
@@ -252,7 +277,7 @@ void main() {
 
   group('InteractiveMapScreen Widget & Navigation Tests', () {
     testWidgets(
-      'Renders Sri Lanka map, markers, filters, search, detail card, directions, and in-app route on 360x800',
+      'Renders Sri Lanka map, markers, filters, search, detail card, and directions on 360x800',
       (tester) async {
         tester.view.physicalSize = const Size(360, 800);
         tester.view.devicePixelRatio = 1.0;
@@ -260,13 +285,7 @@ void main() {
 
         Uri? launchedUri;
         final client = MockClient((request) async {
-          if (request.url.path.endsWith('/categories')) {
-            return http.Response(jsonEncode(_sampleCategoriesJson()), 200);
-          }
-          if (request.url.path.endsWith('/route')) {
-            return http.Response(jsonEncode(_sampleRouteJson()), 200);
-          }
-          return http.Response(jsonEncode(_sampleMapPageJson(hasMore: true)), 200);
+          return http.Response(jsonEncode(_sampleMarkers()), 200);
         });
 
         final service = MapApiService(client: client);
@@ -310,13 +329,12 @@ void main() {
         await tester.tap(find.byKey(const Key('map_google_directions_btn')));
         await tester.pumpAndSettle();
         expect(launchedUri?.host, 'www.google.com');
-        expect(launchedUri?.queryParameters['destination'], '7.290600,80.633700');
+        expect(
+          launchedUri?.queryParameters['destination'],
+          '7.290600,80.633700',
+        );
 
-        // Request in-app route
-        await tester.tap(find.byKey(const Key('map_in_app_route_btn')));
-        await tester.pumpAndSettle();
-        expect(find.byKey(const Key('map_route_summary')), findsOneWidget);
-        expect(find.textContaining('115.0 km'), findsOneWidget);
+        expect(find.byKey(const Key('map_in_app_route_btn')), findsNothing);
 
         // Close Kandy detail card, recenter to Sri Lanka, then tap Galle artisan marker -> shows View Details button
         await tester.tap(find.byKey(const Key('map_detail_close_btn')));
@@ -327,7 +345,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('map_view_details_btn')), findsOneWidget);
 
-        // District filter shows partial page note when has_more is true
+        // District filter works with marker results
         await tester.tap(find.byKey(const Key('map_detail_close_btn')));
         await tester.pumpAndSettle();
         final districtBtn = find.byKey(const Key('map_district_filter_btn'));
@@ -339,7 +357,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('map_zoom_fit_btn')));
         await tester.pumpAndSettle();
-        expect(find.byKey(const Key('map_partial_filter_note')), findsOneWidget);
+        expect(find.byKey(const Key('map_partial_filter_note')), findsNothing);
         expect(find.byKey(const Key('map_marker_homestay_11')), findsOneWidget);
         expect(find.byKey(const Key('map_marker_artisan_25')), findsNothing);
 
@@ -347,97 +365,106 @@ void main() {
       },
     );
 
-    testWidgets('Handles error/retry, empty state, and denied location permission gracefully',
-        (tester) async {
-      var failLocations = true;
-      final client = MockClient((request) async {
-        if (request.url.path.endsWith('/categories')) {
-          return http.Response(jsonEncode(_sampleCategoriesJson()), 200);
-        }
-        if (failLocations) {
-          return http.Response(jsonEncode({'detail': {'code': 'ERR'}}), 500);
-        }
-        return http.Response(jsonEncode(_sampleMapPageJson(empty: true)), 200);
-      });
+    testWidgets(
+      'Handles error/retry, empty state, and denied location permission gracefully',
+      (tester) async {
+        var failLocations = true;
+        final client = MockClient((request) async {
+          if (failLocations) {
+            return http.Response(
+              jsonEncode({
+                'detail': {'code': 'ERR'},
+              }),
+              500,
+            );
+          }
+          return http.Response(jsonEncode(_sampleMarkers(empty: true)), 200);
+        });
 
-      final service = MapApiService(client: client);
-      final deniedLoc = _FakeLocationService(
-        ArtisanLocationResult.fromStatus(
-          LocationPermissionStatus.denied,
-          'Location permission denied.',
-        ),
-      );
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.lightTheme,
-          home: InteractiveMapScreen(
-            mapService: service,
-            locationService: deniedLoc,
-            showMapTiles: false,
+        final service = MapApiService(client: client);
+        final deniedLoc = _FakeLocationService(
+          ArtisanLocationResult.fromStatus(
+            LocationPermissionStatus.denied,
+            'Location permission denied.',
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
 
-      // Error banner & Retry -> Empty state
-      expect(find.byKey(const Key('map_error_banner')), findsOneWidget);
-      failLocations = false;
-      await tester.tap(find.byKey(const Key('map_retry_btn')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('map_empty_state')), findsOneWidget);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: InteractiveMapScreen(
+              mapService: service,
+              locationService: deniedLoc,
+              showMapTiles: false,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
 
-      // Nearby with denied permission shows snackbar without crashing
-      await tester.tap(find.byKey(const Key('map_nearby_btn')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('map_nearby_consent_dialog')), findsOneWidget);
-      await tester.tap(find.byKey(const Key('map_nearby_allow_btn')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('map_location_error_snackbar')), findsOneWidget);
-    });
+        // Error banner & Retry -> Empty state
+        expect(find.byKey(const Key('map_error_banner')), findsOneWidget);
+        failLocations = false;
+        await tester.tap(find.byKey(const Key('map_retry_btn')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('map_empty_state')), findsOneWidget);
 
-    testWidgets('Navigates from Vendor More -> Interactive Map cleanly on 360x800',
-        (tester) async {
-      tester.view.physicalSize = const Size(360, 800);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
+        // Nearby with denied permission shows snackbar without crashing
+        await tester.tap(find.byKey(const Key('map_nearby_btn')));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('map_nearby_consent_dialog')),
+          findsOneWidget,
+        );
+        await tester.tap(find.byKey(const Key('map_nearby_allow_btn')));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('map_location_error_snackbar')),
+          findsOneWidget,
+        );
+      },
+    );
 
-      final client = MockClient((request) async {
-        if (request.url.path.endsWith('/categories')) {
-          return http.Response(jsonEncode(_sampleCategoriesJson()), 200);
-        }
-        return http.Response(jsonEncode(_sampleMapPageJson()), 200);
-      });
+    testWidgets(
+      'Navigates from Vendor More -> Interactive Map cleanly on 360x800',
+      (tester) async {
+        tester.view.physicalSize = const Size(360, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
 
-      final service = MapApiService(client: client);
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.lightTheme,
-          routes: {
-            ...CeylonGoApp.getRoutes(mapService: service),
-            '/map': (_) => InteractiveMapScreen(
-                  mapService: service,
-                  showMapTiles: false,
-                ),
-          },
-          home: const VendorMoreScreen(),
-        ),
-      );
-      await tester.pumpAndSettle();
+        final client = MockClient((request) async {
+          return http.Response(jsonEncode(_sampleMarkers()), 200);
+        });
 
-      final mapTile = find.byKey(const Key('vendor_more_map_tile'));
-      await tester.scrollUntilVisible(
-        mapTile,
-        200.0,
-        scrollable: find.byType(Scrollable),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(mapTile);
-      await tester.pumpAndSettle();
+        final service = MapApiService(client: client);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            routes: {
+              ...CeylonGoApp.getRoutes(mapService: service),
+              '/map': (_) => InteractiveMapScreen(
+                mapService: service,
+                showMapTiles: false,
+              ),
+            },
+            home: const VendorMoreScreen(),
+          ),
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.byType(InteractiveMapScreen), findsOneWidget);
-      expect(find.byKey(const Key('sri_lanka_flutter_map')), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
+        final mapTile = find.byKey(const Key('vendor_more_map_tile'));
+        await tester.scrollUntilVisible(
+          mapTile,
+          200.0,
+          scrollable: find.byType(Scrollable),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(mapTile);
+        await tester.pumpAndSettle();
+
+        expect(find.byType(InteractiveMapScreen), findsOneWidget);
+        expect(find.byKey(const Key('sri_lanka_flutter_map')), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }

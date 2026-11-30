@@ -1,170 +1,3 @@
-// Strongly typed models for:
-// 1. Verified FastAPI Read-Only Provider Earnings & Settlement endpoints
-// 2. Offline Demo Wallet & Commission Simulator (clearly separated from real money)
-
-class RealProviderEarningsSummary {
-  final double grossEarnings;
-  final double platformCommission;
-  final double netEarnings;
-  final double verifiedRefunds;
-  final double availableSettlementBalance;
-  final double totalSettled;
-  final double pendingSettlement;
-  final String currency;
-  final int totalSettlements;
-  final int pendingSettlements;
-  final int completedSettlements;
-  final int? totalPaidBookings;
-  final String sourceEndpoint;
-
-  const RealProviderEarningsSummary({
-    required this.grossEarnings,
-    required this.platformCommission,
-    required this.netEarnings,
-    this.verifiedRefunds = 0.0,
-    this.availableSettlementBalance = 0.0,
-    this.totalSettled = 0.0,
-    this.pendingSettlement = 0.0,
-    this.currency = 'LKR',
-    this.totalSettlements = 0,
-    this.pendingSettlements = 0,
-    this.completedSettlements = 0,
-    this.totalPaidBookings,
-    required this.sourceEndpoint,
-  });
-
-  /// Parses `GET /api/v1/providers/me/earnings/summary`.
-  factory RealProviderEarningsSummary.fromProviderDashboardJson(
-    Map<String, dynamic> json,
-  ) {
-    return RealProviderEarningsSummary(
-      grossEarnings: _asDouble(json['gross_earnings']) ?? 0.0,
-      platformCommission: _asDouble(json['platform_commission']) ?? 0.0,
-      netEarnings: _asDouble(json['net_payable']) ?? 0.0,
-      currency: _asString(json['currency']) ?? 'LKR',
-      totalSettlements: _asInt(json['total_settlements']) ?? 0,
-      pendingSettlements: _asInt(json['pending_settlements']) ?? 0,
-      completedSettlements: _asInt(json['completed_settlements']) ?? 0,
-      sourceEndpoint: '/api/v1/providers/me/earnings/summary',
-    );
-  }
-
-  /// Parses `GET /api/v1/payments/provider/earnings`.
-  factory RealProviderEarningsSummary.fromPaymentsProviderJson(
-    Map<String, dynamic> json,
-  ) {
-    return RealProviderEarningsSummary(
-      grossEarnings: _asDouble(json['total_gross_earnings']) ?? 0.0,
-      platformCommission: _asDouble(json['ceylongo_commission']) ?? 0.0,
-      netEarnings: _asDouble(json['provider_net_earnings']) ?? 0.0,
-      verifiedRefunds: _asDouble(json['verified_refunds']) ?? 0.0,
-      availableSettlementBalance:
-          _asDouble(json['available_settlement_balance']) ?? 0.0,
-      totalSettled: _asDouble(json['total_settled']) ?? 0.0,
-      pendingSettlement: _asDouble(json['pending_settlement']) ?? 0.0,
-      currency: _asString(json['currency']) ?? 'LKR',
-      totalPaidBookings: _asInt(json['total_paid_bookings']),
-      sourceEndpoint: '/api/v1/payments/provider/earnings',
-    );
-  }
-}
-
-class RealProviderSettlement {
-  final int id;
-  final int providerProfileId;
-  final String periodStart;
-  final String periodEnd;
-  final double grossEarnings;
-  final double platformCommission;
-  final double netPayable;
-  final String currency;
-  final String status;
-  final String? settlementReference;
-  final DateTime? settledAt;
-
-  const RealProviderSettlement({
-    required this.id,
-    required this.providerProfileId,
-    required this.periodStart,
-    required this.periodEnd,
-    required this.grossEarnings,
-    required this.platformCommission,
-    required this.netPayable,
-    required this.currency,
-    required this.status,
-    this.settlementReference,
-    this.settledAt,
-  });
-
-  factory RealProviderSettlement.fromJson(Map<String, dynamic> json) {
-    final id = _asInt(json['id']);
-    if (id == null || id <= 0) {
-      throw const FormatException('Missing settlement ID.');
-    }
-    return RealProviderSettlement(
-      id: id,
-      providerProfileId: _asInt(json['provider_profile_id']) ?? 0,
-      periodStart: _asString(json['period_start']) ?? '',
-      periodEnd: _asString(json['period_end']) ?? '',
-      grossEarnings: _asDouble(json['gross_earnings']) ??
-          _asDouble(json['gross_amount']) ??
-          0.0,
-      platformCommission: _asDouble(json['platform_commission']) ??
-          _asDouble(json['platform_fee']) ??
-          0.0,
-      netPayable: _asDouble(json['net_payable']) ?? 0.0,
-      currency: _asString(json['currency']) ?? 'LKR',
-      status: _asString(json['status']) ??
-          _asString(json['settlement_status']) ??
-          'pending',
-      settlementReference: _asString(json['settlement_reference']) ??
-          _asString(json['payout_reference']),
-      settledAt: _parseDate(json['settled_at'] ?? json['paid_at']),
-    );
-  }
-}
-
-class RealProviderSettlementPage {
-  final List<RealProviderSettlement> items;
-  final int total;
-  final int page;
-  final int pageSize;
-  final int totalPages;
-
-  const RealProviderSettlementPage({
-    required this.items,
-    required this.total,
-    required this.page,
-    required this.pageSize,
-    required this.totalPages,
-  });
-
-  factory RealProviderSettlementPage.fromJson(Map<String, dynamic> json) {
-    final rawItems = json['items'];
-    if (rawItems is! List) {
-      throw const FormatException('Missing items in settlement response.');
-    }
-    final parsed = rawItems
-        .whereType<Map>()
-        .map(
-          (e) => RealProviderSettlement.fromJson(Map<String, dynamic>.from(e)),
-        )
-        .toList();
-
-    return RealProviderSettlementPage(
-      items: parsed,
-      total: _asInt(json['total']) ?? parsed.length,
-      page: _asInt(json['page']) ?? 1,
-      pageSize: _asInt(json['page_size']) ?? 20,
-      totalPages: _asInt(json['total_pages']) ?? 1,
-    );
-  }
-}
-
-// =============================================================================
-// OFFLINE DEMO WALLET & COMMISSION SIMULATOR MODELS
-// =============================================================================
-
 enum WalletTransactionType {
   topUp,
   commissionFreeBooking,
@@ -233,6 +66,63 @@ class DemoWalletOperationResult {
   });
 }
 
+class ProviderWalletSummary {
+  final String currency;
+  final double balance;
+  final double totalTopUps;
+  final double netCommissionPaid;
+  final int freeBookingsRemaining;
+
+  ProviderWalletSummary.fromJson(Map<String, dynamic> json)
+    : currency =
+          _asString(json['currency']) ??
+          (throw const FormatException('Missing wallet currency')),
+      balance = _walletAmount(json['balance']),
+      totalTopUps = _walletAmount(json['total_top_ups']),
+      netCommissionPaid = _walletAmount(json['net_commission_paid']),
+      freeBookingsRemaining =
+          _asInt(json['free_bookings_remaining']) ??
+          (throw const FormatException('Missing free booking count'));
+}
+
+class ProviderWalletTransaction {
+  final String description;
+  final double amount;
+  final DateTime createdAt;
+
+  ProviderWalletTransaction.fromJson(Map<String, dynamic> json)
+    : description =
+          _asString(json['description']) ??
+          (throw const FormatException('Missing transaction description')),
+      amount = _walletAmount(json['amount']),
+      createdAt =
+          _parseDate(json['created_at']) ??
+          (throw const FormatException('Missing transaction date'));
+}
+
+class ProviderWalletTransactionPage {
+  final int total;
+  final List<ProviderWalletTransaction> items;
+
+  ProviderWalletTransactionPage.fromJson(Map<String, dynamic> json)
+    : total =
+          _asInt(json['total']) ??
+          (throw const FormatException('Missing transaction count')),
+      items = switch (json['items']) {
+        List<Object?> rows => [
+          for (final row in rows)
+            if (row is Map<String, dynamic>)
+              ProviderWalletTransaction.fromJson(row)
+            else
+              throw const FormatException('Invalid wallet transaction'),
+        ],
+        _ => throw const FormatException('Missing wallet transactions'),
+      };
+}
+
+double _walletAmount(dynamic value) =>
+    _asDouble(value) ?? (throw const FormatException('Invalid wallet amount'));
+
 double? _asDouble(dynamic value) {
   if (value is num && value.isFinite) return value.toDouble();
   if (value is String) {
@@ -263,4 +153,3 @@ DateTime? _parseDate(dynamic value) {
   }
   return null;
 }
-

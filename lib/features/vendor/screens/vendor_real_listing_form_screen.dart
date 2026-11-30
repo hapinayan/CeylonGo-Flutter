@@ -66,12 +66,9 @@ class _VendorRealListingFormScreenState
 
   // Rental-specific
   String _vehicleType = 'bike';
-  String _transmission = 'manual';
-  String _fuelType = 'petrol';
   String _vehicleStatus = 'available';
   final _seatsCtrl = TextEditingController(text: '2');
   final _licensePlateCtrl = TextEditingController();
-  final _imageUrlCtrl = TextEditingController();
 
   // Artisan-specific
   String _craftCategory = 'Batik & Textiles';
@@ -120,8 +117,7 @@ class _VendorRealListingFormScreenState
 
   bool get _isEdit => _savedListing != null;
 
-  bool get _isRental =>
-      _category == 'rental' || _category == 'vehicle_rental';
+  bool get _isRental => _category == 'rental' || _category == 'vehicle_rental';
 
   bool get _isActivityEditable {
     if (_category != 'activity' || !_isEdit) return true;
@@ -148,12 +144,12 @@ class _VendorRealListingFormScreenState
     if (item == null) return;
     final raw = item.rawJson;
 
-    _titleCtrl.text =
-        (raw['title'] ?? raw['vehicle_name'] ?? item.title).toString();
+    _titleCtrl.text = (raw['title'] ?? raw['vehicle_name'] ?? item.title)
+        .toString();
     _descriptionCtrl.text =
         (raw['description'] ?? raw['bio'] ?? item.description ?? '').toString();
-    _districtCtrl.text =
-        (raw['district'] ?? raw['base_district'] ?? '').toString();
+    _districtCtrl.text = (raw['district'] ?? raw['base_district'] ?? '')
+        .toString();
     _cityCtrl.text = (raw['city'] ?? raw['base_city'] ?? '').toString();
 
     if (item.price != null) {
@@ -180,14 +176,6 @@ class _VendorRealListingFormScreenState
       final vt = raw['vehicle_type']?.toString();
       if (vt == 'bike' || vt == 'bicycle' || vt == 'tuk_tuk') {
         _vehicleType = vt!;
-      }
-      final tr = raw['transmission']?.toString();
-      if (tr == 'manual' || tr == 'automatic') {
-        _transmission = tr!;
-      }
-      final ft = raw['fuel_type']?.toString();
-      if (ft != null && ft.isNotEmpty) {
-        _fuelType = ft;
       }
       final st = raw['status']?.toString();
       if (st == 'available' || st == 'unavailable' || st == 'retired') {
@@ -237,7 +225,6 @@ class _VendorRealListingFormScreenState
     _minAgeCtrl.dispose();
     _seatsCtrl.dispose();
     _licensePlateCtrl.dispose();
-    _imageUrlCtrl.dispose();
     _addressCtrl.dispose();
     _phoneCtrl.dispose();
     _openingHoursCtrl.dispose();
@@ -263,25 +250,13 @@ class _VendorRealListingFormScreenState
 
   Future<void> _loadImages() async {
     final listing = _savedListing;
-    if (listing == null || _category == 'activity') return;
+    if (listing == null) return;
     setState(() => _isLoadingImages = true);
     try {
-      late final List<ProviderRealImageModel> fetched;
-      if (_isRental) {
-        fetched = await _apiService.getRentalVehicleImages(
-          widget.accessToken,
-          listing.id,
-        );
-      } else if (_category == 'artisan') {
-        fetched = await _apiService.getArtisanListingImages(
-          widget.accessToken,
-          listing.id,
-        );
-      } else if (_category == 'tour_guide') {
-        fetched = await _apiService.getTourGuideImages(widget.accessToken);
-      } else {
-        fetched = const [];
-      }
+      final fetched = await _apiService.getListingPhotos(
+        widget.accessToken,
+        listing.id,
+      );
       if (!mounted) return;
       setState(() {
         _images = fetched;
@@ -311,113 +286,35 @@ class _VendorRealListingFormScreenState
 
     setState(() => _isSaving = true);
     try {
-      late final ProviderRealListingModel result;
-      if (_category == 'activity') {
-        final payload = {
-          'title': _titleCtrl.text.trim(),
-          'description': _descriptionCtrl.text.trim(),
-          'category': _activityCategory,
-          'district': _districtCtrl.text.trim(),
-          'city': _cityCtrl.text.trim(),
-          'meeting_point': _meetingPointCtrl.text.trim(),
-          'duration_minutes': int.parse(_durationCtrl.text.trim()),
-          'minimum_age': int.parse(_minAgeCtrl.text.trim()),
-          'pricing_type': _pricingType,
-          'price': double.parse(_priceCtrl.text.trim()),
-        };
-        result = _isEdit
-            ? await _apiService.updateActivity(
-                widget.accessToken,
-                _savedListing!.id,
-                payload,
-              )
-            : await _apiService.createActivity(widget.accessToken, payload);
-      } else if (_isRental) {
-        final payload = <String, dynamic>{
-          'vehicle_type': _vehicleType,
-          'vehicle_name': _titleCtrl.text.trim(),
-          'price_per_day': double.parse(_priceCtrl.text.trim()),
-          'seating_capacity': int.parse(_seatsCtrl.text.trim()),
-          'transmission': _transmission,
-          'fuel_type': _fuelType,
-          if (_districtCtrl.text.trim().isNotEmpty)
-            'district': _districtCtrl.text.trim(),
-          if (_cityCtrl.text.trim().isNotEmpty) 'city': _cityCtrl.text.trim(),
-          if (_descriptionCtrl.text.trim().isNotEmpty)
-            'description': _descriptionCtrl.text.trim(),
-          if (_licensePlateCtrl.text.trim().isNotEmpty)
-            'license_plate': _licensePlateCtrl.text.trim(),
-          if (_isEdit) 'status': _vehicleStatus,
-        };
-        result = _isEdit
-            ? await _apiService.updateRentalVehicle(
-                widget.accessToken,
-                _savedListing!.id,
-                payload,
-              )
-            : await _apiService.createRentalVehicle(
-                widget.accessToken,
-                payload,
-              );
-      } else if (_category == 'artisan') {
-        final payload = <String, dynamic>{
-          'title': _titleCtrl.text.trim(),
-          'craft_category': _craftCategory,
-          'district': _districtCtrl.text.trim(),
-          'city': _cityCtrl.text.trim(),
-          if (_descriptionCtrl.text.trim().isNotEmpty)
-            'description': _descriptionCtrl.text.trim(),
-          if (_addressCtrl.text.trim().isNotEmpty)
-            'address': _addressCtrl.text.trim(),
-          if (_phoneCtrl.text.trim().isNotEmpty) 'phone': _phoneCtrl.text.trim(),
-          if (_openingHoursCtrl.text.trim().isNotEmpty)
-            'opening_hours': _openingHoursCtrl.text.trim(),
-        };
-        result = _isEdit
-            ? await _apiService.updateArtisanListing(
-                widget.accessToken,
-                _savedListing!.id,
-                payload,
-              )
-            : await _apiService.createArtisanListing(
-                widget.accessToken,
-                payload,
-              );
-      } else if (_category == 'tour_guide') {
-        final payload = <String, dynamic>{
-          'bio': _descriptionCtrl.text.trim(),
-          'daily_rate': double.parse(_priceCtrl.text.trim()),
-          'base_city': _cityCtrl.text.trim(),
-          'base_district': _districtCtrl.text.trim(),
-          'currency': 'LKR',
-          'years_of_experience':
-              int.tryParse(_experienceCtrl.text.trim()) ?? 0,
-          if (_specialtiesCtrl.text.trim().isNotEmpty)
-            'specialties': _specialtiesCtrl.text.trim(),
-          'license_type': _licenseType,
-          if (_licenseNumberCtrl.text.trim().isNotEmpty)
-            'license_number': _licenseNumberCtrl.text.trim(),
-          'max_group_size': int.tryParse(_maxGroupCtrl.text.trim()) ?? 10,
-          if (_isEdit) 'is_available': _guideAvailable,
-        };
-        result = _isEdit
-            ? await _apiService.updateTourGuideProfile(
-                widget.accessToken,
-                payload,
-              )
-            : await _apiService.createTourGuideProfile(
-                widget.accessToken,
-                payload,
-              );
-      } else {
-        throw ApiError(
-          statusCode: 501,
+      final category = switch (_category) {
+        'activity' => 'adventure',
+        'tour_guide' => 'guide',
+        'rental' || 'vehicle_rental' => _vehicleType,
+        _ => _category,
+      };
+      if (!const {
+        'adventure',
+        'guide',
+        'bike',
+        'bicycle',
+        'artisan',
+        'homestay',
+      }.contains(category)) {
+        throw const ApiError(
+          statusCode: 422,
           code: 'UNSUPPORTED_CATEGORY',
-          message:
-              'Creating or editing listings is not supported for $_category.',
+          message: 'Choose a supported listing category.',
         );
       }
-
+      final result = await _apiService.saveListing(widget.accessToken, {
+        'category': category,
+        'title': _titleCtrl.text.trim(),
+        'description': _descriptionCtrl.text.trim(),
+        'district': _districtCtrl.text.trim(),
+        'locality': _cityCtrl.text.trim(),
+        if (double.tryParse(_priceCtrl.text.trim()) != null)
+          'price': _priceCtrl.text.trim(),
+      }, listingId: _savedListing?.id);
       if (!mounted) return;
       final wasCreate = !_isEdit;
       setState(() {
@@ -451,7 +348,7 @@ class _VendorRealListingFormScreenState
   }
 
   Future<void> _onSubmitActivityForReview() async {
-    if (_isSubmitting || _savedListing == null || _category != 'activity') {
+    if (_isSubmitting || _savedListing == null) {
       return;
     }
     setState(() {
@@ -460,16 +357,17 @@ class _VendorRealListingFormScreenState
       _statusMessage = null;
     });
     try {
-      final updated = await _apiService.submitActivity(
+      final updated = await _apiService.changeListingPublication(
         widget.accessToken,
         _savedListing!.id,
+        'submit',
       );
       if (!mounted) return;
       setState(() {
         _isSubmitting = false;
         _savedListing = updated;
         _didMutate = true;
-        _statusMessage = 'Activity submitted for admin review.';
+        _statusMessage = 'Listing submitted for admin review.';
       });
     } on ApiError catch (e) {
       if (!mounted) return;
@@ -510,29 +408,12 @@ class _VendorRealListingFormScreenState
           ? await widget.photoBytesReader!(picked.path)
           : null;
 
-      late final ProviderRealImageModel uploaded;
-      final fileName = picked.path.split(RegExp(r'[/\\]')).last;
-      if (_category == 'artisan') {
-        uploaded = await _apiService.uploadArtisanListingImage(
-          widget.accessToken,
-          _savedListing!.id,
-          filePath: picked.path,
-          isPrimary: _images.isEmpty,
-          bytesOverride: bytes,
-          filenameOverride: fileName,
-        );
-      } else if (_category == 'tour_guide') {
-        uploaded = await _apiService.uploadTourGuideImage(
-          widget.accessToken,
-          filePath: picked.path,
-          isProfile: _images.isEmpty,
-          bytesOverride: bytes,
-          filenameOverride: fileName,
-        );
-      } else {
-        return;
-      }
-
+      final uploaded = await _apiService.uploadListingPhoto(
+        widget.accessToken,
+        _savedListing!.id,
+        filePath: picked.path,
+        bytesOverride: bytes,
+      );
       if (!mounted) return;
       setState(() {
         _isUploadingPhoto = false;
@@ -561,42 +442,6 @@ class _VendorRealListingFormScreenState
     }
   }
 
-  Future<void> _onAddVehicleImageUrl() async {
-    final urlText = _imageUrlCtrl.text.trim();
-    if (_isUploadingPhoto || _savedListing == null || urlText.isEmpty) return;
-    setState(() {
-      _isUploadingPhoto = true;
-      _errorMessage = null;
-      _statusMessage = null;
-    });
-    try {
-      final uploaded = await _apiService.addRentalVehicleImageUrl(
-        widget.accessToken,
-        _savedListing!.id,
-        imageUrl: urlText,
-        isPrimary: _images.isEmpty,
-      );
-      if (!mounted) return;
-      _imageUrlCtrl.clear();
-      setState(() {
-        _isUploadingPhoto = false;
-        _images = [..._images, uploaded];
-        _didMutate = true;
-        _statusMessage = 'Vehicle image URL added.';
-      });
-    } on ApiError catch (e) {
-      if (!mounted) return;
-      if (e.statusCode == 401) {
-        await _handleUnauthorized();
-        return;
-      }
-      setState(() {
-        _isUploadingPhoto = false;
-        _errorMessage = e.message;
-      });
-    }
-  }
-
   Future<void> _onDeleteImage(ProviderRealImageModel img) async {
     final listing = _savedListing;
     if (listing == null || _isUploadingPhoto) return;
@@ -605,21 +450,11 @@ class _VendorRealListingFormScreenState
       _errorMessage = null;
     });
     try {
-      if (_isRental) {
-        await _apiService.deleteRentalVehicleImage(
-          widget.accessToken,
-          listing.id,
-          img.id,
-        );
-      } else if (_category == 'artisan') {
-        await _apiService.deleteArtisanListingImage(
-          widget.accessToken,
-          listing.id,
-          img.id,
-        );
-      } else if (_category == 'tour_guide') {
-        await _apiService.deleteTourGuideImage(widget.accessToken, img.id);
-      }
+      await _apiService.removeListingPhoto(
+        widget.accessToken,
+        listing.id,
+        img.id,
+      );
       if (!mounted) return;
       setState(() {
         _isUploadingPhoto = false;
@@ -724,8 +559,9 @@ class _VendorRealListingFormScreenState
                     height: 46,
                     child: ElevatedButton(
                       key: const Key('real_listing_save_btn'),
-                      onPressed:
-                          (_isSaving || !_isActivityEditable) ? null : _onSave,
+                      onPressed: (_isSaving || !_isActivityEditable)
+                          ? null
+                          : _onSave,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppTheme.primaryNavy,
                         foregroundColor: Colors.white,
@@ -748,8 +584,9 @@ class _VendorRealListingFormScreenState
                     const SizedBox(height: 10),
                     OutlinedButton(
                       key: const Key('submit_activity_review_btn'),
-                      onPressed:
-                          _isSubmitting ? null : _onSubmitActivityForReview,
+                      onPressed: _isSubmitting
+                          ? null
+                          : _onSubmitActivityForReview,
                       child: _isSubmitting
                           ? const SizedBox(
                               width: 18,
@@ -953,7 +790,6 @@ class _VendorRealListingFormScreenState
                   (int.tryParse(_seatsCtrl.text) ?? 0) < 3) {
                 _seatsCtrl.text = '3';
               } else if (_vehicleType == 'bicycle') {
-                _fuelType = 'pedal';
                 _seatsCtrl.text = '1';
               }
             });
@@ -1253,28 +1089,10 @@ class _VendorRealListingFormScreenState
       ];
     }
 
-    return [
-      Text('Unsupported provider category: $_category'),
-    ];
+    return [Text('Unsupported provider category: $_category')];
   }
 
   Widget _buildPhotoSection() {
-    if (_category == 'activity') {
-      return Container(
-        key: const Key('activity_photo_unsupported_banner'),
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: const Color(0xFFF8FAFC),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
-        ),
-        child: const Text(
-          'Activity photo upload is not supported by the current backend.',
-          style: TextStyle(fontSize: 12.5, color: Color(0xFF475569)),
-        ),
-      );
-    }
-
     if (!_isEdit) {
       return Container(
         padding: const EdgeInsets.all(12),
@@ -1303,60 +1121,31 @@ class _VendorRealListingFormScreenState
           ),
         ),
         const SizedBox(height: 8),
-        if (_isRental) ...[
-          const Text(
-            'File upload is not supported for Rental vehicles; add a hosted image URL instead.',
-            style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  key: const Key('rental_image_url_input'),
-                  controller: _imageUrlCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Image URL',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                ),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                key: const Key('real_photo_gallery_btn'),
+                onPressed: _isUploadingPhoto
+                    ? null
+                    : () => _onPickAndUploadPhoto(false),
+                icon: const Icon(Icons.photo_library_outlined),
+                label: const Text('Gallery'),
               ),
-              const SizedBox(width: 8),
-              ElevatedButton(
-                key: const Key('add_vehicle_image_url_btn'),
-                onPressed: _isUploadingPhoto ? null : _onAddVehicleImageUrl,
-                child: const Text('Add'),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: OutlinedButton.icon(
+                key: const Key('real_photo_camera_btn'),
+                onPressed: _isUploadingPhoto
+                    ? null
+                    : () => _onPickAndUploadPhoto(true),
+                icon: const Icon(Icons.camera_alt_outlined),
+                label: const Text('Camera'),
               ),
-            ],
-          ),
-        ] else ...[
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  key: const Key('real_photo_gallery_btn'),
-                  onPressed: _isUploadingPhoto
-                      ? null
-                      : () => _onPickAndUploadPhoto(false),
-                  icon: const Icon(Icons.photo_library_outlined),
-                  label: const Text('Gallery'),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: OutlinedButton.icon(
-                  key: const Key('real_photo_camera_btn'),
-                  onPressed: _isUploadingPhoto
-                      ? null
-                      : () => _onPickAndUploadPhoto(true),
-                  icon: const Icon(Icons.camera_alt_outlined),
-                  label: const Text('Camera'),
-                ),
-              ),
-            ],
-          ),
-        ],
+            ),
+          ],
+        ),
         if (_pendingPreviewPhoto != null) ...[
           const SizedBox(height: 10),
           SizedBox(
@@ -1397,7 +1186,10 @@ class _VendorRealListingFormScreenState
               subtitle: img.isPrimary ? const Text('Primary') : null,
               trailing: IconButton(
                 key: Key('delete_real_image_${img.id}'),
-                icon: const Icon(Icons.delete_outline, color: AppTheme.errorRed),
+                icon: const Icon(
+                  Icons.delete_outline,
+                  color: AppTheme.errorRed,
+                ),
                 onPressed: () => _onDeleteImage(img),
               ),
             ),

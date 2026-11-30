@@ -38,13 +38,13 @@ enum TravelerInterest {
   tourGuides(
     id: 'tour_guides',
     label: 'Guided Tours',
-    backendCategories: ['tour_guide'],
+    backendCategories: ['tour_guide', 'guide'],
     moduleTypes: ['tour_guide'],
   ),
   rentals(
     id: 'rentals',
     label: 'Vehicle Rentals',
-    backendCategories: ['bike_rental', 'bicycle_rental'],
+    backendCategories: ['bike_rental', 'bicycle_rental', 'bike', 'bicycle'],
     moduleTypes: ['rental'],
   );
 
@@ -93,16 +93,17 @@ class TravelerPreferences {
   }) {
     return TravelerPreferences(
       selectedInterests: selectedInterests ?? this.selectedInterests,
-      preferredDistrict:
-          clearDistrict ? null : (preferredDistrict ?? this.preferredDistrict),
+      preferredDistrict: clearDistrict
+          ? null
+          : (preferredDistrict ?? this.preferredDistrict),
     );
   }
 
   Map<String, dynamic> toJson() => {
-        'interests': selectedInterests.map((e) => e.id).toList()..sort(),
-        if (preferredDistrict != null && preferredDistrict!.trim().isNotEmpty)
-          'district': preferredDistrict!.trim(),
-      };
+    'interests': selectedInterests.map((e) => e.id).toList()..sort(),
+    if (preferredDistrict != null && preferredDistrict!.trim().isNotEmpty)
+      'district': preferredDistrict!.trim(),
+  };
 
   factory TravelerPreferences.fromJson(Map<String, dynamic> json) {
     final rawInterests = json['interests'];
@@ -116,8 +117,9 @@ class TravelerPreferences {
       }
     }
     final rawDist = json['district'];
-    final dist =
-        rawDist is String && rawDist.trim().isNotEmpty ? rawDist.trim() : null;
+    final dist = rawDist is String && rawDist.trim().isNotEmpty
+        ? rawDist.trim()
+        : null;
     return TravelerPreferences(
       selectedInterests: interests,
       preferredDistrict: dist,
@@ -160,4 +162,3 @@ class RecommendationResultSet {
     required this.availableDistricts,
   });
 }
-
