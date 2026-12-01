@@ -27,3 +27,12 @@ doc/api/
 
 .flutter-plugins
 .flutter-plugins-dependencies
+
+# Local environment secrets
+.env
+.env.*
+!.env.example
+
+/android/.kotlin/
+# Widget Preview related
+.widget_preview/
