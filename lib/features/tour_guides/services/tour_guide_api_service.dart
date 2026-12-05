@@ -28,12 +28,13 @@ class TourGuideApiService {
     http.Client? client,
     SecureStorageService? storageService,
     this.timeoutDuration = const Duration(seconds: 20),
-  })  : _client = client ?? http.Client(),
-        _storageService = storageService ?? SecureStorageService();
+  }) : _client = client ?? http.Client(),
+       _storageService = storageService ?? SecureStorageService();
 
   Future<TourGuideListResponseModel> listTourGuides({
     int page = 1,
     int pageSize = 10,
+    int? offset,
     String? q,
     String? district,
     String? language,
@@ -44,10 +45,14 @@ class TourGuideApiService {
     final params = <String, String>{
       'page': page.toString(),
       'page_size': pageSize.toString(),
+      'limit': pageSize.toString(),
+      if (offset != null) 'offset': offset.toString(),
       'sort_by': sortBy,
       if (q != null && q.trim().isNotEmpty) 'q': q.trim(),
-      if (district != null && district.trim().isNotEmpty)
+      if (district != null && district.trim().isNotEmpty) ...{
+        'destination': district.trim(),
         'district': district.trim(),
+      },
       if (language != null && language.trim().isNotEmpty)
         'language': language.trim(),
       if (category != null && category.trim().isNotEmpty)
@@ -55,9 +60,8 @@ class TourGuideApiService {
       if (availableOnly) 'available_only': 'true',
     };
 
-    final uri = Uri.parse(ApiConstants.tourGuidesEndpoint).replace(
-      queryParameters: params,
-    );
+    final uri = Uri.parse(ApiConstants.tourGuidesEndpoint)
+        .replace(queryParameters: params);
     final decoded = await _send(
       () => _client
           .get(uri, headers: ApiConstants.defaultHeaders)
@@ -304,12 +308,20 @@ class TourGuideApiService {
   }) async {
     try {
       final response = await requestFn();
-      final decoded = _decodeBody(response.body);
       if (expectedStatuses.contains(response.statusCode)) {
-        return decoded;
+        return _decodeBody(response.body);
       }
-      final errMap =
-          decoded is Map<String, dynamic> ? decoded : <String, dynamic>{};
+      Map<String, dynamic> errMap = <String, dynamic>{};
+      if (response.body.trim().isNotEmpty) {
+        try {
+          final decoded = jsonDecode(response.body);
+          if (decoded is Map<String, dynamic>) {
+            errMap = decoded;
+          } else if (decoded is Map) {
+            errMap = Map<String, dynamic>.from(decoded);
+          }
+        } catch (_) {}
+      }
       throw ApiError.fromJson(response.statusCode, errMap);
     } on ApiError {
       rethrow;
@@ -334,8 +346,8 @@ class TourGuideApiService {
   }
 
   ApiError _invalidResponseError() => const ApiError(
-        statusCode: 500,
-        code: 'MALFORMED_RESPONSE',
-        message: 'Unexpected response format from CeylonGo server.',
-      );
+    statusCode: 500,
+    code: 'MALFORMED_RESPONSE',
+    message: 'Unexpected response format from CeylonGo server.',
+  );
 }

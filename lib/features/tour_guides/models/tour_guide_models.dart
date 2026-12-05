@@ -1,3 +1,5 @@
+import '../../../core/constants/api_constants.dart';
+
 double _parseDouble(dynamic value, {double fallback = 0.0}) {
   if (value == null) return fallback;
   if (value is num) return value.toDouble();
@@ -126,11 +128,14 @@ class TourGuideImageModel {
   });
 
   factory TourGuideImageModel.fromJson(Map<String, dynamic> json) {
+    final rawUrl = (json['image_url'] ?? json['url'] ?? '').toString();
     return TourGuideImageModel(
       id: _parseInt(json['id']),
-      imageUrl: (json['image_url'] ?? '').toString(),
-      caption: json['caption']?.toString(),
-      displayOrder: _parseInt(json['display_order']),
+      imageUrl: rawUrl.trim().isNotEmpty
+          ? ApiConstants.resolveMediaUrl(rawUrl)
+          : '',
+      caption: json['caption']?.toString() ?? json['alt_text']?.toString(),
+      displayOrder: _parseInt(json['display_order'] ?? json['sort_order']),
       isProfile: _parseBool(json['is_profile']),
     );
   }
@@ -279,6 +284,9 @@ class TourGuideSummaryModel {
   });
 
   factory TourGuideSummaryModel.fromJson(Map<String, dynamic> json) {
+    if (json['listing'] is Map) {
+      return _fromMvpJson(json);
+    }
     final id = _parseNullableInt(json['id']);
     final displayName = json['display_name']?.toString().trim() ?? '';
     final businessName = json['business_name']?.toString().trim() ?? '';
@@ -294,19 +302,25 @@ class TourGuideSummaryModel {
     final rawLangs = json['languages'];
     final languages = rawLangs is List
         ? rawLangs
-            .whereType<Map>()
-            .map((e) =>
-                TourGuideLanguageModel.fromJson(Map<String, dynamic>.from(e)))
-            .toList()
+              .whereType<Map>()
+              .map(
+                (e) => TourGuideLanguageModel.fromJson(
+                  Map<String, dynamic>.from(e),
+                ),
+              )
+              .toList()
         : const <TourGuideLanguageModel>[];
 
     final rawAreas = json['service_areas'];
     final serviceAreas = rawAreas is List
         ? rawAreas
-            .whereType<Map>()
-            .map((e) =>
-                TourGuideServiceAreaModel.fromJson(Map<String, dynamic>.from(e)))
-            .toList()
+              .whereType<Map>()
+              .map(
+                (e) => TourGuideServiceAreaModel.fromJson(
+                  Map<String, dynamic>.from(e),
+                ),
+              )
+              .toList()
         : const <TourGuideServiceAreaModel>[];
 
     return TourGuideSummaryModel(
@@ -315,8 +329,9 @@ class TourGuideSummaryModel {
       displayName: displayName.isNotEmpty ? displayName : businessName,
       bio: (json['bio'] ?? '').toString(),
       yearsOfExperience: _parseInt(json['years_of_experience']),
-      verifiedYearsOfExperience:
-          _parseNullableInt(json['verified_years_of_experience']),
+      verifiedYearsOfExperience: _parseNullableInt(
+        json['verified_years_of_experience'],
+      ),
       experienceIsVerified: _parseBool(json['experience_is_verified']),
       experienceLabel: (json['experience_label'] ?? '').toString(),
       specialties: json['specialties']?.toString(),
@@ -328,15 +343,128 @@ class TourGuideSummaryModel {
       baseDistrict: (json['base_district'] ?? '').toString(),
       isAvailable: _parseBool(json['is_available']),
       isVerified: _parseBool(json['is_verified']),
-      verificationStatus: (json['verification_status'] ?? 'unverified').toString(),
+      verificationStatus: (json['verification_status'] ?? 'unverified')
+          .toString(),
       ratingAverage: _parseDouble(json['rating_average']),
       reviewCount: _parseInt(json['review_count']),
       maxGroupSize: _parseInt(json['max_group_size'], fallback: 1),
-      primaryImageUrl: json['primary_image_url']?.toString(),
+      primaryImageUrl:
+          json['primary_image_url'] != null &&
+              json['primary_image_url'].toString().trim().isNotEmpty
+          ? ApiConstants.resolveMediaUrl(json['primary_image_url'].toString())
+          : null,
       languages: languages,
       serviceAreas: serviceAreas,
       activePackagesCount: _parseInt(json['active_packages_count']),
       minPackagePrice: _parseNullableDouble(json['min_package_price']),
+    );
+  }
+
+  static TourGuideSummaryModel _fromMvpJson(Map<String, dynamic> json) {
+    final listing = Map<String, dynamic>.from(json['listing'] as Map);
+    final profile = json['profile'] is Map
+        ? Map<String, dynamic>.from(json['profile'] as Map)
+        : const <String, dynamic>{};
+
+    final id = _parseNullableInt(listing['id']);
+    final title = listing['title']?.toString().trim() ?? '';
+    final providerName = json['provider_name']?.toString().trim() ?? '';
+    if (id == null || (title.isEmpty && providerName.isEmpty)) {
+      throw const FormatException('Invalid MVP tour guide summary payload.');
+    }
+
+    final rawCategories = profile['categories'];
+    final categories = rawCategories is List
+        ? rawCategories.map((e) => e.toString()).toList()
+        : const <String>[];
+
+    final rawLangs = profile['languages'];
+    final languages = rawLangs is List
+        ? rawLangs
+              .whereType<Map>()
+              .map(
+                (e) => TourGuideLanguageModel.fromJson(
+                  Map<String, dynamic>.from(e),
+                ),
+              )
+              .toList()
+        : const <TourGuideLanguageModel>[];
+
+    final rawAreas = profile['service_areas'];
+    final serviceAreas = rawAreas is List
+        ? rawAreas
+              .whereType<Map>()
+              .map(
+                (e) => TourGuideServiceAreaModel.fromJson(
+                  Map<String, dynamic>.from(e),
+                ),
+              )
+              .toList()
+        : const <TourGuideServiceAreaModel>[];
+
+    String? primaryImageUrl;
+    final rawMedia = listing['media'];
+    if (rawMedia is List) {
+      for (final item in rawMedia) {
+        if (item is Map) {
+          final url = (item['image_url'] ?? item['url'])?.toString().trim();
+          if (url != null && url.isNotEmpty) {
+            primaryImageUrl = ApiConstants.resolveMediaUrl(url);
+            break;
+          }
+        }
+      }
+    }
+
+    int activePackagesCount = 0;
+    double? minPackagePrice;
+    int maxGroupSize = 1;
+    final rawPkgs = json['packages'];
+    if (rawPkgs is List) {
+      for (final pkg in rawPkgs) {
+        if (pkg is Map) {
+          final isActive = pkg['is_active'] != false;
+          if (isActive) {
+            activePackagesCount++;
+            final price = _parseNullableDouble(pkg['price']);
+            if (price != null &&
+                (minPackagePrice == null || price < minPackagePrice)) {
+              minPackagePrice = price;
+            }
+          }
+          final maxPeople = _parseInt(pkg['max_people'], fallback: 1);
+          if (maxPeople > maxGroupSize) maxGroupSize = maxPeople;
+        }
+      }
+    }
+
+    final years = _parseInt(profile['years_of_experience']);
+    final approval = (listing['approval_status'] ?? 'approved').toString();
+
+    return TourGuideSummaryModel(
+      id: id,
+      businessName: providerName.isNotEmpty ? providerName : title,
+      displayName: title.isNotEmpty ? title : providerName,
+      bio: (listing['description'] ?? '').toString(),
+      yearsOfExperience: years,
+      experienceIsVerified: approval.toLowerCase() == 'approved',
+      experienceLabel: years > 0 ? '$years years experience' : '',
+      categories: categories,
+      dailyRate: _parseDouble(listing['price']),
+      currency: (listing['currency'] ?? 'LKR').toString(),
+      baseCity: (listing['locality'] ?? '').toString(),
+      baseDistrict: (listing['district'] ?? '').toString(),
+      isAvailable: listing['is_active'] != false,
+      isVerified: approval.toLowerCase() == 'approved',
+      verificationStatus: approval,
+      ratingAverage: 0.0,
+      reviewCount: 0,
+      maxGroupSize: maxGroupSize,
+      primaryImageUrl: primaryImageUrl,
+      languages: languages,
+      serviceAreas: serviceAreas,
+      activePackagesCount: activePackagesCount,
+      minPackagePrice: minPackagePrice,
     );
   }
 
@@ -357,6 +485,7 @@ class TourGuideListResponseModel {
   final int page;
   final int pageSize;
   final int totalPages;
+  final int? nextOffset;
   final bool hasMore;
 
   const TourGuideListResponseModel({
@@ -365,6 +494,7 @@ class TourGuideListResponseModel {
     required this.page,
     required this.pageSize,
     required this.totalPages,
+    this.nextOffset,
     required this.hasMore,
   });
 
@@ -373,16 +503,20 @@ class TourGuideListResponseModel {
     if (rawItems is! List) {
       throw const FormatException('Missing items list in tour guide response.');
     }
+    final nextOffset = _parseNullableInt(json['next_offset']);
     return TourGuideListResponseModel(
       items: rawItems
           .whereType<Map>()
-          .map((e) => TourGuideSummaryModel.fromJson(Map<String, dynamic>.from(e)))
+          .map(
+            (e) => TourGuideSummaryModel.fromJson(Map<String, dynamic>.from(e)),
+          )
           .toList(),
       total: _parseInt(json['total'], fallback: rawItems.length),
       page: _parseInt(json['page'], fallback: 1),
-      pageSize: _parseInt(json['page_size'], fallback: 20),
+      pageSize: _parseInt(json['page_size'] ?? json['limit'], fallback: 20),
       totalPages: _parseInt(json['total_pages'], fallback: 1),
-      hasMore: _parseBool(json['has_more']),
+      nextOffset: nextOffset,
+      hasMore: _parseBool(json['has_more']) || nextOffset != null,
     );
   }
 }
@@ -451,6 +585,9 @@ class TourGuideDetailModel {
   });
 
   factory TourGuideDetailModel.fromJson(Map<String, dynamic> json) {
+    if (json['listing'] is Map) {
+      return _fromMvpJson(json);
+    }
     final id = _parseNullableInt(json['id']);
     final displayName = json['display_name']?.toString().trim() ?? '';
     final businessName = json['business_name']?.toString().trim() ?? '';
@@ -466,45 +603,60 @@ class TourGuideDetailModel {
     final rawImages = json['images'];
     final images = rawImages is List
         ? rawImages
-            .whereType<Map>()
-            .map((e) => TourGuideImageModel.fromJson(Map<String, dynamic>.from(e)))
-            .toList()
+              .whereType<Map>()
+              .map(
+                (e) =>
+                    TourGuideImageModel.fromJson(Map<String, dynamic>.from(e)),
+              )
+              .toList()
         : const <TourGuideImageModel>[];
 
     final rawLangs = json['languages'];
     final languages = rawLangs is List
         ? rawLangs
-            .whereType<Map>()
-            .map((e) =>
-                TourGuideLanguageModel.fromJson(Map<String, dynamic>.from(e)))
-            .toList()
+              .whereType<Map>()
+              .map(
+                (e) => TourGuideLanguageModel.fromJson(
+                  Map<String, dynamic>.from(e),
+                ),
+              )
+              .toList()
         : const <TourGuideLanguageModel>[];
 
     final rawAreas = json['service_areas'];
     final serviceAreas = rawAreas is List
         ? rawAreas
-            .whereType<Map>()
-            .map((e) =>
-                TourGuideServiceAreaModel.fromJson(Map<String, dynamic>.from(e)))
-            .toList()
+              .whereType<Map>()
+              .map(
+                (e) => TourGuideServiceAreaModel.fromJson(
+                  Map<String, dynamic>.from(e),
+                ),
+              )
+              .toList()
         : const <TourGuideServiceAreaModel>[];
 
     final rawCreds = json['verified_credentials'];
     final verifiedCredentials = rawCreds is List
         ? rawCreds
-            .whereType<Map>()
-            .map((e) => TourGuideCredentialBadgeModel.fromJson(
-                Map<String, dynamic>.from(e)))
-            .toList()
+              .whereType<Map>()
+              .map(
+                (e) => TourGuideCredentialBadgeModel.fromJson(
+                  Map<String, dynamic>.from(e),
+                ),
+              )
+              .toList()
         : const <TourGuideCredentialBadgeModel>[];
 
     final rawPkgs = json['packages'];
     final packages = rawPkgs is List
         ? rawPkgs
-            .whereType<Map>()
-            .map(
-                (e) => TourGuidePackageModel.fromJson(Map<String, dynamic>.from(e)))
-            .toList()
+              .whereType<Map>()
+              .map(
+                (e) => TourGuidePackageModel.fromJson(
+                  Map<String, dynamic>.from(e),
+                ),
+              )
+              .toList()
         : const <TourGuidePackageModel>[];
 
     return TourGuideDetailModel(
@@ -513,8 +665,9 @@ class TourGuideDetailModel {
       displayName: displayName.isNotEmpty ? displayName : businessName,
       bio: (json['bio'] ?? '').toString(),
       yearsOfExperience: _parseInt(json['years_of_experience']),
-      verifiedYearsOfExperience:
-          _parseNullableInt(json['verified_years_of_experience']),
+      verifiedYearsOfExperience: _parseNullableInt(
+        json['verified_years_of_experience'],
+      ),
       experienceIsVerified: _parseBool(json['experience_is_verified']),
       experienceLabel: (json['experience_label'] ?? '').toString(),
       specialties: json['specialties']?.toString(),
@@ -527,17 +680,127 @@ class TourGuideDetailModel {
       baseDistrict: (json['base_district'] ?? '').toString(),
       isAvailable: _parseBool(json['is_available']),
       isVerified: _parseBool(json['is_verified']),
-      verificationStatus: (json['verification_status'] ?? 'unverified').toString(),
+      verificationStatus: (json['verification_status'] ?? 'unverified')
+          .toString(),
       ratingAverage: _parseDouble(json['rating_average']),
       reviewCount: _parseInt(json['review_count']),
       cancellationPolicy: json['cancellation_policy']?.toString(),
-      freeCancellationHours:
-          _parseInt(json['free_cancellation_hours'], fallback: 24),
+      freeCancellationHours: _parseInt(
+        json['free_cancellation_hours'],
+        fallback: 24,
+      ),
       maxGroupSize: _parseInt(json['max_group_size'], fallback: 1),
       images: images,
       languages: languages,
       serviceAreas: serviceAreas,
       verifiedCredentials: verifiedCredentials,
+      packages: packages,
+    );
+  }
+
+  static TourGuideDetailModel _fromMvpJson(Map<String, dynamic> json) {
+    final listing = Map<String, dynamic>.from(json['listing'] as Map);
+    final profile = json['profile'] is Map
+        ? Map<String, dynamic>.from(json['profile'] as Map)
+        : const <String, dynamic>{};
+
+    final id = _parseNullableInt(listing['id']);
+    final title = listing['title']?.toString().trim() ?? '';
+    final providerName = json['provider_name']?.toString().trim() ?? '';
+    if (id == null || (title.isEmpty && providerName.isEmpty)) {
+      throw const FormatException('Invalid MVP tour guide detail payload.');
+    }
+
+    final rawCategories = profile['categories'];
+    final categories = rawCategories is List
+        ? rawCategories.map((e) => e.toString()).toList()
+        : const <String>[];
+
+    final rawMedia = listing['media'];
+    final images = <TourGuideImageModel>[];
+    if (rawMedia is List) {
+      for (int i = 0; i < rawMedia.length; i++) {
+        final item = rawMedia[i];
+        if (item is Map) {
+          final map = Map<String, dynamic>.from(item);
+          images.add(
+            TourGuideImageModel.fromJson({
+              ...map,
+              'is_profile': map['is_profile'] ?? (i == 0),
+            }),
+          );
+        }
+      }
+    }
+
+    final rawLangs = profile['languages'];
+    final languages = rawLangs is List
+        ? rawLangs
+              .whereType<Map>()
+              .map(
+                (e) => TourGuideLanguageModel.fromJson(
+                  Map<String, dynamic>.from(e),
+                ),
+              )
+              .toList()
+        : const <TourGuideLanguageModel>[];
+
+    final rawAreas = profile['service_areas'];
+    final serviceAreas = rawAreas is List
+        ? rawAreas
+              .whereType<Map>()
+              .map(
+                (e) => TourGuideServiceAreaModel.fromJson(
+                  Map<String, dynamic>.from(e),
+                ),
+              )
+              .toList()
+        : const <TourGuideServiceAreaModel>[];
+
+    final rawPkgs = json['packages'];
+    final packages = rawPkgs is List
+        ? rawPkgs
+              .whereType<Map>()
+              .map(
+                (e) => TourGuidePackageModel.fromJson(
+                  Map<String, dynamic>.from(e),
+                ),
+              )
+              .toList()
+        : const <TourGuidePackageModel>[];
+
+    int maxGroupSize = 1;
+    for (final p in packages) {
+      if (p.maxPeople > maxGroupSize) maxGroupSize = p.maxPeople;
+    }
+
+    final years = _parseInt(profile['years_of_experience']);
+    final approval = (listing['approval_status'] ?? 'approved').toString();
+
+    return TourGuideDetailModel(
+      id: id,
+      businessName: providerName.isNotEmpty ? providerName : title,
+      displayName: title.isNotEmpty ? title : providerName,
+      bio: (listing['description'] ?? '').toString(),
+      yearsOfExperience: years,
+      experienceIsVerified: approval.toLowerCase() == 'approved',
+      experienceLabel: years > 0 ? '$years years experience' : '',
+      categories: categories,
+      dailyRate: _parseDouble(listing['price']),
+      currency: (listing['currency'] ?? 'LKR').toString(),
+      baseCity: (listing['locality'] ?? '').toString(),
+      baseDistrict: (listing['district'] ?? '').toString(),
+      isAvailable: listing['is_active'] != false,
+      isVerified: approval.toLowerCase() == 'approved',
+      verificationStatus: approval,
+      ratingAverage: 0.0,
+      reviewCount: 0,
+      cancellationPolicy: profile['cancellation_policy']?.toString(),
+      freeCancellationHours: 24,
+      maxGroupSize: maxGroupSize,
+      images: images,
+      languages: languages,
+      serviceAreas: serviceAreas,
       packages: packages,
     );
   }
@@ -598,14 +861,18 @@ class TourGuideAvailabilityCalendarModel {
   });
 
   factory TourGuideAvailabilityCalendarModel.fromJson(
-      Map<String, dynamic> json) {
+    Map<String, dynamic> json,
+  ) {
     final rawDays = json['days'];
     final days = rawDays is List
         ? rawDays
-            .whereType<Map>()
-            .map((e) => TourGuideAvailabilityDayModel.fromJson(
-                Map<String, dynamic>.from(e)))
-            .toList()
+              .whereType<Map>()
+              .map(
+                (e) => TourGuideAvailabilityDayModel.fromJson(
+                  Map<String, dynamic>.from(e),
+                ),
+              )
+              .toList()
         : const <TourGuideAvailabilityDayModel>[];
 
     return TourGuideAvailabilityCalendarModel(
@@ -713,12 +980,14 @@ class TourGuidePricePreviewModel {
       currency: (json['currency'] ?? 'LKR').toString(),
       isAvailableForRequestedWindow:
           json['is_available_for_requested_window'] is bool
-              ? json['is_available_for_requested_window'] as bool
-              : null,
+          ? json['is_available_for_requested_window'] as bool
+          : null,
       availabilityNote: json['availability_note']?.toString(),
       cancellationPolicy: json['cancellation_policy']?.toString(),
-      freeCancellationHours:
-          _parseInt(json['free_cancellation_hours'], fallback: 24),
+      freeCancellationHours: _parseInt(
+        json['free_cancellation_hours'],
+        fallback: 24,
+      ),
     );
   }
 }
@@ -753,8 +1022,9 @@ class TourGuideContactModel {
       businessName: (json['business_name'] ?? '').toString(),
       displayName: (json['display_name'] ?? '').toString(),
       isAuthenticatedView: _parseBool(json['is_authenticated_view']),
-      requiresAuthenticationForDirectContact:
-          _parseBool(json['requires_authentication_for_direct_contact']),
+      requiresAuthenticationForDirectContact: _parseBool(
+        json['requires_authentication_for_direct_contact'],
+      ),
       phone: (json['phone'] ?? '').toString(),
       secondaryPhone: json['secondary_phone']?.toString(),
       availableChannels: rawChannels is List
@@ -887,10 +1157,12 @@ class TourGuideBookingModel {
       bookingStatus: (json['booking_status'] ?? 'pending').toString(),
       paymentMethod: (json['payment_method'] ?? 'pay_at_location').toString(),
       paymentStatus: (json['payment_status'] ?? 'unpaid').toString(),
-      cancellationPolicySnapshot:
-          json['cancellation_policy_snapshot']?.toString(),
-      freeCancellationHoursSnapshot:
-          _parseInt(json['free_cancellation_hours_snapshot'], fallback: 24),
+      cancellationPolicySnapshot: json['cancellation_policy_snapshot']
+          ?.toString(),
+      freeCancellationHoursSnapshot: _parseInt(
+        json['free_cancellation_hours_snapshot'],
+        fallback: 24,
+      ),
       cancellationReason: json['cancellation_reason']?.toString(),
     );
   }
@@ -918,7 +1190,9 @@ class TourGuideBookingListResponseModel {
     required this.hasMore,
   });
 
-  factory TourGuideBookingListResponseModel.fromJson(Map<String, dynamic> json) {
+  factory TourGuideBookingListResponseModel.fromJson(
+    Map<String, dynamic> json,
+  ) {
     final rawItems = json['items'];
     if (rawItems is! List) {
       throw const FormatException(
