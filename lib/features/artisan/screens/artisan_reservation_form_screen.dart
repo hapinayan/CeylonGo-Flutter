@@ -1,3 +1,4 @@
+import '../../../core/constants/api_constants.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/services/secure_storage_service.dart';
@@ -261,9 +262,9 @@ class _ArtisanReservationFormScreenState
                   child: SizedBox(
                     width: 72,
                     height: 72,
-                    child: product.fullImageUrl.isNotEmpty
+                    child: ApiConstants.resolveMediaUrl(product.fullImageUrl).isNotEmpty
                         ? Image.network(
-                            product.fullImageUrl,
+                            ApiConstants.resolveMediaUrl(product.fullImageUrl),
                             fit: BoxFit.cover,
                             errorBuilder: (context, error, stackTrace) =>
                                 Container(color: AppTheme.primarySubtle),

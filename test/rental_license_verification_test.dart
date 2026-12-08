@@ -318,7 +318,7 @@ void main() {
 
   group('Rental Booking Eligibility Guard & Navigation Tests', () {
     testWidgets(
-      'RentalsCategoryScreen License button navigates to RentalLicenseVerificationScreen',
+      'MVP rental discovery hides standalone license verification',
       (WidgetTester tester) async {
         final storage = _TestMemoryStorage();
         final service = RentalVehicleApiService(
@@ -351,12 +351,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.tap(
-          find.byKey(const Key('rentals_license_verification_btn')),
-        );
-        await tester.pumpAndSettle();
-
-        expect(find.text('Driving License Verification'), findsOneWidget);
+        expect(find.byKey(const Key('rentals_license_verification_btn')), findsNothing);
       },
     );
 

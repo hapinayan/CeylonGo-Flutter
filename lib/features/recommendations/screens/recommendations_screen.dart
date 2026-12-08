@@ -1,3 +1,4 @@
+import '../../../core/constants/api_constants.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
@@ -310,6 +311,8 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
               ),
             ],
             const SizedBox(height: 14),
+            if ((_resultSet?.unavailableActivityDetails ?? 0) > 0)
+              const Text('Some activity details could not be loaded.'),
             if (_isLoading)
               const Padding(
                 key: Key('rec_loading'),
@@ -512,11 +515,11 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (item.imageUrl != null && item.imageUrl!.startsWith('http')) ...[
+          if (item.imageUrl != null && ApiConstants.resolveMediaUrl(item.imageUrl).isNotEmpty) ...[
             ClipRRect(
               borderRadius: BorderRadius.circular(10),
               child: Image.network(
-                item.imageUrl!,
+                ApiConstants.resolveMediaUrl(item.imageUrl!),
                 height: 130,
                 width: double.infinity,
                 fit: BoxFit.cover,

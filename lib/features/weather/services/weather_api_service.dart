@@ -1,5 +1,5 @@
+import '../../../core/services/api_client.dart';
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
@@ -89,7 +89,7 @@ class WeatherApiService {
           .get(uri, headers: const {'Accept': 'application/json'})
           .timeout(timeoutDuration);
 
-      final decoded = _decodeJsonMap(response.body);
+      final decoded = _decodeObject(response);
       if (response.statusCode == 200) {
         if (decoded == null) {
           throw _invalidResponseError();
@@ -112,16 +112,9 @@ class WeatherApiService {
     }
   }
 
-  Map<String, dynamic>? _decodeJsonMap(String body) {
-    if (body.trim().isEmpty) return null;
-    try {
-      final decoded = jsonDecode(body);
-      if (decoded is Map<String, dynamic>) return decoded;
-      if (decoded is Map) return Map<String, dynamic>.from(decoded);
-      return null;
-    } catch (_) {
-      return null;
-    }
+  Map<String, dynamic>? _decodeObject(http.Response response) {
+    final data = ApiClient.decodeResponse(response, invalidResponse: _invalidResponseError);
+    return data is Map<String, dynamic> ? data : null;
   }
 
   ApiError _invalidResponseError() {
@@ -137,7 +130,7 @@ class WeatherApiService {
     Map<String, dynamic> json, {
     String? retryAfterHeader,
   }) {
-    if (json['error'] is Map<String, dynamic>) {
+    if (json['error'] is Map<String, dynamic> || json['detail'] is List) {
       return ApiError.fromJson(statusCode, json);
     }
 

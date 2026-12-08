@@ -246,7 +246,7 @@ class EcoTourismApiService {
   }) async {
     try {
       final response = await requestFn();
-      final decoded = _decodeBody(response.body);
+      final decoded = _decodeBody(utf8.decode(response.bodyBytes));
       if (expectedStatuses.contains(response.statusCode)) {
         return decoded;
       }

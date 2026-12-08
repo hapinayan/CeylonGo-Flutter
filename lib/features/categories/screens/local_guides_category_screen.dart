@@ -1,3 +1,8 @@
+import '../models/discovery_models.dart'
+    show formatLkrAmount, guidePricingLabel;
+import '../../bookings/services/booking_payment_service.dart';
+import '../services/discovery_service.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -7,19 +12,20 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/ceylongo_network_image.dart';
 import '../../auth/models/api_error.dart';
 import '../../tour_guides/models/tour_guide_models.dart';
-import '../../tour_guides/screens/tour_guide_booking_screen.dart';
-import '../../tour_guides/screens/tour_guide_detail_screen.dart';
+import './tour_guide_detail_screen.dart';
 import '../../tour_guides/services/tour_guide_api_service.dart';
 import '../widgets/category_page_scaffold.dart';
 
 class LocalGuidesCategoryScreen extends StatefulWidget {
   final TourGuideApiService? guideService;
   final SecureStorageService? storageService;
+  final BookingPaymentService? bookingService;
 
   const LocalGuidesCategoryScreen({
     super.key,
     this.guideService,
     this.storageService,
+    this.bookingService,
   });
 
   @override
@@ -35,51 +41,81 @@ class _LocalGuidesCategoryScreenState extends State<LocalGuidesCategoryScreen> {
   Timer? _searchDebounce;
 
   String _selectedDistrict = 'All';
-  String _selectedLanguage = 'All Languages';
-  String _selectedCategory = 'all';
-  String _selectedSort = 'recommended';
 
   bool _isLoading = true;
   bool _isLoadingMore = false;
+  bool _loadMoreFailed = false;
   String? _errorMessage;
-  int _page = 1;
+  int? _nextOffset;
+  int _requestVersion = 0;
   bool _hasMore = false;
   List<TourGuideSummaryModel> _items = [];
 
   static const _districts = [
     'All',
-    'Kandy',
-    'Jaffna',
-    'Ella',
-    'Galle',
+    'Ampara',
+    'Anuradhapura',
+    'Badulla',
+    'Batticaloa',
     'Colombo',
+    'Galle',
+    'Gampaha',
+    'Hambantota',
+    'Jaffna',
+    'Kalutara',
+    'Kandy',
+    'Kegalle',
+    'Kilinochchi',
+    'Kurunegala',
+    'Mannar',
+    'Matale',
+    'Matara',
+    'Monaragala',
+    'Mullaitivu',
+    'Nuwara Eliya',
+    'Polonnaruwa',
+    'Puttalam',
+    'Ratnapura',
+    'Trincomalee',
+    'Vavuniya',
   ];
-  static const _languages = [
-    'All Languages',
-    'English',
-    'Sinhala',
-    'Tamil',
-    'German',
-    'French',
-  ];
-  static const _categories = [
-    ('all', 'All Specialties'),
-    ('cultural_heritage', 'Cultural & Heritage'),
-    ('adventure_nature', 'Adventure & Nature'),
-    ('city_village', 'City & Village'),
-    ('wildlife_eco', 'Wildlife & Eco'),
-  ];
-  static const _sortOptions = [
-    (value: 'recommended', label: 'Recommended'),
-    (value: 'price_asc', label: 'Price: Low-High'),
-    (value: 'experience_desc', label: 'Most Experienced'),
-  ];
+  final _districtChip = GlobalKey();
+  bool _districtFromSearch = false;
+  String _language = '';
+  String _sort = 'newest';
+  final _languages = <String>{};
+  Future<List<TourGuideSummaryModel>>? _catalog;
+  final _catalogPages = <int, TourGuideListResponseModel>{};
+
+  Future<List<TourGuideSummaryModel>> _readCatalog() async {
+    final items = <int, TourGuideSummaryModel>{};
+    int? offset = 0;
+    do {
+      final cursor = offset!;
+      final page =
+          _catalogPages[cursor] ??
+          await _service.listTourGuides(offset: cursor, pageSize: 100);
+      for (final item in page.items) {
+        items.putIfAbsent(item.id, () => item);
+      }
+      offset = page.nextOffset;
+      if (offset != null && offset <= cursor) {
+        throw const FormatException('Invalid guide discovery cursor.');
+      }
+      _catalogPages[cursor] = page;
+    } while (offset != null);
+    return items.values.toList();
+  }
+
+  String _normalize(String text) =>
+      text.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
 
   @override
   void initState() {
     super.initState();
     _storageService = widget.storageService ?? SecureStorageService();
-    _service = widget.guideService ??
+    _service =
+        widget.guideService ??
         TourGuideApiService(storageService: _storageService);
     _fetchGuides(reset: true);
   }
@@ -92,71 +128,162 @@ class _LocalGuidesCategoryScreenState extends State<LocalGuidesCategoryScreen> {
   }
 
   Future<void> _fetchGuides({required bool reset}) async {
+    if (!reset && (_isLoading || _isLoadingMore || !_hasMore)) return;
+    final requestVersion = ++_requestVersion;
     if (reset) {
       setState(() {
         _isLoading = true;
+        _loadMoreFailed = false;
         _errorMessage = null;
-        _page = 1;
       });
     } else {
       if (_isLoadingMore || !_hasMore) return;
-      setState(() => _isLoadingMore = true);
+      setState(() {
+        _isLoadingMore = true;
+        _loadMoreFailed = false;
+      });
     }
 
-    final targetPage = reset ? 1 : _page + 1;
     try {
-      final result = await _service.listTourGuides(
-        page: targetPage,
-        pageSize: 10,
-        q: _searchController.text,
-        district: _selectedDistrict == 'All' ? null : _selectedDistrict,
-        language: _selectedLanguage == 'All Languages'
-            ? null
-            : _selectedLanguage,
-        category: _selectedCategory == 'all' ? null : _selectedCategory,
-        sortBy: _selectedSort,
-      );
-      if (!mounted) return;
+      final catalog = _catalog ??= _readCatalog();
+      final all = await catalog.onError((Object error, StackTrace stack) {
+        if (identical(_catalog, catalog)) _catalog = null;
+        Error.throwWithStackTrace(error, stack);
+      });
+      if (!mounted || requestVersion != _requestVersion) return;
+      final term = _normalize(_searchController.text);
+      final matches = all.where((item) {
+        return (_selectedDistrict == 'All' ||
+                _normalize(item.baseDistrict) ==
+                    _normalize(_selectedDistrict)) &&
+            (_language.isEmpty ||
+                item.languages.any((lang) => lang.languageName == _language)) &&
+            [
+              item.displayName,
+              item.businessName,
+              item.baseCity,
+              item.baseDistrict,
+            ].any((value) => _normalize(value).contains(term));
+      }).toList();
+      if (_sort != 'newest') {
+        matches.sort((a, b) {
+          final left = a.minPackagePrice;
+          final right = b.minPackagePrice;
+          if (left == null) return right == null ? b.id.compareTo(a.id) : 1;
+          if (right == null) return -1;
+          final order = left.compareTo(right);
+          return order == 0
+              ? b.id.compareTo(a.id)
+              : _sort == 'price_asc'
+              ? order
+              : -order;
+        });
+      }
+      final offset = reset ? 0 : _nextOffset!;
+      final next = matches.skip(offset).take(10).toList();
       setState(() {
-        _items = reset ? result.items : [..._items, ...result.items];
-        _page = result.page;
-        _hasMore = result.hasMore;
+        _languages.addAll(
+          all
+              .expand((item) => item.languages)
+              .map((language) => language.languageName)
+              .where((name) => name.isNotEmpty),
+        );
+        _items = reset ? next : [..._items, ...next];
+        _nextOffset = offset + next.length;
+        _hasMore = _nextOffset! < matches.length;
         _isLoading = false;
         _isLoadingMore = false;
+        _loadMoreFailed = false;
       });
     } on ApiError catch (e) {
-      if (!mounted) return;
+      if (!mounted || requestVersion != _requestVersion) return;
       setState(() {
-        _errorMessage = e.message;
+        if (reset) {
+          _errorMessage = e.message;
+        } else {
+          _loadMoreFailed = true;
+        }
         _isLoading = false;
         _isLoadingMore = false;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || requestVersion != _requestVersion) return;
       setState(() {
-        _errorMessage = 'Could not load tour guides right now.';
+        if (reset) {
+          _errorMessage = 'Could not load tour guides right now.';
+        } else {
+          _loadMoreFailed = true;
+        }
         _isLoading = false;
         _isLoadingMore = false;
       });
     }
   }
 
-  void _onSearchChanged(String _) {
+  void _revealDistrict() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final chip = _districtChip.currentContext;
+      if (mounted && chip != null) {
+        Scrollable.ensureVisible(
+          chip,
+          alignment: .5,
+          duration: const Duration(milliseconds: 250),
+        );
+      }
+    });
+  }
+
+  void _onSearchChanged(String text) {
     _searchDebounce?.cancel();
+    ++_requestVersion;
+    final previous = _selectedDistrict;
+    final exact = _districts
+        .skip(1)
+        .where((district) => _normalize(district) == _normalize(text))
+        .firstOrNull;
+    setState(() {
+      if (exact != null) {
+        if (exact != previous) _districtFromSearch = true;
+        _selectedDistrict = exact;
+      } else if (_districtFromSearch) {
+        _selectedDistrict = 'All';
+        _districtFromSearch = false;
+      }
+      _isLoading = true;
+    });
+    if (previous != _selectedDistrict) _revealDistrict();
     _searchDebounce = Timer(const Duration(milliseconds: 300), () {
       if (mounted) _fetchGuides(reset: true);
     });
   }
 
   void _clearFilters() {
+    _searchDebounce?.cancel();
     _searchController.clear();
-    setState(() {
-      _selectedDistrict = 'All';
-      _selectedLanguage = 'All Languages';
-      _selectedCategory = 'all';
-      _selectedSort = 'recommended';
-    });
+    _selectedDistrict = 'All';
+    _districtFromSearch = false;
+    _sort = 'newest';
+    _language = '';
+    _revealDistrict();
     _fetchGuides(reset: true);
+  }
+
+  void _openListing(int listingId, {bool openBooking = false}) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => TourGuideDetailScreen(
+          listingId: listingId,
+          openBooking: openBooking,
+          discoveryService: DiscoveryService(
+            apiClient: _service.discoveryClient,
+          ),
+          bookingService:
+              widget.bookingService ??
+              BookingPaymentService(apiClient: _service.discoveryClient),
+          storageService: _storageService,
+        ),
+      ),
+    );
   }
 
   @override
@@ -194,7 +321,7 @@ class _LocalGuidesCategoryScreenState extends State<LocalGuidesCategoryScreen> {
               controller: _searchController,
               onChanged: _onSearchChanged,
               decoration: InputDecoration(
-                hintText: 'Search guides, locations, specialties...',
+                hintText: 'Search by guide name, district or town',
                 prefixIcon: const Icon(
                   Icons.search_rounded,
                   color: AppTheme.primaryNavy,
@@ -202,7 +329,10 @@ class _LocalGuidesCategoryScreenState extends State<LocalGuidesCategoryScreen> {
                 suffixIcon: _searchController.text.isNotEmpty
                     ? IconButton(
                         icon: const Icon(Icons.clear),
-                        onPressed: _clearFilters,
+                        onPressed: () {
+                          _searchController.clear();
+                          _onSearchChanged('');
+                        },
                       )
                     : null,
                 border: OutlineInputBorder(
@@ -215,53 +345,72 @@ class _LocalGuidesCategoryScreenState extends State<LocalGuidesCategoryScreen> {
           CategoryChipFilterRow(
             options: _districts,
             selected: _selectedDistrict,
+            selectedChipKey: _districtChip,
             onSelected: (val) {
-              setState(() => _selectedDistrict = val);
+              _searchDebounce?.cancel();
+              if (_districtFromSearch && val != _selectedDistrict) {
+                _searchController.clear();
+              }
+              _districtFromSearch = false;
+              _selectedDistrict = val;
               _fetchGuides(reset: true);
             },
           ),
-          const SizedBox(height: 6),
-          CategoryChipFilterRow(
-            options: _languages,
-            selected: _selectedLanguage,
-            onSelected: (val) {
-              setState(() => _selectedLanguage = val);
-              _fetchGuides(reset: true);
-            },
-          ),
-          const SizedBox(height: 6),
-          SizedBox(
-            height: 34,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              itemCount: _categories.length + _sortOptions.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (context, idx) {
-                if (idx < _categories.length) {
-                  final cat = _categories[idx];
-                  return ChoiceChip(
-                    label: Text(cat.$2),
-                    selected: _selectedCategory == cat.$1,
-                    onSelected: (_) {
-                      setState(() => _selectedCategory = cat.$1);
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: [
+                Expanded(
+                  child: DropdownButton<String>(
+                    isExpanded: true,
+                    value: _language,
+                    items: [
+                      const DropdownMenuItem(
+                        value: '',
+                        child: Text('All languages'),
+                      ),
+                      for (final language in (_languages.toList()..sort()))
+                        DropdownMenuItem(
+                          value: language,
+                          child: Text(language),
+                        ),
+                    ],
+                    onChanged: (value) {
+                      _searchDebounce?.cancel();
+                      _language = value!;
                       _fetchGuides(reset: true);
                     },
-                  );
-                }
-                final sortOpt = _sortOptions[idx - _categories.length];
-                return ChoiceChip(
-                  label: Text(sortOpt.label),
-                  selected: _selectedSort == sortOpt.value,
-                  onSelected: (_) {
-                    setState(() => _selectedSort = sortOpt.value);
-                    _fetchGuides(reset: true);
-                  },
-                );
-              },
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: DropdownButton<String>(
+                    isExpanded: true,
+                    value: _sort,
+                    items: const [
+                      DropdownMenuItem(value: 'newest', child: Text('Newest')),
+                      DropdownMenuItem(
+                        value: 'price_asc',
+                        child: Text('Price low to high'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'price_desc',
+                        child: Text('Price high to low'),
+                      ),
+                    ],
+                    onChanged: (value) {
+                      _searchDebounce?.cancel();
+                      _sort = value!;
+                      _fetchGuides(reset: true);
+                    },
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 10),
+          if (_sort != 'newest')
+            const Text('Sorted by lowest package price. Pricing units vary.'),
+          const SizedBox(height: 8),
           Expanded(
             child: _isLoading
                 ? const Center(
@@ -270,127 +419,107 @@ class _LocalGuidesCategoryScreenState extends State<LocalGuidesCategoryScreen> {
                     ),
                   )
                 : _errorMessage != null
-                    ? Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(
-                                Icons.cloud_off_outlined,
-                                size: 46,
-                                color: AppTheme.errorRed,
-                              ),
-                              const SizedBox(height: 10),
-                              Text(
-                                _errorMessage!,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  fontFamily: 'Inter',
-                                  color: AppTheme.textSecondary,
-                                ),
-                              ),
-                              const SizedBox(height: 14),
-                              ElevatedButton.icon(
-                                key: const Key('guides_retry_btn'),
-                                onPressed: () => _fetchGuides(reset: true),
-                                icon: const Icon(Icons.refresh),
-                                label: const Text('Retry'),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: AppTheme.primaryNavy,
-                                  foregroundColor: Colors.white,
-                                ),
-                              ),
-                            ],
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.cloud_off_outlined,
+                            size: 46,
+                            color: AppTheme.errorRed,
                           ),
-                        ),
-                      )
-                    : _items.isEmpty
-                        ? Center(
-                            child: Padding(
-                              padding: const EdgeInsets.all(24),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(
-                                    Icons.person_search_outlined,
-                                    size: 46,
-                                    color: AppTheme.textSecondary,
-                                  ),
-                                  const SizedBox(height: 10),
-                                  const Text(
-                                    'No tour guides found matching your filters.',
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                      fontFamily: 'Inter',
-                                      color: AppTheme.textSecondary,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 12),
-                                  OutlinedButton(
-                                    onPressed: _clearFilters,
-                                    child: const Text('Reset Filters'),
-                                  ),
-                                ],
-                              ),
+                          const SizedBox(height: 10),
+                          Text(
+                            _errorMessage!,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontFamily: 'Inter',
+                              color: AppTheme.textSecondary,
                             ),
-                          )
-                        : ListView.separated(
-                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-                            itemCount: _items.length + (_hasMore ? 1 : 0),
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(height: 12),
-                            itemBuilder: (context, idx) {
-                              if (idx == _items.length) {
-                                return Center(
-                                  child: OutlinedButton(
-                                    onPressed: _isLoadingMore
-                                        ? null
-                                        : () => _fetchGuides(reset: false),
-                                    child: _isLoadingMore
-                                        ? const SizedBox(
-                                            height: 16,
-                                            width: 16,
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 2,
-                                            ),
-                                          )
-                                        : const Text('Load More Guides'),
-                                  ),
-                                );
-                              }
-                              final guide = _items[idx];
-                              return _RealTourGuideCard(
-                                item: guide,
-                                onViewDetails: () {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => TourGuideDetailScreen(
-                                        guideId: guide.id,
-                                        initialSummary: guide,
-                                        guideService: _service,
-                                        storageService: _storageService,
-                                      ),
-                                    ),
-                                  );
-                                },
-                                onBookTap: () {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => TourGuideBookingScreen(
-                                        guideId: guide.id,
-                                        initialSummary: guide,
-                                        guideService: _service,
-                                        storageService: _storageService,
-                                      ),
-                                    ),
-                                  );
-                                },
-                              );
-                            },
                           ),
+                          const SizedBox(height: 14),
+                          ElevatedButton.icon(
+                            key: const Key('guides_retry_btn'),
+                            onPressed: () => _fetchGuides(reset: true),
+                            icon: const Icon(Icons.refresh),
+                            label: const Text('Retry'),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppTheme.primaryNavy,
+                              foregroundColor: Colors.white,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : _items.isEmpty
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.person_search_outlined,
+                            size: 46,
+                            color: AppTheme.textSecondary,
+                          ),
+                          const SizedBox(height: 10),
+                          const Text(
+                            'No tour guides found matching your filters.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontFamily: 'Inter',
+                              color: AppTheme.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          OutlinedButton(
+                            onPressed: _clearFilters,
+                            child: const Text('Reset Filters'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                    itemCount: _items.length + (_hasMore ? 1 : 0),
+                    separatorBuilder: (_, _) => const SizedBox(height: 12),
+                    itemBuilder: (context, idx) {
+                      if (idx == _items.length) {
+                        return Center(
+                          child: OutlinedButton(
+                            onPressed: _isLoadingMore
+                                ? null
+                                : () => _fetchGuides(reset: false),
+                            child: _isLoadingMore
+                                ? const SizedBox(
+                                    height: 16,
+                                    width: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : Text(
+                                    _loadMoreFailed
+                                        ? 'Retry loading more'
+                                        : 'Load More Guides',
+                                  ),
+                          ),
+                        );
+                      }
+                      final guide = _items[idx];
+                      return _RealTourGuideCard(
+                        item: guide,
+                        onViewDetails: () => _openListing(guide.id),
+                        onBookTap: () =>
+                            _openListing(guide.id, openBooking: true),
+                      );
+                    },
+                  ),
           ),
         ],
       ),
@@ -436,20 +565,11 @@ class _RealTourGuideCard extends StatelessWidget {
         children: [
           SizedBox(
             height: 150,
-            child: item.primaryImageUrl != null &&
-                    item.primaryImageUrl!.trim().isNotEmpty
-                ? CeylonGoNetworkImage(
-                    imageUrl: item.primaryImageUrl!,
-                    fit: BoxFit.cover,
-                  )
-                : Container(
-                    color: AppTheme.primarySubtle,
-                    child: const Icon(
-                      Icons.person_outline_rounded,
-                      size: 48,
-                      color: AppTheme.primaryNavy,
-                    ),
-                  ),
+            child: CeylonGoNetworkImage(
+              imageUrl: item.primaryImageUrl ?? '',
+              fallbackIcon: Icons.person_outline_rounded,
+              fallbackLabel: 'No image available',
+            ),
           ),
           Padding(
             padding: const EdgeInsets.all(14),
@@ -487,7 +607,10 @@ class _RealTourGuideCard extends StatelessWidget {
                 ],
                 const SizedBox(height: 8),
                 Text(
-                  '${item.currency} ${item.dailyRate.toStringAsFixed(0)} / day',
+                  item.minPackagePrice == null ||
+                          item.minPackagePricingType == null
+                      ? 'Package price unavailable'
+                      : '${item.activePackagesCount > 1 ? 'From ' : ''}${formatLkrAmount(item.minPackagePrice)} ${guidePricingLabel(item.minPackagePricingType)}',
                   style: const TextStyle(
                     fontFamily: 'Inter',
                     fontSize: 15,
@@ -519,7 +642,9 @@ class _RealTourGuideCard extends StatelessWidget {
                           foregroundColor: Colors.white,
                         ),
                         child: Text(
-                          item.isAvailable ? 'Book Guide' : 'Unavailable',
+                          item.isAvailable
+                              ? 'Book Guide'
+                              : 'No packages available',
                         ),
                       ),
                     ),

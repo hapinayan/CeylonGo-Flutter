@@ -1,3 +1,4 @@
+import '../../../core/constants/api_constants.dart';
 import 'package:flutter/material.dart';
 
 import '../../artisan/services/artisan_demo_service.dart';
@@ -120,7 +121,7 @@ class _CreateCommunityPostSheetState extends State<CreateCommunityPostSheet> {
         CommunityMediaValidator.maxPhotosPerPost - _selectedPhotos.length;
     if (remaining <= 0) {
       setState(() {
-        _pickerWarnings = const ['Maximum of 10 photos per post reached.'];
+        _pickerWarnings = ['Maximum of ${CommunityMediaValidator.maxPhotosPerPost} photos per post reached.'];
       });
       return;
     }
@@ -778,7 +779,7 @@ class _CreateCommunityPostSheetState extends State<CreateCommunityPostSheet> {
               border: Border.all(color: const Color(0xFFE2E8F0)),
             ),
             child: const Text(
-              'No photos selected. Tap "Add Photos from Gallery" to attach up to 10 images.',
+              'No photos selected. Tap "Add Photos from Gallery" to attach up to ${CommunityMediaValidator.maxPhotosPerPost} images.',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontFamily: 'Inter',
@@ -940,7 +941,7 @@ class _CreateCommunityPostSheetState extends State<CreateCommunityPostSheet> {
                       fit: StackFit.expand,
                       children: [
                         Image.network(
-                          photo['url']!,
+                          ApiConstants.resolveMediaUrl(photo['url']!),
                           fit: BoxFit.cover,
                           errorBuilder: (context, error, stackTrace) => Container(
                             color: const Color(0xFF082B5C),

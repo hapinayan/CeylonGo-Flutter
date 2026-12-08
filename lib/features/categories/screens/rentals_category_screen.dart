@@ -1,8 +1,12 @@
+import '../../bookings/services/booking_payment_service.dart';
+import '../services/discovery_service.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/services/secure_storage_service.dart';
+import '../../../core/constants/api_constants.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../core/widgets/ceylongo_network_image.dart';
+import '../widgets/rental_listing_image.dart';
 import '../../auth/models/api_error.dart';
 import '../../vehicle_rentals/models/rental_vehicle_models.dart';
 import '../../vehicle_rentals/screens/rental_license_verification_screen.dart';
@@ -10,15 +14,18 @@ import '../../vehicle_rentals/screens/rental_vehicle_booking_screen.dart';
 import '../../vehicle_rentals/screens/rental_vehicle_detail_screen.dart';
 import '../../vehicle_rentals/services/rental_vehicle_api_service.dart';
 import '../widgets/category_page_scaffold.dart';
+import 'rental_detail_screen.dart';
 
 class RentalsCategoryScreen extends StatefulWidget {
   final RentalVehicleApiService? rentalService;
   final SecureStorageService? storageService;
+  final BookingPaymentService? bookingService;
 
   const RentalsCategoryScreen({
     super.key,
     this.rentalService,
     this.storageService,
+    this.bookingService,
   });
 
   @override
@@ -37,25 +44,79 @@ class _RentalsCategoryScreenState extends State<RentalsCategoryScreen> {
 
   bool _isLoading = true;
   bool _isLoadingMore = false;
+  bool _loadMoreFailed = false;
   String? _errorMessage;
   int _page = 1;
+  int _requestVersion = 0;
   bool _hasMore = false;
   List<RentalVehicleSummaryModel> _items = [];
 
-  static const _types = [
+  static const _supportedTypes = [
     ('all', 'All'),
     ('bike', 'Bikes & Scooters'),
-    ('tuk_tuk', 'Tuk-Tuks'),
     ('bicycle', 'Bicycles'),
   ];
+  List<(String, String)> _types = _supportedTypes;
+
   static const _districts = [
     'All',
-    'Kandy',
-    'Galle',
+    'Ampara',
+    'Anuradhapura',
+    'Badulla',
+    'Batticaloa',
     'Colombo',
-    'Ella',
+    'Galle',
+    'Gampaha',
+    'Hambantota',
     'Jaffna',
+    'Kalutara',
+    'Kandy',
+    'Kegalle',
+    'Kilinochchi',
+    'Kurunegala',
+    'Mannar',
+    'Matale',
+    'Matara',
+    'Monaragala',
+    'Mullaitivu',
+    'Nuwara Eliya',
+    'Polonnaruwa',
+    'Puttalam',
+    'Ratnapura',
+    'Trincomalee',
+    'Vavuniya',
   ];
+  final _districtChip = GlobalKey();
+  bool _districtFromSearch = false;
+  String _normalize(String text) =>
+      text.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+
+  void _searchChanged(String text) {
+    final district = _districts
+        .skip(1)
+        .where((d) => _normalize(d) == _normalize(text))
+        .firstOrNull;
+    final previous = _selectedDistrict;
+    setState(() {
+      if (district != null && district != previous) {
+        _districtFromSearch = true;
+        _selectedDistrict = district;
+      } else if (district == null && _districtFromSearch) {
+        _selectedDistrict = 'All';
+        _districtFromSearch = false;
+      }
+    });
+    if (_selectedDistrict != previous) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final chip = _districtChip.currentContext;
+        if (mounted && chip != null) {
+          Scrollable.ensureVisible(chip, alignment: .5);
+        }
+      });
+      _fetchVehicles(reset: true);
+    }
+  }
+
   static const _sortOptions = [
     (value: 'newest', label: 'Newest'),
     (value: 'price_asc', label: 'Price: Low-High'),
@@ -66,8 +127,10 @@ class _RentalsCategoryScreenState extends State<RentalsCategoryScreen> {
   void initState() {
     super.initState();
     _storageService = widget.storageService ?? SecureStorageService();
-    _service = widget.rentalService ??
+    _service =
+        widget.rentalService ??
         RentalVehicleApiService(storageService: _storageService);
+    _loadCategories();
     _fetchVehicles(reset: true);
   }
 
@@ -77,46 +140,103 @@ class _RentalsCategoryScreenState extends State<RentalsCategoryScreen> {
     super.dispose();
   }
 
+  Future<void> _loadCategories() async {
+    try {
+      final types = await _service.listVehicleCategories();
+      if (!mounted || types.isEmpty) return;
+      final previousType = _selectedType;
+      setState(() {
+        _types = _supportedTypes
+            .where((type) => type.$1 == 'all' || types.contains(type.$1))
+            .toList();
+        if (!_types.any((type) => type.$1 == _selectedType)) {
+          _selectedType = 'all';
+        }
+      });
+      if (_selectedType != previousType) _fetchVehicles(reset: true);
+    } on ApiError {
+      // The Academic MVP enum is also available when category discovery fails.
+    }
+  }
+
   Future<void> _fetchVehicles({required bool reset}) async {
+    if (!reset && (_isLoading || _isLoadingMore || !_hasMore)) return;
+    final requestVersion = ++_requestVersion;
     if (reset) {
       setState(() {
         _isLoading = true;
+        _loadMoreFailed = false;
         _errorMessage = null;
         _page = 1;
       });
     } else {
       if (_isLoadingMore || !_hasMore) return;
-      setState(() => _isLoadingMore = true);
+      setState(() {
+        _isLoadingMore = true;
+        _loadMoreFailed = false;
+      });
     }
 
     final targetPage = reset ? 1 : _page + 1;
     try {
-      final result = await _service.listVehicles(
-        page: targetPage,
-        limit: 10,
-        district: _selectedDistrict == 'All' ? null : _selectedDistrict,
-        vehicleType: _selectedType == 'all' ? null : _selectedType,
-        sortBy: _selectedSort,
-      );
-      if (!mounted) return;
+      final pageSize = ApiConstants.academicMvp ? 100 : 10;
+      final district = _selectedDistrict == 'All' ? null : _selectedDistrict;
+      final type = _selectedType == 'all' ? null : _selectedType;
+      final sort = _selectedSort;
+      var page = targetPage;
+      final items = <RentalVehicleSummaryModel>[];
+      bool more;
+      do {
+        final result = await _service.listVehicles(
+          page: page,
+          limit: pageSize,
+          district: district,
+          vehicleType: type,
+          sortBy: sort,
+        );
+        if (!mounted || requestVersion != _requestVersion) return;
+        if (result.page != page) {
+          throw const FormatException('Invalid rental catalog page.');
+        }
+        items.addAll(result.items);
+        more = result.hasMore;
+        if (!ApiConstants.academicMvp || !more) break;
+        page++;
+      } while (more);
+      if (!mounted || requestVersion != _requestVersion) return;
       setState(() {
-        _items = reset ? result.items : [..._items, ...result.items];
-        _page = result.page;
-        _hasMore = result.hasMore;
+        _items = {
+          for (final item in [
+            ...(reset ? <RentalVehicleSummaryModel>[] : _items),
+            ...items,
+          ])
+            item.id: item,
+        }.values.toList();
+        _page = page;
+        _hasMore = more;
         _isLoading = false;
         _isLoadingMore = false;
+        _loadMoreFailed = false;
       });
     } on ApiError catch (e) {
-      if (!mounted) return;
+      if (!mounted || requestVersion != _requestVersion) return;
       setState(() {
-        _errorMessage = e.message;
+        if (reset) {
+          _errorMessage = e.message;
+        } else {
+          _loadMoreFailed = true;
+        }
         _isLoading = false;
         _isLoadingMore = false;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || requestVersion != _requestVersion) return;
       setState(() {
-        _errorMessage = 'Could not load rental vehicles right now.';
+        if (reset) {
+          _errorMessage = 'Could not load rental vehicles right now.';
+        } else {
+          _loadMoreFailed = true;
+        }
         _isLoading = false;
         _isLoadingMore = false;
       });
@@ -124,12 +244,12 @@ class _RentalsCategoryScreenState extends State<RentalsCategoryScreen> {
   }
 
   List<RentalVehicleSummaryModel> get _visibleItems {
-    final query = _searchController.text.trim().toLowerCase();
+    final query = _normalize(_searchController.text);
     if (query.isEmpty) return _items;
     return _items.where((v) {
-      return v.vehicleName.toLowerCase().contains(query) ||
-          v.displayLocation.toLowerCase().contains(query) ||
-          v.displayTypeLabel.toLowerCase().contains(query);
+      return _normalize(v.vehicleName).contains(query) ||
+          _normalize(v.displayLocation).contains(query) ||
+          _normalize(v.displayTypeLabel).contains(query);
     }).toList();
   }
 
@@ -137,10 +257,29 @@ class _RentalsCategoryScreenState extends State<RentalsCategoryScreen> {
     _searchController.clear();
     setState(() {
       _selectedType = 'all';
+      _districtFromSearch = false;
       _selectedDistrict = 'All';
       _selectedSort = 'newest';
     });
     _fetchVehicles(reset: true);
+  }
+
+  void _openMvpRental(int vehicleId, {bool openBooking = false}) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => RentalDetailScreen(
+          vehicleId: vehicleId,
+          openBooking: openBooking,
+          discoveryService: DiscoveryService(
+            apiClient: _service.discoveryClient,
+          ),
+          bookingService:
+              widget.bookingService ??
+              BookingPaymentService(apiClient: _service.discoveryClient),
+          storageService: _storageService,
+        ),
+      ),
+    );
   }
 
   @override
@@ -170,25 +309,26 @@ class _RentalsCategoryScreenState extends State<RentalsCategoryScreen> {
           ),
         ),
         actions: [
-          TextButton.icon(
-            key: const Key('rentals_license_verification_btn'),
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => RentalLicenseVerificationScreen(
-                    rentalService: _service,
-                    storageService: _storageService,
+          if (!ApiConstants.academicMvp)
+            TextButton.icon(
+              key: const Key('rentals_license_verification_btn'),
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => RentalLicenseVerificationScreen(
+                      rentalService: _service,
+                      storageService: _storageService,
+                    ),
                   ),
-                ),
-              );
-            },
-            icon: const Icon(Icons.badge_outlined, size: 18),
-            label: const Text('License'),
-            style: TextButton.styleFrom(
-              foregroundColor: AppTheme.primaryNavy,
+                );
+              },
+              icon: const Icon(Icons.badge_outlined, size: 18),
+              label: const Text('License'),
+              style: TextButton.styleFrom(
+                foregroundColor: AppTheme.primaryNavy,
+              ),
             ),
-          ),
         ],
       ),
       body: Column(
@@ -198,9 +338,9 @@ class _RentalsCategoryScreenState extends State<RentalsCategoryScreen> {
             child: TextField(
               key: const Key('rentals_search_field'),
               controller: _searchController,
-              onChanged: (_) => setState(() {}),
+              onChanged: _searchChanged,
               decoration: InputDecoration(
-                hintText: 'Search vehicles or cities...',
+                hintText: 'Search by vehicle, model or location',
                 prefixIcon: const Icon(
                   Icons.search_rounded,
                   color: AppTheme.primaryNavy,
@@ -208,7 +348,10 @@ class _RentalsCategoryScreenState extends State<RentalsCategoryScreen> {
                 suffixIcon: _searchController.text.isNotEmpty
                     ? IconButton(
                         icon: const Icon(Icons.clear),
-                        onPressed: _clearFilters,
+                        onPressed: () {
+                          _searchController.clear();
+                          _searchChanged('');
+                        },
                       )
                     : null,
                 border: OutlineInputBorder(
@@ -242,8 +385,15 @@ class _RentalsCategoryScreenState extends State<RentalsCategoryScreen> {
           CategoryChipFilterRow(
             options: _districts,
             selected: _selectedDistrict,
+            selectedChipKey: _districtChip,
             onSelected: (val) {
-              setState(() => _selectedDistrict = val);
+              setState(() {
+                if (_districtFromSearch && val != _selectedDistrict) {
+                  _searchController.clear();
+                }
+                _districtFromSearch = false;
+                _selectedDistrict = val;
+              });
               _fetchVehicles(reset: true);
             },
           ),
@@ -277,128 +427,144 @@ class _RentalsCategoryScreenState extends State<RentalsCategoryScreen> {
                     ),
                   )
                 : _errorMessage != null
-                    ? Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(24),
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.cloud_off_outlined,
+                            size: 46,
+                            color: AppTheme.errorRed,
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            _errorMessage!,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontFamily: 'Inter',
+                              color: AppTheme.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          ElevatedButton.icon(
+                            key: const Key('rentals_retry_btn'),
+                            onPressed: () => _fetchVehicles(reset: true),
+                            icon: const Icon(Icons.refresh),
+                            label: const Text('Retry'),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppTheme.primaryNavy,
+                              foregroundColor: Colors.white,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : visible.isEmpty && !_hasMore
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.two_wheeler_outlined,
+                            size: 46,
+                            color: AppTheme.textSecondary,
+                          ),
+                          const SizedBox(height: 10),
+                          const Text(
+                            'No rental vehicles found matching your filters.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontFamily: 'Inter',
+                              color: AppTheme.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          OutlinedButton(
+                            onPressed: _clearFilters,
+                            child: const Text('Reset Filters'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                    itemCount: visible.length + (_hasMore ? 1 : 0),
+                    separatorBuilder: (_, _) => const SizedBox(height: 12),
+                    itemBuilder: (context, idx) {
+                      if (idx == visible.length) {
+                        return Center(
                           child: Column(
-                            mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Icon(
-                                Icons.cloud_off_outlined,
-                                size: 46,
-                                color: AppTheme.errorRed,
-                              ),
-                              const SizedBox(height: 10),
-                              Text(
-                                _errorMessage!,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  fontFamily: 'Inter',
-                                  color: AppTheme.textSecondary,
-                                ),
-                              ),
-                              const SizedBox(height: 14),
-                              ElevatedButton.icon(
-                                key: const Key('rentals_retry_btn'),
-                                onPressed: () => _fetchVehicles(reset: true),
-                                icon: const Icon(Icons.refresh),
-                                label: const Text('Retry'),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: AppTheme.primaryNavy,
-                                  foregroundColor: Colors.white,
-                                ),
+                              if (visible.isEmpty)
+                                const Text('No matches on the loaded pages.'),
+                              OutlinedButton(
+                                onPressed: _isLoadingMore
+                                    ? null
+                                    : () => _fetchVehicles(reset: false),
+                                child: _isLoadingMore
+                                    ? const SizedBox(
+                                        height: 16,
+                                        width: 16,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : Text(
+                                        _loadMoreFailed
+                                            ? 'Retry loading more'
+                                            : 'Load More Vehicles',
+                                      ),
                               ),
                             ],
                           ),
-                        ),
-                      )
-                    : visible.isEmpty
-                        ? Center(
-                            child: Padding(
-                              padding: const EdgeInsets.all(24),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(
-                                    Icons.two_wheeler_outlined,
-                                    size: 46,
-                                    color: AppTheme.textSecondary,
-                                  ),
-                                  const SizedBox(height: 10),
-                                  const Text(
-                                    'No rental vehicles found matching your filters.',
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                      fontFamily: 'Inter',
-                                      color: AppTheme.textSecondary,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 12),
-                                  OutlinedButton(
-                                    onPressed: _clearFilters,
-                                    child: const Text('Reset Filters'),
-                                  ),
-                                ],
+                        );
+                      }
+                      final vehicle = visible[idx];
+                      return _RealVehicleCard(
+                        item: vehicle,
+                        onViewDetails: () {
+                          if (ApiConstants.academicMvp) {
+                            _openMvpRental(vehicle.id);
+                            return;
+                          }
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => RentalVehicleDetailScreen(
+                                vehicleId: vehicle.id,
+                                initialSummary: vehicle,
+                                rentalService: _service,
+                                storageService: _storageService,
                               ),
                             ),
-                          )
-                        : ListView.separated(
-                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-                            itemCount: visible.length + (_hasMore ? 1 : 0),
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(height: 12),
-                            itemBuilder: (context, idx) {
-                              if (idx == visible.length) {
-                                return Center(
-                                  child: OutlinedButton(
-                                    onPressed: _isLoadingMore
-                                        ? null
-                                        : () => _fetchVehicles(reset: false),
-                                    child: _isLoadingMore
-                                        ? const SizedBox(
-                                            height: 16,
-                                            width: 16,
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 2,
-                                            ),
-                                          )
-                                        : const Text('Load More Vehicles'),
-                                  ),
-                                );
-                              }
-                              final vehicle = visible[idx];
-                              return _RealVehicleCard(
-                                item: vehicle,
-                                onViewDetails: () {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => RentalVehicleDetailScreen(
-                                        vehicleId: vehicle.id,
-                                        initialSummary: vehicle,
-                                        rentalService: _service,
-                                        storageService: _storageService,
-                                      ),
-                                    ),
-                                  );
-                                },
-                                onBookTap: () {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) =>
-                                          RentalVehicleBookingScreen(
-                                        vehicleId: vehicle.id,
-                                        initialSummary: vehicle,
-                                        rentalService: _service,
-                                        storageService: _storageService,
-                                      ),
-                                    ),
-                                  );
-                                },
-                              );
-                            },
-                          ),
+                          );
+                        },
+                        onBookTap: () {
+                          if (ApiConstants.academicMvp) {
+                            _openMvpRental(vehicle.id, openBooking: true);
+                            return;
+                          }
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => RentalVehicleBookingScreen(
+                                vehicleId: vehicle.id,
+                                initialSummary: vehicle,
+                                rentalService: _service,
+                                storageService: _storageService,
+                              ),
+                            ),
+                          );
+                        },
+                      );
+                    },
+                  ),
           ),
         ],
       ),
@@ -437,25 +603,16 @@ class _RealVehicleCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(
-            height: 150,
-            child: item.primaryImageUrl != null &&
-                    item.primaryImageUrl!.trim().isNotEmpty
-                ? CeylonGoNetworkImage(
-                    imageUrl: item.primaryImageUrl!,
-                    fit: BoxFit.cover,
-                  )
-                : Container(
-                    color: AppTheme.primarySubtle,
-                    child: const Icon(
-                      Icons.two_wheeler_outlined,
-                      size: 48,
-                      color: AppTheme.primaryNavy,
-                    ),
-                  ),
+          AspectRatio(
+            aspectRatio: 2.6,
+            child: RentalListingImage(
+              listingId: item.id,
+              vehicleType: item.vehicleType,
+              urls: [?item.primaryImageUrl],
+            ),
           ),
           Padding(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -470,14 +627,17 @@ class _RealVehicleCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '${item.displayTypeLabel} • ${item.displayLocation} • ${item.transmission}',
+                  [item.displayTypeLabel, item.displayLocation]
+                      .map((part) => part.trim())
+                      .where((part) => part.isNotEmpty)
+                      .join(' • '),
                   style: const TextStyle(
                     fontFamily: 'Inter',
                     fontSize: 12.5,
                     color: AppTheme.textSecondary,
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 4),
                 Text(
                   '${item.currency} ${item.pricePerDay.toStringAsFixed(0)} / day',
                   style: const TextStyle(
@@ -487,7 +647,6 @@ class _RealVehicleCard extends StatelessWidget {
                     color: AppTheme.primaryNavy,
                   ),
                 ),
-                const SizedBox(height: 12),
                 Row(
                   children: [
                     Expanded(
@@ -498,21 +657,21 @@ class _RealVehicleCard extends StatelessWidget {
                           foregroundColor: AppTheme.primaryNavy,
                           side: const BorderSide(color: AppTheme.primaryNavy),
                         ),
-                        child: const Text('Vehicle Details'),
+                        child: const Text('Details'),
                       ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: ElevatedButton(
                         key: Key('rental_book_btn_${item.id}'),
-                        onPressed: item.isAvailable ? onBookTap : null,
+                        onPressed: ApiConstants.academicMvp || item.isAvailable
+                            ? onBookTap
+                            : null,
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppTheme.primaryNavy,
                           foregroundColor: Colors.white,
                         ),
-                        child: Text(
-                          item.isAvailable ? 'Rent Vehicle' : 'Unavailable',
-                        ),
+                        child: Text(item.isAvailable ? 'Rent' : 'Unavailable'),
                       ),
                     ),
                   ],

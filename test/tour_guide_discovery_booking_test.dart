@@ -10,12 +10,12 @@ import 'package:ceylongo/core/theme/app_theme.dart';
 import 'package:ceylongo/features/auth/models/api_error.dart';
 import 'package:ceylongo/features/auth/models/user_model.dart';
 import 'package:ceylongo/features/categories/screens/local_guides_category_screen.dart';
+import 'package:ceylongo/features/categories/screens/tour_guide_detail_screen.dart' as mvp;
 import 'package:ceylongo/features/profile/screens/profile_screen.dart';
 import 'package:ceylongo/features/auth/services/auth_service.dart';
 import 'package:ceylongo/features/tour_guides/models/tour_guide_models.dart';
 import 'package:ceylongo/features/tour_guides/screens/tour_guide_booking_history_screen.dart';
 import 'package:ceylongo/features/tour_guides/screens/tour_guide_booking_screen.dart';
-import 'package:ceylongo/features/tour_guides/screens/tour_guide_detail_screen.dart';
 import 'package:ceylongo/features/tour_guides/services/tour_guide_api_service.dart';
 
 class _MemoryStorage extends SecureStorageService {
@@ -47,7 +47,9 @@ class _MemoryStorage extends SecureStorageService {
 class _StubAuthService extends AuthService {
   @override
   Future<UserModel> getMe(String token) async {
-    throw const ApiError(statusCode: 401, code: 'UNAUTHORIZED', message: 'No');
+    expect(token, 'real-traveler-jwt-33');
+    return const UserModel(id: '33', fullName: 'Kasun Perera',
+      email: 'kasun@ceylongo.com', role: 'traveler');
   }
 }
 
@@ -194,7 +196,7 @@ void main() {
                   500,
                 );
               }
-              final district = req.url.queryParameters['district'];
+              final district = req.url.queryParameters['destination'];
               final items = district == 'Galle'
                   ? <Map<String, dynamic>>[]
                   : [_guideSummaryJson()];
@@ -211,7 +213,11 @@ void main() {
               );
             }
             if (req.url.path == '/api/v1/tour-guides/21') {
-              return http.Response(jsonEncode(_guideDetailJson()), 200);
+              return http.Response(jsonEncode({
+                'listing': {'id': 21, 'title': 'Ruwan Bandara', 'price': '14000.00'},
+                'provider_name': 'Ruwan Bandara Tours', 'profile': null,
+                'packages': _guideDetailJson()['packages'],
+              }), 200);
             }
             if (req.url.path == '/api/v1/tour-guides/21/contact') {
               return http.Response(
@@ -267,7 +273,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Ruwan Bandara'), findsOneWidget);
-        expect(find.text('LKR 14000 / day'), findsOneWidget);
+        expect(find.text('Package price unavailable'), findsOneWidget);
 
         // Empty state filter
         await tester.ensureVisible(find.text('Galle'));
@@ -284,9 +290,8 @@ void main() {
         // Detail navigation
         await tester.tap(find.byKey(const Key('guide_details_btn_21')));
         await tester.pumpAndSettle();
-        expect(find.byType(TourGuideDetailScreen), findsOneWidget);
+        expect(find.byType(mvp.TourGuideDetailScreen), findsOneWidget);
         expect(find.text('Kandy Temple & Heritage Walk'), findsOneWidget);
-        expect(find.text('Verified Guide'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );

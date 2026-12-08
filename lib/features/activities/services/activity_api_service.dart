@@ -11,14 +11,11 @@ import '../../auth/models/api_error.dart';
 import '../models/activity_models.dart';
 
 /// Injectable HTTP client for verified CeylonGo Activity Slots & Bookings:
-/// - `GET /api/v1/activities/{activity_id}/slots` (public)
-/// - `POST /api/v1/activity-bookings` (authenticated Traveler)
+/// - `GET /api/v1/activities/{activity_id}/availability` (public)
+/// - `POST /api/v1/bookings` (authenticated Traveler)
 /// - `GET /api/v1/activity-bookings/me` (authenticated Traveler)
 /// - `POST /api/v1/activity-bookings/{booking_id}/cancel` (authenticated Traveler)
-///
-/// Note: Public activity listing (`GET /api/v1/activities`) and detail
-/// (`GET /api/v1/activities/{activity_id}`) endpoints are not implemented in
-/// `CeylonGo-Backend` and therefore not called here.
+
 class ActivityApiService {
   final http.Client _client;
   final SecureStorageService _storageService;
@@ -32,11 +29,14 @@ class ActivityApiService {
        _storageService = storageService ?? SecureStorageService();
 
   Future<List<ActivitySlotAvailabilityModel>> getPublicActivitySlots(
-    int activityId,
-  ) async {
+    int activityId, {
+    int? participants,
+  }) async {
     final uri = Uri.parse(
       '${ApiConstants.activitiesEndpoint}/$activityId/availability',
-    );
+    ).replace(queryParameters: participants == null ? null : {
+      'participants': participants.toString(),
+    });
     final decoded = await _send(
       () => _client
           .get(uri, headers: ApiConstants.defaultHeaders)
@@ -119,6 +119,7 @@ class ActivityApiService {
               'starts_at': payload.startsAt,
               'ends_at': payload.endsAt,
               'quantity': payload.participants,
+              if (payload.expectedTotal != null) 'expected_total': payload.expectedTotal,
               'request_key': payload.requestKey ?? UuidGenerator.v4(),
             }),
           )
@@ -229,7 +230,7 @@ class ActivityApiService {
   }) async {
     try {
       final response = await requestFn();
-      final decoded = _decodeBody(response.body);
+      final decoded = _decodeBody(utf8.decode(response.bodyBytes));
       if (expectedStatuses.contains(response.statusCode)) {
         return decoded;
       }

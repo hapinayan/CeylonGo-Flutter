@@ -214,7 +214,7 @@ class AccountService {
 
   Future<UserModel> getProfile() async {
     final data = await _api.get(ApiConstants.meEndpoint);
-    final user = UserModel.fromJson(data as Map<String, dynamic>);
+    final user = UserModel.fromJson(ApiClient.requireObject(data));
     await _storage.saveUser(user);
     return user;
   }
@@ -231,14 +231,14 @@ class AccountService {
           (country != null && country.trim().isNotEmpty) ? country.trim() : null,
     };
     final data = await _api.patch(ApiConstants.meEndpoint, body: payload);
-    final user = UserModel.fromJson(data as Map<String, dynamic>);
+    final user = UserModel.fromJson(ApiClient.requireObject(data));
     await _storage.saveUser(user);
     return user;
   }
 
   Future<UserModel> deleteAvatar() async {
     final data = await _api.delete(ApiConstants.avatarEndpoint);
-    final user = UserModel.fromJson(data as Map<String, dynamic>);
+    final user = UserModel.fromJson(ApiClient.requireObject(data));
     await _storage.saveUser(user);
     return user;
   }
@@ -264,7 +264,7 @@ class AccountService {
 
   Future<TravelerPreferencesModel> getPreferences() async {
     final data = await _api.get(ApiConstants.travelerPreferencesEndpoint);
-    return TravelerPreferencesModel.fromJson(data as Map<String, dynamic>);
+    return TravelerPreferencesModel.fromJson(ApiClient.requireObject(data));
   }
 
   Future<TravelerPreferencesModel> updatePreferences(
@@ -274,13 +274,13 @@ class AccountService {
       ApiConstants.travelerPreferencesEndpoint,
       body: prefs.toJson(),
     );
-    return TravelerPreferencesModel.fromJson(data as Map<String, dynamic>);
+    return TravelerPreferencesModel.fromJson(ApiClient.requireObject(data));
   }
 
   Future<NotificationSettingsModel> getNotificationSettings() async {
     final data =
         await _api.get(ApiConstants.travelerNotificationSettingsEndpoint);
-    return NotificationSettingsModel.fromJson(data as Map<String, dynamic>);
+    return NotificationSettingsModel.fromJson(ApiClient.requireObject(data));
   }
 
   Future<NotificationSettingsModel> updateNotificationSettings(
@@ -290,7 +290,7 @@ class AccountService {
       ApiConstants.travelerNotificationSettingsEndpoint,
       body: settings.toJson(),
     );
-    return NotificationSettingsModel.fromJson(data as Map<String, dynamic>);
+    return NotificationSettingsModel.fromJson(ApiClient.requireObject(data));
   }
 
   Future<NotificationPageModel> getNotifications({
@@ -309,7 +309,7 @@ class AccountService {
       ApiConstants.notificationsEndpoint,
       queryParameters: params,
     );
-    return NotificationPageModel.fromJson(data as Map<String, dynamic>);
+    return NotificationPageModel.fromJson(ApiClient.requireObject(data));
   }
 
   Future<int> getUnreadCount() async {
@@ -325,7 +325,7 @@ class AccountService {
   Future<NotificationItemModel> markNotificationRead(int notificationId) async {
     final data =
         await _api.patch(ApiConstants.notificationReadEndpoint(notificationId));
-    return NotificationItemModel.fromJson(data as Map<String, dynamic>);
+    return NotificationItemModel.fromJson(ApiClient.requireObject(data));
   }
 
   Future<int> markAllNotificationsRead() async {

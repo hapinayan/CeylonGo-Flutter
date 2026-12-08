@@ -42,7 +42,9 @@ class _MemoryStorage extends SecureStorageService {
 class _StubAuthService extends AuthService {
   @override
   Future<UserModel> getMe(String token) async {
-    throw const ApiError(statusCode: 401, code: 'UNAUTHORIZED', message: 'No');
+    expect(token, 'real-traveler-jwt-33');
+    return const UserModel(id: '33', fullName: 'Kasun Perera',
+      email: 'kasun@ceylongo.com', role: 'traveler');
   }
 }
 
@@ -474,7 +476,7 @@ void main() {
       },
     );
 
-    testWidgets('Authenticated Profile opens My Eco Bookings',
+    testWidgets('Academic MVP profile hides unsupported Eco booking history',
         (WidgetTester tester) async {
       final storage = _MemoryStorage()
         ..token = 'real-traveler-jwt-33'
@@ -500,11 +502,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final tile = find.byKey(const Key('menu_eco_bookings'));
-      await tester.ensureVisible(tile);
-      await tester.tap(tile);
-      await tester.pumpAndSettle();
-      expect(find.text('Eco Bookings Screen'), findsOneWidget);
+      expect(find.byKey(const Key('menu_eco_bookings')), findsNothing);
     });
   });
 }

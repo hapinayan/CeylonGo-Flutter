@@ -1,3 +1,5 @@
+import '../../categories/services/discovery_service.dart';
+import '../../../core/services/api_client.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -37,6 +39,7 @@ class AiPlannerScreen extends StatefulWidget {
   final AiPlannerService? plannerService;
   final SecureStorageService? storageService;
   final BookingPaymentService? bookingService;
+  final DiscoveryService? discoveryService;
   final bool showBottomNav;
 
   const AiPlannerScreen({
@@ -45,6 +48,7 @@ class AiPlannerScreen extends StatefulWidget {
     this.plannerService,
     this.storageService,
     this.bookingService,
+    this.discoveryService,
     this.showBottomNav = true,
   });
 
@@ -67,6 +71,8 @@ class _AiPlannerScreenState extends State<AiPlannerScreen> {
   List<PlannerSavedTrip> _savedTrips = [];
   int? _activeThreadId;
   bool _isInitialLoading = false;
+  String? _historyError;
+  bool _historyNeedsSignIn = false;
   bool _isSending = false;
   bool _isAuthenticated = false;
   String? _lastFailedPrompt;
@@ -104,8 +110,8 @@ class _AiPlannerScreenState extends State<AiPlannerScreen> {
   void initState() {
     super.initState();
     _demoService = widget.demoService ?? AiPlannerDemoService();
-    _plannerService = widget.plannerService ?? AiPlannerService();
     _storageService = widget.storageService ?? SecureStorageService();
+    _plannerService = widget.plannerService ?? AiPlannerService(apiClient: ApiClient(storageService: _storageService));
     _bookingService = widget.bookingService ?? BookingPaymentService();
 
     if (ArtisanDemoService.isDemoMode) {
@@ -126,9 +132,15 @@ class _AiPlannerScreenState extends State<AiPlannerScreen> {
   }
 
   Future<void> _initializeLivePlanner() async {
-    setState(() => _isInitialLoading = true);
+    setState(() {
+      _isInitialLoading = true;
+      _historyError = null;
+      _historyNeedsSignIn = false;
+    });
+    String? sessionToken;
     try {
-      final hasToken = await _storageService.hasToken();
+      sessionToken = await _storageService.getToken();
+      final hasToken = sessionToken != null && sessionToken.isNotEmpty;
       if (!hasToken) {
         if (!mounted) return;
         setState(() {
@@ -140,8 +152,8 @@ class _AiPlannerScreenState extends State<AiPlannerScreen> {
 
       _isAuthenticated = true;
       final results = await Future.wait([
-        _plannerService.getConversations().catchError((_) => <PlannerThread>[]),
-        _plannerService.getSavedTrips().catchError((_) => <PlannerSavedTrip>[]),
+        _plannerService.getConversations(),
+        _plannerService.getSavedTrips(),
       ]);
       if (!mounted) return;
       final threads = results[0] as List<PlannerThread>;
@@ -157,9 +169,41 @@ class _AiPlannerScreenState extends State<AiPlannerScreen> {
       } else if (mounted) {
         setState(() => _isInitialLoading = false);
       }
+    } on ApiError catch (error) {
+      if (error.statusCode == 401 && sessionToken != null) {
+        await _storageService.clearIfTokenMatches(sessionToken);
+      }
+      if (!mounted) return;
+      setState(() {
+        _isInitialLoading = false;
+        _historyNeedsSignIn = error.statusCode == 401;
+        if (_historyNeedsSignIn) _isAuthenticated = false;
+        _historyError = error.statusCode == 401
+            ? 'Your session expired. Sign in again to load your history.'
+            : error.message;
+      });
     } catch (_) {
-      if (mounted) setState(() => _isInitialLoading = false);
+      if (!mounted) return;
+      setState(() {
+        _isInitialLoading = false;
+        _historyError = 'Could not load planner history.';
+      });
     }
+  }
+
+  Future<bool> _handleExpiredSession(ApiError error) async {
+    if (error.statusCode != 401) return false;
+    final stillSignedIn = await _storageService.hasToken();
+    if (!mounted) return true;
+    if (stillSignedIn) return false;
+    setState(() {
+      _isAuthenticated = false;
+      _historyNeedsSignIn = true;
+      _isInitialLoading = false;
+      _isSending = false;
+      _lastFailedPrompt = null;
+    });
+    return true;
   }
 
   Future<void> _loadThread(int threadId) async {
@@ -211,7 +255,7 @@ class _AiPlannerScreenState extends State<AiPlannerScreen> {
       });
       _scrollToBottom();
     } on ApiError catch (e) {
-      if (!mounted) return;
+      if (await _handleExpiredSession(e) || !mounted) return;
       setState(() => _isInitialLoading = false);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
     } catch (_) {
@@ -324,7 +368,7 @@ class _AiPlannerScreenState extends State<AiPlannerScreen> {
       });
       _scrollToBottom();
     } on ApiError catch (e) {
-      if (!mounted) return;
+      if (await _handleExpiredSession(e) || !mounted) return;
       setState(() {
         _isSending = false;
         _lastFailedPrompt = text;
@@ -422,7 +466,7 @@ class _AiPlannerScreenState extends State<AiPlannerScreen> {
         );
       }
     } on ApiError catch (e) {
-      if (!mounted) return;
+      if (await _handleExpiredSession(e) || !mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
     }
   }
@@ -506,7 +550,7 @@ class _AiPlannerScreenState extends State<AiPlannerScreen> {
         ),
       );
     } on ApiError catch (e) {
-      if (!mounted) return;
+      if (await _handleExpiredSession(e) || !mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
     } catch (_) {
       if (!mounted) return;
@@ -520,25 +564,38 @@ class _AiPlannerScreenState extends State<AiPlannerScreen> {
     try {
       final start = DateTime.now().add(const Duration(days: 2));
       final end = start.add(const Duration(days: 1));
+      final activity = const {'adventure', 'activity'}.contains(listing.category);
+      final guide = const {'guide', 'tour_guide'}.contains(listing.category);
+      final sriLankaStart = start.toUtc().add(const Duration(hours: 5, minutes: 30));
+      final day = sriLankaStart.toIso8601String().split('T').first;
+      int? slotId = activity ? listing.options.firstOrNull?.id : null;
+      if (activity && slotId == null) {
+        final discovery = widget.discoveryService ?? DiscoveryService();
+        final slots = await discovery.getActivityAvailability(
+          listingId: listing.listingId, date: day, participants: 1,
+        );
+        if (!mounted) return;
+        slotId = slots.where((slot) => slot.available).firstOrNull?.id;
+        if (slotId == null) {
+          throw ApiError.generic(409, 'No activity sessions are available on that date.');
+        }
+      }
       final proposal = await _plannerService.createBookingQuote(
         listingId: listing.listingId,
         quantity: 1,
-        startsAt: start,
-        endsAt: end,
+        startsAt: activity || guide ? null : start,
+        endsAt: activity || guide ? null : end,
+        day: guide ? day : null,
         roomId: listing.category == 'homestay' && listing.options.isNotEmpty
             ? listing.options.first.id
             : null,
-        slotId: listing.category == 'activity' && listing.options.isNotEmpty
-            ? listing.options.first.id
-            : null,
-        packageId: listing.category == 'tour_guide' && listing.options.isNotEmpty
-            ? listing.options.first.id
-            : null,
+        slotId: slotId,
+        packageId: guide ? listing.options.firstOrNull?.id : null,
       );
       if (!mounted) return;
       await _openBookingConfirmation(proposal);
     } on ApiError catch (e) {
-      if (!mounted) return;
+      if (await _handleExpiredSession(e) || !mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
     } catch (_) {
       if (!mounted) return;
@@ -601,7 +658,18 @@ class _AiPlannerScreenState extends State<AiPlannerScreen> {
     try {
       final threads = await _plannerService.getConversations();
       if (mounted) setState(() => _threads = threads);
-    } catch (_) {}
+    } on ApiError catch (e) {
+      if (await _handleExpiredSession(e) || !mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      return;
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Unable to load planner data. Try again.')),
+        );
+      }
+      return;
+    }
 
     if (!mounted) return;
     await showModalBottomSheet(
@@ -669,12 +737,32 @@ class _AiPlannerScreenState extends State<AiPlannerScreen> {
                       trailing: IconButton(
                         icon: const Icon(Icons.delete_outline, color: AppTheme.errorRed, size: 19),
                         onPressed: () async {
-                          await _plannerService.deleteConversation(t.id);
+                          try {
+                            await _plannerService.deleteConversation(t.id);
+                          } on ApiError catch (e) {
+                            if (ctx.mounted) Navigator.pop(ctx);
+                            if (await _handleExpiredSession(e) || !mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(e.message)),
+                            );
+                            return;
+                          } catch (_) {
+                            if (ctx.mounted) Navigator.pop(ctx);
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Unable to delete. Try again.')),
+                              );
+                            }
+                            return;
+                          }
                           if (!ctx.mounted) return;
                           Navigator.pop(ctx);
                           if (!mounted) return;
                           if (_activeThreadId == t.id) {
-                            _activeThreadId = null;
+                            setState(() {
+                              _activeThreadId = null;
+                              _messages.clear();
+                            });
                           }
                           _initializeLivePlanner();
                         },
@@ -732,7 +820,18 @@ class _AiPlannerScreenState extends State<AiPlannerScreen> {
     try {
       final trips = await _plannerService.getSavedTrips();
       if (mounted) setState(() => _savedTrips = trips);
-    } catch (_) {}
+    } on ApiError catch (e) {
+      if (await _handleExpiredSession(e) || !mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      return;
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Unable to load planner data. Try again.')),
+        );
+      }
+      return;
+    }
 
     if (!mounted) return;
     await showModalBottomSheet(
@@ -779,7 +878,24 @@ class _AiPlannerScreenState extends State<AiPlannerScreen> {
                       trailing: IconButton(
                         icon: const Icon(Icons.delete_outline, color: AppTheme.errorRed),
                         onPressed: () async {
-                          await _plannerService.deleteSavedTrip(trip.id);
+                          try {
+                            await _plannerService.deleteSavedTrip(trip.id);
+                          } on ApiError catch (e) {
+                            if (ctx.mounted) Navigator.pop(ctx);
+                            if (await _handleExpiredSession(e) || !mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(e.message)),
+                            );
+                            return;
+                          } catch (_) {
+                            if (ctx.mounted) Navigator.pop(ctx);
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Unable to delete. Try again.')),
+                              );
+                            }
+                            return;
+                          }
                           if (!ctx.mounted) return;
                           Navigator.pop(ctx);
                           if (!mounted) return;
@@ -854,12 +970,14 @@ class _AiPlannerScreenState extends State<AiPlannerScreen> {
         ),
       ),
     );
-    if (result != true || destCtrl.text.trim().isEmpty) return;
+    final destination = destCtrl.text.trim();
+    WidgetsBinding.instance.addPostFrameCallback((_) => destCtrl.dispose());
+    if (!mounted || result != true || destination.isEmpty || _isSending) return;
 
     setState(() => _isSending = true);
     try {
       final generated = await _plannerService.generateItinerary(
-        destination: destCtrl.text.trim(),
+        destination: destination,
         durationDays: days,
         budgetLevel: budget,
       );
@@ -878,9 +996,15 @@ class _AiPlannerScreenState extends State<AiPlannerScreen> {
       });
       _scrollToBottom();
     } on ApiError catch (e) {
-      if (!mounted) return;
-      setState(() => _isSending = false);
+      if (await _handleExpiredSession(e) || !mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Unable to generate the itinerary. Try again.')),
+      );
+    } finally {
+      if (mounted) setState(() => _isSending = false);
     }
   }
 
@@ -954,9 +1078,9 @@ class _AiPlannerScreenState extends State<AiPlannerScreen> {
                         color: const Color(0xFFFFF7ED),
                         child: Row(
                           children: [
-                            const Expanded(
+                            Expanded(
                               child: Text(
-                                'Sign in to save trips, chat with AI Planner, and confirm bookings.',
+                                _historyNeedsSignIn ? 'Your session expired. Sign in again.' : 'Sign in to use the AI Planner.',
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: AppTheme.primaryNavy,
@@ -964,11 +1088,24 @@ class _AiPlannerScreenState extends State<AiPlannerScreen> {
                               ),
                             ),
                             TextButton(
-                              onPressed: () => Navigator.pushNamed(context, '/login'),
+                              onPressed: () async {
+                                await Navigator.pushNamed(context, '/login');
+                                if (mounted) await _initializeLivePlanner();
+                              },
                               child: const Text('Sign In'),
                             ),
                           ],
                         ),
+                      ),
+                    if (_historyError != null && !_historyNeedsSignIn)
+                      ListTile(
+                        title: Text(_historyError!),
+                        trailing: !_historyNeedsSignIn
+                            ? TextButton(
+                                onPressed: _initializeLivePlanner,
+                                child: const Text('Retry'),
+                              )
+                            : null,
                       ),
                     // Scrollable Conversation
                     Expanded(

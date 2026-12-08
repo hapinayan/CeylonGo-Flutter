@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../constants/api_constants.dart';
+
 /// Shared network image widget for CeylonGo listing and destination cards.
 /// Ensures cards never render blank spaces by providing:
 /// 1. A subtle gradient + CircularProgressIndicator while loading.
@@ -10,6 +12,7 @@ class CeylonGoNetworkImage extends StatelessWidget {
   final Color accentColor;
   final double iconSize;
   final BoxFit fit;
+  final String? fallbackLabel;
 
   const CeylonGoNetworkImage({
     super.key,
@@ -18,9 +21,25 @@ class CeylonGoNetworkImage extends StatelessWidget {
     this.accentColor = const Color(0xFF0A4DF5),
     this.iconSize = 28,
     this.fit = BoxFit.cover,
+    this.fallbackLabel,
   });
 
   Widget _buildFallback({bool isLoading = false}) {
+    if (!isLoading && fallbackLabel != null) {
+      return ColoredBox(
+        color: const Color(0xFFF1F5F9),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(fallbackIcon, size: iconSize, color: const Color(0xFF475569)),
+              const SizedBox(height: 8),
+              Text(fallbackLabel!, style: const TextStyle(color: Color(0xFF475569))),
+            ],
+          ),
+        ),
+      );
+    }
     return Container(
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -53,12 +72,13 @@ class CeylonGoNetworkImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (imageUrl.trim().isEmpty) {
+    final url = ApiConstants.resolveMediaUrl(imageUrl);
+    if (url.isEmpty) {
       return _buildFallback();
     }
 
     return Image.network(
-      imageUrl,
+      url,
       fit: fit,
       loadingBuilder: (context, child, loadingProgress) {
         if (loadingProgress == null) return child;

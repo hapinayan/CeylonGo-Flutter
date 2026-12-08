@@ -1,3 +1,5 @@
+import '../../../core/widgets/ceylongo_network_image.dart';
+import '../../../core/constants/api_constants.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/services/secure_storage_service.dart';
@@ -227,9 +229,9 @@ class _ArtisanProductDetailScreenState
             SizedBox(
               height: 260,
               width: double.infinity,
-              child: currentImageUrl.isNotEmpty
+              child: ApiConstants.resolveMediaUrl(currentImageUrl).isNotEmpty
                   ? Image.network(
-                      currentImageUrl,
+                      ApiConstants.resolveMediaUrl(currentImageUrl),
                       fit: BoxFit.cover,
                       errorBuilder: (context, error, stackTrace) =>
                           _buildImagePlaceholder(),
@@ -268,11 +270,10 @@ class _ArtisanProductDetailScreenState
                           ),
                         ),
                         clipBehavior: Clip.antiAlias,
-                        child: Image.network(
-                          images[index].fullImageUrl,
-                          fit: BoxFit.cover,
-                          errorBuilder: (context, error, stackTrace) =>
-                              const Icon(Icons.image, size: 20),
+                        child: CeylonGoNetworkImage(
+                          imageUrl: images[index].fullImageUrl,
+                          fallbackIcon: Icons.image,
+                          iconSize: 20,
                         ),
                       ),
                     );

@@ -17,7 +17,7 @@ class AiPlannerService {
       ApiConstants.aiPlannerConversationsEndpoint,
       body: {'title': title.trim()},
     );
-    return PlannerThread.fromJson(data as Map<String, dynamic>);
+    return PlannerThread.fromJson(ApiClient.requireObject(data));
   }
 
   Future<List<PlannerThread>> getConversations() async {
@@ -36,7 +36,7 @@ class AiPlannerService {
       '${ApiConstants.aiPlannerConversationsEndpoint}/$id',
       body: {'title': title.trim()},
     );
-    return PlannerThread.fromJson(data as Map<String, dynamic>);
+    return PlannerThread.fromJson(ApiClient.requireObject(data));
   }
 
   Future<void> deleteConversation(int id) async {
@@ -68,7 +68,7 @@ class AiPlannerService {
       '${ApiConstants.aiPlannerConversationsEndpoint}/$conversationId/messages',
       body: {'text': text.trim()},
     );
-    return PlannerTurn.fromJson(data as Map<String, dynamic>);
+    return PlannerTurn.fromJson(ApiClient.requireObject(data));
   }
 
   Future<PlannerProposal> createBookingQuote({
@@ -95,7 +95,7 @@ class AiPlannerService {
       ApiConstants.aiPlannerBookingQuotesEndpoint,
       body: payload,
     );
-    return PlannerProposal.fromJson(data as Map<String, dynamic>);
+    return PlannerProposal.fromJson(ApiClient.requireObject(data));
   }
 
   Future<BookingRecord> confirmBooking({
@@ -113,7 +113,7 @@ class AiPlannerService {
       ApiConstants.aiPlannerBookingsConfirmEndpoint,
       body: payload,
     );
-    return BookingRecord.fromJson(data as Map<String, dynamic>);
+    return BookingRecord.fromJson(ApiClient.requireObject(data));
   }
 
   Future<PlannerSavedTrip> saveTrip({
@@ -124,7 +124,7 @@ class AiPlannerService {
       ApiConstants.aiPlannerTripsEndpoint,
       body: {'title': title.trim(), 'turn_id': turnId},
     );
-    return PlannerSavedTrip.fromJson(data as Map<String, dynamic>);
+    return PlannerSavedTrip.fromJson(ApiClient.requireObject(data));
   }
 
   Future<List<PlannerSavedTrip>> getSavedTrips() async {
@@ -158,7 +158,7 @@ class AiPlannerService {
         'interests': interests,
       },
     );
-    final map = data as Map<String, dynamic>;
+    final map = ApiClient.requireObject(data);
     final rawDays = (map['days'] as List?) ?? const [];
     const palette = [
       Color(0xFF0A4DF5),

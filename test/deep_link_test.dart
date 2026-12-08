@@ -1,3 +1,4 @@
+import 'package:ceylongo/features/artisan/services/artisan_demo_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -53,6 +54,24 @@ Future<void> deliverSystemRouteInformation(
 }
 
 void main() {
+  testWidgets('live Artisan reservation routes are blocked', (tester) async {
+    ArtisanDemoService.isDemoMode = false;
+    for (final name in ['/artisan/reservations', '/artisan/reserve?product_id=7']) {
+      final navigator = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(CeylonGoApp(
+        key: ValueKey(name),
+        navigatorKey: navigator,
+        initialRoute: '/role-selection',
+        storageService: FakeSecureStorageService(),
+      ));
+      await tester.pumpAndSettle();
+      navigator.currentState!.pushNamed(name);
+      await tester.pumpAndSettle();
+      expect(find.text('Reservations are unavailable in Academic MVP.'), findsOneWidget);
+    }
+  });
+
+
   late MockDeepLinkAuthService mockAuthService;
   late FakeSecureStorageService fakeStorageService;
 

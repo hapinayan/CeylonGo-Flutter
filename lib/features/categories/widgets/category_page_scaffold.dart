@@ -361,12 +361,14 @@ class CategoryPageScaffold extends StatelessWidget {
 class CategoryChipFilterRow extends StatelessWidget {
   final List<String> options;
   final String selected;
+  final Key? selectedChipKey;
   final ValueChanged<String> onSelected;
 
   const CategoryChipFilterRow({
     super.key,
     required this.options,
     required this.selected,
+    this.selectedChipKey,
     required this.onSelected,
   });
 
@@ -381,6 +383,7 @@ class CategoryChipFilterRow extends StatelessWidget {
           final option = options[i];
           final isSelected = option == selected;
           return Padding(
+            key: isSelected ? selectedChipKey : null,
             padding: EdgeInsets.only(right: i == options.length - 1 ? 0 : 8),
             child: GestureDetector(
               onTap: () => onSelected(option),

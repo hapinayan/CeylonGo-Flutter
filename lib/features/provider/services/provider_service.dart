@@ -9,6 +9,7 @@ import '../../../core/services/secure_storage_service.dart';
 import '../../auth/models/api_error.dart';
 import '../../auth/models/user_model.dart';
 import '../../bookings/models/booking_models.dart';
+import '../../vendor/models/provider_profile_model.dart';
 import '../models/provider_models.dart';
 
 /// Service connecting Service Provider Onboarding, Verification Status,
@@ -36,7 +37,7 @@ class ProviderService {
       body: {'email': email.trim()},
       auth: false,
     );
-    return (data as Map<String, dynamic>)['message']?.toString() ??
+    return (ApiClient.requireObject(data))['message']?.toString() ??
         'Verification code sent.';
   }
 
@@ -49,7 +50,7 @@ class ProviderService {
       body: {'email': email.trim(), 'otp': otp.trim()},
       auth: false,
     );
-    return ProviderOtpVerifyResult.fromJson(data as Map<String, dynamic>);
+    return ProviderOtpVerifyResult.fromJson(ApiClient.requireObject(data));
   }
 
   Future<dynamic> _authWithToken({
@@ -59,29 +60,24 @@ class ProviderService {
     Object? body,
   }) async {
     final uri = Uri.parse(url);
-    final headers = ApiConstants.authHeaders(authToken);
-    late http.Response res;
-    if (method == 'GET') {
-      res = await _client.get(uri, headers: headers);
-    } else if (method == 'PUT') {
-      res = await _client.put(
-        uri,
-        headers: headers,
-        body: body != null ? jsonEncode(body) : null,
-      );
-    } else {
-      res = await _client.post(
-        uri,
-        headers: headers,
-        body: body != null ? jsonEncode(body) : null,
-      );
-    }
-    if (res.statusCode >= 200 && res.statusCode < 300) {
-      return res.body.trim().isEmpty ? null : jsonDecode(res.body);
-    }
+    final headers = ApiConstants.authHeaders(authToken.trim());
+    final payload = body == null ? null : jsonEncode(body);
+    final response = await ApiClient.guardRequest(
+      () => switch (method) {
+        'GET' => _client.get(uri, headers: headers),
+        'PUT' => _client.put(uri, headers: headers, body: payload),
+        _ => _client.post(uri, headers: headers, body: payload),
+      },
+      _api.timeoutDuration,
+    );
+    return _decodeRegistrationResponse(response);
+  }
+
+  Object? _decodeRegistrationResponse(http.Response response) {
+    final data = ApiClient.decodeResponse(response);
+    if (response.statusCode >= 200 && response.statusCode < 300) return data;
     throw ApiError.fromJson(
-      res.statusCode,
-      jsonDecode(res.body) as Map<String, dynamic>,
+      response.statusCode, data is Map<String, dynamic> ? data : const {},
     );
   }
 
@@ -93,7 +89,7 @@ class ProviderService {
       url: ApiConstants.providerDraftEndpoint,
       authToken: authorizationToken,
     );
-    return ProviderRegistrationDraft.fromJson(data as Map<String, dynamic>);
+    return ProviderRegistrationDraft.fromJson(ApiClient.requireObject(data));
   }
 
   Future<ProviderRegistrationDraft> savePersonalDetails(
@@ -106,7 +102,7 @@ class ProviderService {
       authToken: authorizationToken,
       body: body,
     );
-    return ProviderRegistrationDraft.fromJson(data as Map<String, dynamic>);
+    return ProviderRegistrationDraft.fromJson(ApiClient.requireObject(data));
   }
 
   Future<ProviderRegistrationDraft> saveBusinessDetails(
@@ -119,7 +115,7 @@ class ProviderService {
       authToken: authorizationToken,
       body: body,
     );
-    return ProviderRegistrationDraft.fromJson(data as Map<String, dynamic>);
+    return ProviderRegistrationDraft.fromJson(ApiClient.requireObject(data));
   }
 
   Future<ProviderRegistrationDraft> uploadIdentityDocuments(
@@ -148,17 +144,13 @@ class ProviderService {
       req.files.add(await http.MultipartFile.fromPath('nic_back', nicBackPath));
     }
 
-    final streamed = await _client.send(req);
-    final res = await http.Response.fromStream(streamed);
-    if (res.statusCode >= 200 && res.statusCode < 300) {
+    return ApiClient.guardRequest(() async {
+      final streamed = await _client.send(req);
+      final response = await http.Response.fromStream(streamed);
       return ProviderRegistrationDraft.fromJson(
-        jsonDecode(res.body) as Map<String, dynamic>,
+        ApiClient.requireObject(_decodeRegistrationResponse(response)),
       );
-    }
-    throw ApiError.fromJson(
-      res.statusCode,
-      jsonDecode(res.body) as Map<String, dynamic>,
-    );
+    }, _api.timeoutDuration);
   }
 
   Future<void> setupPassword(
@@ -180,7 +172,7 @@ class ProviderService {
       url: ApiConstants.providerSubmitEndpoint,
       authToken: authorizationToken,
     );
-    return (data as Map<String, dynamic>)['message']?.toString() ??
+    return (ApiClient.requireObject(data))['message']?.toString() ??
         'Registration submitted for verification.';
   }
 
@@ -193,30 +185,39 @@ class ProviderService {
       body: {'email': email.trim(), 'password': password},
       auth: false,
     );
-    final map = data as Map<String, dynamic>;
-    final token = map['access_token']?.toString() ?? '';
-    final userJson = (map['user'] as Map<String, dynamic>?) ?? {};
+    final map = ApiClient.requireObject(data);
+    final token = map['access_token'];
+    if (token is! String || token.trim().isEmpty) {
+      throw ApiError.generic(502, 'The server did not return a valid session.');
+    }
+    final userJson = ApiClient.requireObject(map['user']);
     final user = UserModel.fromJson({
       ...userJson,
       'role': userJson['role'] ?? 'provider',
     });
-    if (token.isNotEmpty) {
-      await _storage.saveToken(token);
-      await _storage.saveUser(user);
-    }
+    await _storage.saveToken(token);
+    await _storage.saveUser(user);
     return user;
   }
 
   Future<void> logoutProvider() async {
+    final token = await _storage.getToken();
     try {
-      await _api.post(ApiConstants.providerLogoutEndpoint);
-    } catch (_) {}
-    await _storage.clear();
+      if (token != null && token.isNotEmpty) {
+        await _client.post(
+          Uri.parse(ApiConstants.providerLogoutEndpoint),
+          headers: ApiConstants.authHeaders(token),
+        ).timeout(const Duration(seconds: 15));
+      }
+    } catch (_) {
+      // Clear the local session when the revocation request cannot complete.
+    }
+    await _storage.clearIfTokenMatches(token);
   }
 
   Future<ProviderProfileModel> getMyProviderProfile() async {
     final data = await _api.get(ApiConstants.providerMeEndpoint);
-    return ProviderProfileModel.fromJson(data as Map<String, dynamic>);
+    return ProviderProfileModel.fromJson(ApiClient.requireObject(data));
   }
 
   Future<ProviderProfileModel> registerBasicProfile({
@@ -232,12 +233,17 @@ class ProviderService {
         'district': district.trim(),
       },
     );
-    return ProviderProfileModel.fromJson(data as Map<String, dynamic>);
+    return ProviderProfileModel.fromJson(ApiClient.requireObject(data));
   }
 
   // ==========================================================================
   // Provider Listings Management
   // ==========================================================================
+
+  Future<ProviderRealListingModel> getListingDraft(int listingId) async {
+    final data = await _api.get('${ApiConstants.providerListingsEndpoint}/$listingId');
+    return ProviderRealListingModel.fromMvpJson(ApiClient.requireObject(data));
+  }
 
   Future<List<ProviderListingModel>> getMyListings() async {
     final data = await _api.get(ApiConstants.providerListingsEndpoint);
@@ -274,14 +280,14 @@ class ProviderService {
         'longitude': ?longitude,
       },
     );
-    return ProviderListingModel.fromJson(data as Map<String, dynamic>);
+    return ProviderListingModel.fromJson(ApiClient.requireObject(data));
   }
 
   Future<ProviderListingModel> submitListingForReview(int listingId) async {
     final data = await _api.post(
       '${ApiConstants.providerListingsEndpoint}/$listingId/submit',
     );
-    return ProviderListingModel.fromJson(data as Map<String, dynamic>);
+    return ProviderListingModel.fromJson(ApiClient.requireObject(data));
   }
 
   Future<ProviderListingModel> setListingPublished(
@@ -292,7 +298,7 @@ class ProviderService {
     final data = await _api.post(
       '${ApiConstants.providerListingsEndpoint}/$listingId/$action',
     );
-    return ProviderListingModel.fromJson(data as Map<String, dynamic>);
+    return ProviderListingModel.fromJson(ApiClient.requireObject(data));
   }
 
   Future<ProviderUnitModel> addRoom(
@@ -308,11 +314,36 @@ class ProviderService {
         'label': label.trim(),
         'capacity': capacity,
         if (roomType != null && roomType.isNotEmpty) 'room_type': roomType,
-        if (nightlyPrice != null && nightlyPrice.isNotEmpty)
+        if (nightlyPrice != null && (double.tryParse(nightlyPrice) ?? 0) > 0)
           'nightly_price': nightlyPrice,
       },
     );
-    return ProviderUnitModel.fromJson(data as Map<String, dynamic>);
+    return ProviderUnitModel.fromJson(ApiClient.requireObject(data));
+  }
+
+  Future<ProviderUnitModel> addGuidePackage(
+    int listingId, {
+    required String title,
+    required String description,
+    required String durationHours,
+    required String meetingPoint,
+    required String price,
+  }) async {
+    final result = ApiClient.requireObject(await _api.post(
+      '${ApiConstants.providerListingsEndpoint}/$listingId/packages',
+      body: {
+        'title': title.trim(),
+        'description': description.trim(),
+        'duration_hours': durationHours.trim(),
+        'meeting_point': meetingPoint.trim(),
+        'price': price,
+      },
+    ));
+    return ProviderUnitModel.fromJson({
+      ...result,
+      'label': result['title'],
+      'capacity': result['max_people'],
+    });
   }
 
   Future<ProviderUnitModel> addInventoryUnit(
@@ -324,7 +355,7 @@ class ProviderService {
       '${ApiConstants.providerListingsEndpoint}/$listingId/units',
       body: {'label': label.trim(), 'capacity': capacity},
     );
-    return ProviderUnitModel.fromJson(data as Map<String, dynamic>);
+    return ProviderUnitModel.fromJson(ApiClient.requireObject(data));
   }
 
   Future<List<ProviderAvailabilitySlot>> getAvailabilitySlots(int listingId) async {
@@ -338,6 +369,21 @@ class ProviderService {
           .toList();
     }
     return [];
+  }
+
+  Future<Duration> guidePackageDuration(int listingId, int unitId) async {
+    final result = await _api.get('${ApiConstants.providerListingsEndpoint}/$listingId/packages');
+    if (result is List) {
+      for (final row in result.whereType<Map<String, dynamic>>()) {
+        if (row['id'] == unitId) {
+          final hours = double.tryParse('${row['duration_hours']}');
+          if (hours != null && hours.isFinite && hours > 0) {
+            return Duration(milliseconds: (hours * 3600000).round());
+          }
+        }
+      }
+    }
+    throw ApiError.generic(422, 'Select a guide package with a valid duration.');
   }
 
   Future<ProviderAvailabilitySlot> createAvailabilitySlot(
@@ -358,7 +404,7 @@ class ProviderService {
         'is_open': isOpen,
       },
     );
-    return ProviderAvailabilitySlot.fromJson(data as Map<String, dynamic>);
+    return ProviderAvailabilitySlot.fromJson(ApiClient.requireObject(data));
   }
 
   // ==========================================================================
@@ -391,7 +437,7 @@ class ProviderService {
   Future<BookingRecord> getProviderBookingDetails(int bookingId) async {
     final data =
         await _api.get('${ApiConstants.providerBookingsEndpoint}/$bookingId');
-    return BookingRecord.fromJson(data as Map<String, dynamic>);
+    return BookingRecord.fromJson(ApiClient.requireObject(data));
   }
 
   Future<BookingRecord> updateBookingStatus(
@@ -406,6 +452,6 @@ class ProviderService {
         if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
       },
     );
-    return BookingRecord.fromJson(data as Map<String, dynamic>);
+    return BookingRecord.fromJson(ApiClient.requireObject(data));
   }
 }

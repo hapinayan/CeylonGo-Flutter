@@ -31,11 +31,13 @@ class CommunityApiService {
     int pageSize = 20,
     String? hashtag,
     bool followingOnly = false,
+    String? search,
   }) async {
     final params = <String, String>{
       'page': page.toString(),
       'page_size': pageSize.toString(),
       if (followingOnly) 'following_only': 'true',
+      if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
       if (hashtag != null && hashtag.trim().isNotEmpty && hashtag != '#All')
         'hashtag': hashtag.trim().replaceFirst(RegExp(r'^#'), ''),
     };
@@ -158,7 +160,7 @@ class CommunityApiService {
     try {
       final streamed = await _client.send(request).timeout(timeoutDuration);
       final response = await http.Response.fromStream(streamed);
-      final decoded = _decodeJsonMap(response.body);
+      final decoded = _decodeJsonMap(response.bodyBytes);
       if (response.statusCode == 200 || response.statusCode == 201) {
         if (decoded == null) throw _invalidResponseError();
         return CommunityApiMedia.fromJson(decoded);
@@ -316,7 +318,7 @@ class CommunityApiService {
       'page': page.toString(),
       'page_size': pageSize.toString(),
     };
-    if (parentCommentId != null && parentCommentId > 0) {
+    if (!ApiConstants.academicMvp && parentCommentId != null && parentCommentId > 0) {
       query['parent_comment_id'] = parentCommentId.toString();
     }
     final uri = Uri.parse(ApiConstants.communityPostCommentsEndpoint(postId))
@@ -352,8 +354,8 @@ class CommunityApiService {
       );
     }
     final uri = Uri.parse(ApiConstants.communityPostCommentsEndpoint(postId));
-    final body = <String, dynamic>{'content': trimmedContent};
-    if (parentCommentId != null && parentCommentId > 0) {
+    final body = <String, dynamic>{ApiConstants.academicMvp ? 'body' : 'content': trimmedContent};
+    if (!ApiConstants.academicMvp && parentCommentId != null && parentCommentId > 0) {
       body['parent_comment_id'] = parentCommentId;
     }
 
@@ -516,7 +518,7 @@ class CommunityApiService {
       () => _client
           .patch(
             Uri.parse(ApiConstants.communityPostEndpoint(postId)),
-            headers: ApiConstants.authHeaders(token),
+            headers: ApiConstants.authHeaders(token.trim()),
             body: jsonEncode({'body': body}),
           )
           .timeout(timeoutDuration),
@@ -530,7 +532,7 @@ class CommunityApiService {
       () => _client
           .delete(
             Uri.parse(ApiConstants.communityPostEndpoint(postId)),
-            headers: ApiConstants.authHeaders(token),
+            headers: ApiConstants.authHeaders(token.trim()),
           )
           .timeout(timeoutDuration),
       expectedStatuses: const {200, 204},
@@ -543,7 +545,7 @@ class CommunityApiService {
       () => _client
           .post(
             Uri.parse(ApiConstants.communityReportsEndpoint),
-            headers: ApiConstants.authHeaders(token),
+            headers: ApiConstants.authHeaders(token.trim()),
             body: jsonEncode({
               'entity_type': 'post',
               'entity_id': postId,
@@ -561,9 +563,10 @@ class CommunityApiService {
   }) async {
     try {
       final response = await send();
-      final decoded = _decodeJsonMap(response.body);
+      final decoded = _decodeJsonMap(response.bodyBytes);
       if (expectedStatuses.contains(response.statusCode)) {
-        return decoded ?? const <String, dynamic>{};
+        if (decoded == null) throw ApiError.generic(500, 'Invalid community response.');
+        return decoded;
       }
       throw _parseApiError(response.statusCode, decoded ?? const {});
     } on ApiError {
@@ -588,9 +591,10 @@ class CommunityApiService {
     }
   }
 
-  Map<String, dynamic>? _decodeJsonMap(String body) {
-    if (body.trim().isEmpty) return {};
+  Map<String, dynamic>? _decodeJsonMap(List<int> bytes) {
     try {
+      final body = utf8.decode(bytes);
+      if (body.trim().isEmpty) return {};
       final decoded = jsonDecode(body);
       if (decoded is Map<String, dynamic>) return decoded;
       if (decoded is Map) return Map<String, dynamic>.from(decoded);

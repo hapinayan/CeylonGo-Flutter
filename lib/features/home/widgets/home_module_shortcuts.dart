@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/constants/api_constants.dart';
+
 import '../../artisan/services/artisan_demo_service.dart';
 
 class ModuleItem {
@@ -111,6 +113,9 @@ class HomeModuleShortcuts extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final visibleModules = ApiConstants.academicMvp && !ArtisanDemoService.isDemoMode
+        ? modules.where((module) => module.id != 'eco_tourism').toList()
+        : modules;
     final screenWidth = MediaQuery.of(context).size.width;
     final isTiny = screenWidth < 350;
     final isNarrow = screenWidth < 380;
@@ -123,8 +128,8 @@ class HomeModuleShortcuts extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: List.generate(modules.length, (index) {
-          final item = modules[index];
+        children: List.generate(visibleModules.length, (index) {
+          final item = visibleModules[index];
 
           // Staggered interval: 0.15 + (index * 0.08)
           final start = (0.15 + (index * 0.08)).clamp(0.0, 0.9);
