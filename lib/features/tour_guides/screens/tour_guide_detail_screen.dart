@@ -4,6 +4,7 @@ import '../../../core/services/secure_storage_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/ceylongo_network_image.dart';
 import '../../auth/models/api_error.dart';
+import '../../reviews/widgets/listing_reviews_section.dart';
 import '../models/tour_guide_models.dart';
 import '../services/tour_guide_api_service.dart';
 import 'tour_guide_booking_screen.dart';
@@ -526,6 +527,7 @@ class _TourGuideDetailScreenState extends State<TourGuideDetailScreen> {
                           ],
                         ),
                       ),
+                      ListingReviewsSection(listingId: guide.id),
                       if (_contact != null) ...[
                         const SizedBox(height: 16),
                         Container(
