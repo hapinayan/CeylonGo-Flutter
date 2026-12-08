@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/constants/api_constants.dart';
+import '../../artisan/services/artisan_demo_service.dart';
+
 class CategoryFilterItem {
   final String id;
   final String label;
@@ -88,6 +91,9 @@ class HomeCategoryFilters extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final visibleCategories = ApiConstants.academicMvp && !ArtisanDemoService.isDemoMode
+        ? categories.where((category) => category.id != 'eco').toList()
+        : categories;
     final slideAnimation = Tween<Offset>(
       begin: const Offset(0, 0.25),
       end: Offset.zero,
@@ -112,13 +118,13 @@ class HomeCategoryFilters extends StatelessWidget {
           physics: const BouncingScrollPhysics(),
           padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 6.0),
           child: Row(
-            children: List.generate(categories.length, (index) {
-              final item = categories[index];
+            children: List.generate(visibleCategories.length, (index) {
+              final item = visibleCategories[index];
               final isSelected = item.id == selectedCategoryId;
 
               return Padding(
                 padding: EdgeInsets.only(
-                  right: index == categories.length - 1 ? 0.0 : 8.0,
+                  right: index == visibleCategories.length - 1 ? 0.0 : 8.0,
                 ),
                 child: _CategoryFilterChip(
                   item: item,

@@ -1,3 +1,5 @@
+import '../../../core/widgets/ceylongo_network_image.dart';
+import '../../../core/constants/api_constants.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/services/secure_storage_service.dart';
@@ -595,9 +597,9 @@ class _ArtisanBusinessDetailScreenState
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
-              background: coverUrl.isNotEmpty
+              background: ApiConstants.resolveMediaUrl(coverUrl).isNotEmpty
                   ? Image.network(
-                      coverUrl,
+                      ApiConstants.resolveMediaUrl(coverUrl),
                       fit: BoxFit.cover,
                       errorBuilder: (context, error, stackTrace) =>
                           _buildCoverPlaceholder(),
@@ -878,14 +880,9 @@ class _ArtisanBusinessDetailScreenState
                             borderRadius: BorderRadius.circular(8),
                             child: SizedBox(
                               width: 140,
-                              child: Image.network(
-                                img.fullImageUrl,
-                                fit: BoxFit.cover,
-                                errorBuilder: (context, error, stackTrace) =>
-                                    Container(
-                                  color: AppTheme.primarySubtle,
-                                  child: const Icon(Icons.image, color: AppTheme.textMuted),
-                                ),
+                              child: CeylonGoNetworkImage(
+                                imageUrl: img.fullImageUrl,
+                                fallbackIcon: Icons.image,
                               ),
                             ),
                           );

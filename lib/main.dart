@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 
 import 'core/services/secure_storage_service.dart';
+import 'core/constants/api_constants.dart';
 import 'core/theme/app_theme.dart';
 import 'features/navigation/screens/main_navigation_shell.dart';
 import 'features/categories/screens/activities_category_screen.dart';
 import 'features/categories/screens/homestays_category_screen.dart';
+import 'features/categories/screens/eco_tourism_category_screen.dart';
+import 'features/eco_tourism/screens/eco_booking_history_screen.dart';
 import 'features/categories/screens/local_guides_category_screen.dart';
 import 'features/categories/screens/rentals_category_screen.dart';
 import 'features/activities/screens/activity_booking_history_screen.dart';
@@ -144,7 +147,10 @@ class CeylonGoApp extends StatefulWidget {
       '/auth': (context) => const AuthLandingScreen(),
       '/login': (context) =>
           LoginScreen(authService: authService, storageService: storageService),
-      '/register': (context) => RegisterScreen(authService: authService),
+      '/register': (context) {
+        final args = ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
+        return RegisterScreen(authService: authService, initialEmail: args?['email'] as String?);
+      },
       '/verify-email': (context) {
         final args =
             ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
@@ -184,7 +190,9 @@ class CeylonGoApp extends StatefulWidget {
       ),
       '/artisan/products': (context) => const ArtisanProductCatalogScreen(),
       '/artisan/reservations': (context) =>
-          const ArtisanReservationHistoryScreen(),
+          ApiConstants.academicMvp && !ArtisanDemoService.isDemoMode
+              ? const Scaffold(body: Center(child: Text('Reservations are unavailable in Academic MVP.')))
+              : const ArtisanReservationHistoryScreen(),
       '/artisan/wishlist': (context) => const ArtisanWishlistScreen(),
       '/community': (context) => MainNavigationShell(
         initialIndex: 3,
@@ -198,15 +206,20 @@ class CeylonGoApp extends StatefulWidget {
       ),
       '/category/homestays': (context) =>
           HomestaysCategoryScreen(storageService: storageService),
-      '/homestay/bookings': (context) =>
-          HomestayBookingHistoryScreen(storageService: storageService),
-      '/category/eco': (context) => Scaffold(
+      '/homestay/bookings': (context) => ApiConstants.academicMvp
+          ? const MyBookingsScreen(initialCategory: 'homestay')
+          : HomestayBookingHistoryScreen(storageService: storageService),
+      '/category/eco': (context) => !ApiConstants.academicMvp || ArtisanDemoService.isDemoMode
+          ? EcoTourismCategoryScreen(storageService: storageService)
+          : Scaffold(
         appBar: AppBar(title: const Text('Eco-tourism')),
         body: const Center(
           child: Text('This service is unavailable in the academic MVP.'),
         ),
       ),
-      '/eco/bookings': (context) => Scaffold(
+      '/eco/bookings': (context) => !ApiConstants.academicMvp || ArtisanDemoService.isDemoMode
+          ? EcoBookingHistoryScreen(storageService: storageService)
+          : Scaffold(
         appBar: AppBar(title: const Text('Eco-tourism bookings')),
         body: const Center(
           child: Text('This service is unavailable in the academic MVP.'),
@@ -214,16 +227,19 @@ class CeylonGoApp extends StatefulWidget {
       ),
       '/category/activities': (context) =>
           ActivitiesCategoryScreen(storageService: storageService),
-      '/activity/bookings': (context) =>
-          ActivityBookingHistoryScreen(storageService: storageService),
+      '/activity/bookings': (context) => ApiConstants.academicMvp
+          ? const MyBookingsScreen(initialCategory: 'adventure')
+          : ActivityBookingHistoryScreen(storageService: storageService),
       '/category/guides': (context) =>
           LocalGuidesCategoryScreen(storageService: storageService),
-      '/tour-guide/bookings': (context) =>
-          TourGuideBookingHistoryScreen(storageService: storageService),
+      '/tour-guide/bookings': (context) => ApiConstants.academicMvp
+          ? const MyBookingsScreen(initialCategory: 'guide')
+          : TourGuideBookingHistoryScreen(storageService: storageService),
       '/category/rentals': (context) =>
           RentalsCategoryScreen(storageService: storageService),
-      '/rental/bookings': (context) =>
-          RentalVehicleBookingHistoryScreen(storageService: storageService),
+      '/rental/bookings': (context) => ApiConstants.academicMvp
+          ? const MyBookingsScreen(initialCategory: 'rental')
+          : RentalVehicleBookingHistoryScreen(storageService: storageService),
       '/category/tour_guides': (context) =>
           LocalGuidesCategoryScreen(storageService: storageService),
       '/vendor/login': (context) => VendorLoginScreen(
@@ -391,6 +407,10 @@ class CeylonGoApp extends StatefulWidget {
     }
 
     if (uri.path == '/artisan/reserve' || uri.path == 'artisan/reserve') {
+      if (ApiConstants.academicMvp && !ArtisanDemoService.isDemoMode) {
+        return MaterialPageRoute<void>(settings: settings, builder: (_) =>
+          const Scaffold(body: Center(child: Text('Reservations are unavailable in Academic MVP.'))));
+      }
       int? productId;
       if (uri.queryParameters.containsKey('product_id')) {
         productId = int.tryParse(uri.queryParameters['product_id']!);

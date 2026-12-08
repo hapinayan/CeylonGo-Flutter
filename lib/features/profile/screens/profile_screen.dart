@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../../../core/constants/api_constants.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/services/secure_storage_service.dart';
@@ -172,19 +174,14 @@ class _ProfileScreenState extends State<ProfileScreen>
           return;
         }
 
-        if (cachedUser != null && mounted) {
-          setState(() {
-            _user = cachedUser;
-            _isGuest = false;
-            _isLoading = false;
-          });
-          _loadAvatarForUser();
-          return;
-        }
-
         try {
           final verifiedUser = await _authService.getMe(token.trim());
-          await _storageService.saveUser(verifiedUser);
+          if (await _storageService.getToken() != token) return;
+          try {
+            await _storageService.saveUser(verifiedUser);
+          } catch (_) {
+            // A cache failure does not invalidate an authenticated profile.
+          }
           if (mounted) {
             setState(() {
               _user = verifiedUser;
@@ -196,17 +193,24 @@ class _ProfileScreenState extends State<ProfileScreen>
           return;
         } on ApiError catch (e) {
           if (e.statusCode == 401) {
-            await _storageService.clear();
+            if (!await _storageService.clearIfTokenMatches(token)) return;
             if (mounted) {
               setState(() {
                 _user = null;
                 _isGuest = true;
+                _savedPhoto = null;
                 _isLoading = false;
               });
             }
             return;
           }
-          if (cachedUser != null) {
+          if (cachedUser != null && mounted) {
+            setState(() {
+              _user = cachedUser;
+              _isGuest = false;
+              _isLoading = false;
+            });
+            await _loadAvatarForUser();
             return;
           }
           if (mounted) {
@@ -219,7 +223,13 @@ class _ProfileScreenState extends State<ProfileScreen>
           }
           return;
         } catch (_) {
-          if (cachedUser != null) {
+          if (cachedUser != null && mounted) {
+            setState(() {
+              _user = cachedUser;
+              _isGuest = false;
+              _isLoading = false;
+            });
+            await _loadAvatarForUser();
             return;
           }
           if (mounted) {
@@ -234,21 +244,13 @@ class _ProfileScreenState extends State<ProfileScreen>
         }
       }
 
-      if (cachedUser != null && mounted) {
-        setState(() {
-          _user = cachedUser;
-          _isGuest = false;
-          _isLoading = false;
-        });
-        await _loadAvatarForUser();
-        return;
-      }
 
       // Unauthenticated Guest Traveler Mode (no fabricated user or token).
       if (mounted) {
         setState(() {
           _user = null;
           _isGuest = true;
+                _savedPhoto = null;
           _isLoading = false;
         });
       }
@@ -278,9 +280,16 @@ class _ProfileScreenState extends State<ProfileScreen>
       _isLoggingOut = true;
     });
 
+    final token = await _storageService.getToken().catchError((_) => null);
     try {
-      await _storageService.clear();
-    } catch (_) {}
+      if (token != null && !token.startsWith('demo-')) await _authService.logout(token);
+    } catch (_) {
+      // Local sign-out remains available if the server cannot be reached.
+    } finally {
+      try {
+        await _storageService.clearIfTokenMatches(token);
+      } catch (_) {}
+    }
 
     ArtisanDemoService.isDemoMode = false;
 
@@ -487,8 +496,6 @@ class _ProfileScreenState extends State<ProfileScreen>
       storageService: _storageService,
     );
     if (authed && mounted) {
-      await _loadUser();
-      if (!mounted) return;
       Navigator.pushNamed(context, routeName);
     }
   }
@@ -740,7 +747,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                         ),
                         const SizedBox(height: 10),
 
-                        _buildAnimatedMenuCard(
+                        if (!ApiConstants.academicMvp || ArtisanDemoService.isDemoMode) _buildAnimatedMenuCard(
                           key: const Key('menu_eco_bookings'),
                           icon: Icons.eco_outlined,
                           title: 'My Eco Bookings',
@@ -751,9 +758,10 @@ class _ProfileScreenState extends State<ProfileScreen>
                             'view your eco-tourism bookings',
                           ),
                         ),
-                        const SizedBox(height: 10),
+                        if (!ApiConstants.academicMvp || ArtisanDemoService.isDemoMode)
+                          const SizedBox(height: 10),
 
-                        _buildAnimatedMenuCard(
+                        if (!ApiConstants.academicMvp || ArtisanDemoService.isDemoMode) _buildAnimatedMenuCard(
                           key: const Key('menu_artisan_reservations'),
                           icon: Icons.storefront_outlined,
                           title: 'My Artisan Reservations',
@@ -764,7 +772,8 @@ class _ProfileScreenState extends State<ProfileScreen>
                             'view your artisan reservations',
                           ),
                         ),
-                        const SizedBox(height: 10),
+                        if (!ApiConstants.academicMvp || ArtisanDemoService.isDemoMode)
+                          const SizedBox(height: 10),
 
                         _buildAnimatedMenuCard(
                           key: const Key('menu_artisan_wishlist'),
@@ -1014,7 +1023,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                     ),
                   ],
                 ),
-                child: _savedPhoto != null
+                child: !_isGuest && _savedPhoto != null
                     ? ClipOval(
                         child: Image.memory(
                           _savedPhoto!.bytes,

@@ -181,7 +181,19 @@ class BookingRecord {
     );
   }
 
-  PaymentRecord? get latestPayment => payments.isEmpty ? null : payments.last;
+  BookingRecord withPayment(PaymentRecord payment) => BookingRecord(
+    id: id, listingId: listingId, travelerId: travelerId, requestKey: requestKey,
+    startsAt: startsAt, endsAt: endsAt, quantity: quantity, totalAmount: totalAmount,
+    currency: currency, status: status, createdAt: createdAt,
+    bookingReference: bookingReference, slotId: slotId, packageId: packageId,
+    rentalUnitIds: rentalUnitIds, roomIds: roomIds, travelerContact: travelerContact,
+    payments: [
+      ...payments.where((existing) => existing.attemptNo != payment.attemptNo),
+      payment,
+    ],
+  );
+
+  PaymentRecord? get latestPayment => payments.isEmpty ? null : payments.reduce((a, b) => a.attemptNo > b.attemptNo ? a : b);
 
   bool get hasAcceptedPaymentMethod => payments.any(
         (p) => p.status == 'demo_succeeded' || p.status == 'unpaid',

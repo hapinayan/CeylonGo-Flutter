@@ -24,7 +24,7 @@ void main() {
     testWidgets(
       'Guest Community loads public feed without JWT, handles error/retry, and gates protected actions on 360x800',
       (WidgetTester tester) async {
-        tester.view.physicalSize = const Size(390, 800);
+        tester.view.physicalSize = const Size(360, 800);
         tester.view.devicePixelRatio = 1.0;
         addTearDown(() {
           tester.view.resetPhysicalSize();
@@ -75,7 +75,12 @@ void main() {
                 200,
               );
             }
-            return http.Response('{}', 404);
+            if (req.url.path.endsWith('/101/comments') && req.method == 'GET') {
+              return http.Response(jsonEncode({
+                'items': [], 'total': 0, 'page': 1, 'page_size': 20,
+              }), 200);
+            }
+            fail('Guest action unexpectedly made ${req.method} ${req.url.path}');
           }),
         );
 
@@ -105,15 +110,33 @@ void main() {
         expect(find.text('Nimal Silva'), findsOneWidget);
         expect(find.text('Demo Traveler'), findsNothing);
 
-        // Following tab requires Traveler login
-        await tester.tap(find.byKey(const Key('tab_following')));
+        expect(find.byKey(const Key('tab_following')), findsNothing);
+        expect(find.byKey(const Key('tab_saved')), findsOneWidget);
+        await tester.tap(find.byKey(const Key('tab_saved')));
         await tester.pumpAndSettle();
-        expect(
-          find.byKey(const Key('traveler_auth_gate_dialog')),
-          findsOneWidget,
-        );
+        expect(find.byKey(const Key('traveler_auth_gate_dialog')), findsOneWidget);
         await tester.tap(find.byKey(const Key('auth_gate_cancel_btn')));
         await tester.pumpAndSettle();
+        expect(find.byKey(const Key('traveler_auth_gate_dialog')), findsNothing);
+        for (final key in [
+          'post_like_101', 'post_save_101', 'community_create_post_btn',
+        ]) {
+          final button = find.byKey(Key(key));
+          await tester.ensureVisible(button);
+          await tester.tap(button);
+          await tester.pumpAndSettle();
+          expect(find.byKey(const Key('traveler_auth_gate_dialog')), findsOneWidget);
+          await tester.tap(find.byKey(const Key('auth_gate_cancel_btn')));
+          await tester.pumpAndSettle();
+        }
+        final comments = find.byKey(const Key('post_comment_101'));
+        await tester.ensureVisible(comments);
+        await tester.tap(comments);
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byKey(const Key('comment_input_field')), 'Hello');
+        await tester.tap(find.byKey(const Key('comment_send_btn')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('traveler_auth_gate_dialog')), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );

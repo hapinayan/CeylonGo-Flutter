@@ -42,7 +42,9 @@ class _MemoryStorage extends SecureStorageService {
 class _StubAuthService extends AuthService {
   @override
   Future<UserModel> getMe(String token) async {
-    throw const ApiError(statusCode: 401, code: 'UNAUTHORIZED', message: 'No');
+    expect(token, 'real-traveler-jwt-33');
+    return const UserModel(id: '33', fullName: 'Kasun Perera',
+      email: 'kasun@ceylongo.com', role: 'traveler');
   }
 }
 

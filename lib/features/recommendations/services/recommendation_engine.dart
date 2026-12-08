@@ -21,6 +21,7 @@ class RecommendationEngine {
     required List<MapLocationItem> candidates,
     required TravelerPreferences preferences,
     int skippedInvalidCount = 0,
+    int unavailableActivityDetails = 0,
     bool hasMore = false,
   }) {
     // 1. Deduplicate by uniqueKey (moduleType_listingId)
@@ -122,6 +123,7 @@ class RecommendationEngine {
       recommendations: ranked,
       totalFetched: deduped.length,
       skippedInvalidCount: skippedInvalidCount,
+      unavailableActivityDetails: unavailableActivityDetails,
       hasMore: hasMore,
       availableDistricts: availableDistricts,
     );

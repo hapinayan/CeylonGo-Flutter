@@ -1,3 +1,4 @@
+import 'package:ceylongo/core/constants/api_constants.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -185,15 +186,16 @@ void main() {
           }
           if (req.method == 'POST' && req.url.path == '/api/v1/community/posts/101/comments') {
             final body = jsonDecode(req.body) as Map<String, dynamic>;
-            expect(body['content'], 'Awesome view!');
-            expect(body['parent_comment_id'], 501);
+            expect(body['body'], 'Awesome view!');
+            expect(body.containsKey('content'), isFalse);
+            expect(body['parent_comment_id'], ApiConstants.academicMvp ? null : 501);
             return http.Response(
               jsonEncode({
                 'id': 503,
                 'post_id': 101,
                 'author_id': 99,
                 'author': {'id': 99, 'full_name': 'Kavindu Perera'},
-                'parent_comment_id': 501,
+                'parent_comment_id': ApiConstants.academicMvp ? null : 501,
                 'content': 'Awesome view!',
                 'is_redacted': false,
                 'reply_count': 0,
@@ -231,7 +233,7 @@ void main() {
         parentCommentId: 501,
       );
       expect(created.id, 503);
-      expect(created.parentCommentId, 501);
+      expect(created.parentCommentId, ApiConstants.academicMvp ? null : 501);
 
       final deleted = await service.deleteComment(
         authToken: 'real-jwt',

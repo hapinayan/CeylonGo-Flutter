@@ -14,6 +14,7 @@ class BookingPaymentScreen extends StatefulWidget {
   final String serviceTitle;
   final String summarySubtitle;
   final BookingPaymentService? service;
+  final bool fromHistory;
 
   const BookingPaymentScreen({
     super.key,
@@ -21,6 +22,7 @@ class BookingPaymentScreen extends StatefulWidget {
     required this.serviceTitle,
     required this.summarySubtitle,
     this.service,
+    this.fromHistory = false,
   });
 
   @override
@@ -38,6 +40,8 @@ class _BookingPaymentScreenState extends State<BookingPaymentScreen> {
   int? _pendingAttemptNo;
 
   bool _isSubmitting = false;
+  bool _isRefreshing = false;
+  bool _bookingVerified = false;
   String? _errorMessage;
   PaymentRecord? _lastResult;
 
@@ -47,29 +51,52 @@ class _BookingPaymentScreenState extends State<BookingPaymentScreen> {
     _service = widget.service ?? BookingPaymentService();
     _booking = widget.booking;
     _lastResult = _booking.latestPayment;
+    _refreshBooking();
   }
 
-  Future<void> _refreshBooking() async {
+  Future<void> _refreshBooking({bool preserveError = false}) async {
+    if (_isRefreshing) return;
+    setState(() {
+      _isRefreshing = true;
+      _bookingVerified = false;
+      if (!preserveError) _errorMessage = null;
+    });
     try {
       final updated = await _service.getBookingDetails(_booking.id);
       if (mounted) {
         setState(() {
-          _booking = updated;
-          _lastResult = updated.latestPayment;
+          final local = _lastResult;
+          _booking = local == null || updated.payments.any((payment) => payment.attemptNo == local.attemptNo)
+              ? updated
+              : updated.withPayment(local);
+          final payment = _booking.latestPayment;
+          if (payment != null && payment.attemptNo >= (_lastResult?.attemptNo ?? 0)) {
+            _lastResult = payment;
+          }
+          _bookingVerified = true;
         });
       }
-    } catch (_) {}
+    } catch (_) {
+      if (mounted) setState(() => _errorMessage = 'Booking status could not be verified. Refresh to continue.');
+    } finally {
+      if (mounted) setState(() => _isRefreshing = false);
+    }
   }
 
   Future<void> _submitPayment(String intent) async {
-    if (_isSubmitting) return;
+    if (_isSubmitting || !_bookingVerified || _booking.status != 'pending' ||
+        _booking.hasAcceptedPaymentMethod || _lastResult?.status == 'demo_succeeded' ||
+        _lastResult?.method == 'at_location' ||
+        (_pendingMethod != null && _pendingMethod != intent)) {
+      return;
+    }
 
     // If the user is retrying the exact same failed network call, reuse the
     // existing request_key and attempt_no. Otherwise create a fresh canonical UUID v4.
     if (_pendingMethod != intent || _pendingRequestKey == null) {
       _pendingMethod = intent;
       _pendingRequestKey = UuidGenerator.v4();
-      _pendingAttemptNo = _booking.nextPaymentAttemptNo;
+      _pendingAttemptNo = (_lastResult?.attemptNo ?? 0) + 1;
     }
 
     final requestKey = _pendingRequestKey!;
@@ -102,17 +129,21 @@ class _BookingPaymentScreenState extends State<BookingPaymentScreen> {
       _pendingRequestKey = null;
       _pendingAttemptNo = null;
 
+      if (!mounted) return;
+      setState(() {
+        _booking = _booking.withPayment(result);
+        _lastResult = _booking.latestPayment;
+      });
       await _refreshBooking();
 
       if (!mounted) return;
       setState(() {
         _isSubmitting = false;
-        _lastResult = result;
       });
     } on ApiError catch (e) {
       if (!mounted) return;
       // If non-network validation/conflict (4xx), reset key so next attempt gets fresh key
-      if (e.statusCode >= 400 && e.statusCode < 500) {
+      if (e.statusCode >= 400 && e.statusCode < 500 && e.statusCode != 408) {
         _pendingMethod = null;
         _pendingRequestKey = null;
         _pendingAttemptNo = null;
@@ -121,6 +152,7 @@ class _BookingPaymentScreenState extends State<BookingPaymentScreen> {
         _isSubmitting = false;
         _errorMessage = e.message;
       });
+      if (e.statusCode == 409) await _refreshBooking(preserveError: true);
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -133,7 +165,8 @@ class _BookingPaymentScreenState extends State<BookingPaymentScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final hasResolvedOption = _booking.hasAcceptedPaymentMethod;
+    final hasResolvedOption = _booking.hasAcceptedPaymentMethod ||
+        _lastResult?.status == 'demo_succeeded' || _lastResult?.method == 'at_location';
     final latest = _lastResult;
 
     return Scaffold(
@@ -353,7 +386,10 @@ class _BookingPaymentScreenState extends State<BookingPaymentScreen> {
 
             const SizedBox(height: 18),
 
-            if (!hasResolvedOption && _booking.status == 'pending') ...[
+            if (_isRefreshing) const LinearProgressIndicator(),
+            if (!_bookingVerified && !_isRefreshing)
+              TextButton(onPressed: () => _refreshBooking(), child: const Text('Refresh booking')),
+            if (_bookingVerified && !hasResolvedOption && _booking.status == 'pending') ...[
               // Option 1: Simulated Online Payment
               Container(
                 padding: const EdgeInsets.all(16),
@@ -397,7 +433,7 @@ class _BookingPaymentScreenState extends State<BookingPaymentScreen> {
                         Expanded(
                           child: ElevatedButton.icon(
                             key: const Key('simulate_payment_success_btn'),
-                            onPressed: _isSubmitting
+                            onPressed: _isSubmitting || (_pendingMethod != null && _pendingMethod != 'simulated_success')
                                 ? null
                                 : () => _submitPayment('simulated_success'),
                             icon: const Icon(Icons.check_circle_outline, size: 18),
@@ -413,7 +449,7 @@ class _BookingPaymentScreenState extends State<BookingPaymentScreen> {
                         Expanded(
                           child: OutlinedButton.icon(
                             key: const Key('simulate_payment_failure_btn'),
-                            onPressed: _isSubmitting
+                            onPressed: _isSubmitting || (_pendingMethod != null && _pendingMethod != 'simulated_failure')
                                 ? null
                                 : () => _submitPayment('simulated_failure'),
                             icon: const Icon(Icons.error_outline, size: 18),
@@ -476,7 +512,7 @@ class _BookingPaymentScreenState extends State<BookingPaymentScreen> {
                       height: 44,
                       child: ElevatedButton.icon(
                         key: const Key('pay_at_location_btn'),
-                        onPressed: _isSubmitting
+                        onPressed: _isSubmitting || (_pendingMethod != null && _pendingMethod != 'at_location')
                             ? null
                             : () => _submitPayment('at_location'),
                         icon: const Icon(Icons.payments_outlined, size: 18),
@@ -504,7 +540,13 @@ class _BookingPaymentScreenState extends State<BookingPaymentScreen> {
               children: [
                 Expanded(
                   child: OutlinedButton(
-                    onPressed: () => Navigator.pushNamed(context, '/bookings'),
+                    onPressed: () {
+                      if (widget.fromHistory) {
+                        Navigator.pop(context, _booking);
+                      } else {
+                        Navigator.pushReplacementNamed(context, '/bookings');
+                      }
+                    },
                     style: OutlinedButton.styleFrom(
                       foregroundColor: AppTheme.primaryNavy,
                       side: const BorderSide(color: AppTheme.primaryNavy),

@@ -1,6 +1,9 @@
 /// CeylonGo API Configuration and Endpoints
 /// Grounded in CeylonGo Academic MVP OpenAPI v1.1.0 (/api/v1)
 class ApiConstants {
+  static const bool academicMvp = bool.fromEnvironment(
+    'ACADEMIC_MVP', defaultValue: true,
+  );
   /// Base API URL configured via --dart-define=API_BASE_URL=...
   /// Defaults to http://10.0.2.2:8000 for Android emulator communicating with host PC backend.
   static const String _envBaseUrl = String.fromEnvironment('API_BASE_URL');
@@ -23,14 +26,24 @@ class ApiConstants {
   /// Resolve relative backend paths (e.g. /api/v1/listings/1/photos/2) to full URLs.
   static String resolveMediaUrl(String? path) {
     if (path == null || path.trim().isEmpty) return '';
-    final trimmed = path.trim();
-    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
-      return trimmed;
+    final uri = Uri.tryParse(path.trim());
+    final base = Uri.tryParse(baseUrl);
+    if (base == null || !base.hasAuthority || !const {'http', 'https'}.contains(base.scheme)) return '';
+    if (uri == null) return '';
+    final resolved = base.resolveUri(uri);
+    if ((resolved.scheme != 'http' && resolved.scheme != 'https') ||
+        resolved.host.isEmpty) {
+      return '';
     }
-    if (trimmed.startsWith('/')) {
-      return '$baseUrl$trimmed';
+    const localHosts = {'localhost', '127.0.0.1', '10.0.2.2', '::1'};
+    if (localHosts.contains(resolved.host) && resolved.origin != base.origin) {
+      return base.replace(
+        path: resolved.path,
+        query: resolved.hasQuery ? resolved.query : null,
+        fragment: resolved.hasFragment ? resolved.fragment : null,
+      ).toString();
     }
-    return '$baseUrl/$trimmed';
+    return resolved.toString();
   }
 
   // Authentication & Traveler Account Endpoints

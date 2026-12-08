@@ -1,3 +1,4 @@
+import '../../categories/models/discovery_models.dart' show isGuideQaPhoto;
 double _parseDouble(dynamic value, {double fallback = 0.0}) {
   if (value == null) return fallback;
   if (value is num) return value.toDouble();
@@ -248,6 +249,7 @@ class TourGuideSummaryModel {
   final List<TourGuideServiceAreaModel> serviceAreas;
   final int activePackagesCount;
   final double? minPackagePrice;
+  final String? minPackagePricingType;
 
   const TourGuideSummaryModel({
     required this.id,
@@ -276,9 +278,44 @@ class TourGuideSummaryModel {
     this.serviceAreas = const [],
     required this.activePackagesCount,
     this.minPackagePrice,
+    this.minPackagePricingType,
   });
 
   factory TourGuideSummaryModel.fromJson(Map<String, dynamic> json) {
+    final listing = json['listing'];
+    if (listing is Map<String, dynamic>) {
+      final profile = json['profile'];
+      final packages = json['packages'];
+      final media = listing['media'];
+      final prices = packages is List
+          ? packages.whereType<Map>().where((item) =>
+              item['is_active'] != false && _parseNullableDouble(item['price']) != null)
+              .toList()
+          : <Map>[];
+      prices.sort((a, b) => _parseDouble(a['price']).compareTo(_parseDouble(b['price'])));
+      final cheapest = prices.firstOrNull;
+      final id = _parseInt(listing['id']);
+      final photo = media is List
+          ? media.whereType<Map>().map((item) => item['image_url']?.toString() ?? '')
+              .where((url) => url.isNotEmpty && !isGuideQaPhoto(id, url)).firstOrNull
+          : null;
+      return TourGuideSummaryModel.fromJson({
+        if (profile is Map<String, dynamic>) ...profile,
+        'id': listing['id'],
+        'display_name': listing['title'],
+        'business_name': json['provider_name'],
+        'bio': listing['description'],
+        'daily_rate': listing['price'],
+        'currency': listing['currency'],
+        'base_city': listing['locality'],
+        'base_district': listing['district'],
+        'is_available': packages is List && packages.isNotEmpty,
+        'active_packages_count': packages is List ? packages.length : 0,
+        'min_package_price': cheapest?['price'],
+        'min_package_pricing_type': cheapest?['pricing_type'],
+        'primary_image_url': photo,
+      });
+    }
     final id = _parseNullableInt(json['id']);
     final displayName = json['display_name']?.toString().trim() ?? '';
     final businessName = json['business_name']?.toString().trim() ?? '';
@@ -337,6 +374,7 @@ class TourGuideSummaryModel {
       serviceAreas: serviceAreas,
       activePackagesCount: _parseInt(json['active_packages_count']),
       minPackagePrice: _parseNullableDouble(json['min_package_price']),
+      minPackagePricingType: json['min_package_pricing_type']?.toString(),
     );
   }
 
@@ -358,6 +396,7 @@ class TourGuideListResponseModel {
   final int pageSize;
   final int totalPages;
   final bool hasMore;
+  final int? nextOffset;
 
   const TourGuideListResponseModel({
     required this.items,
@@ -366,6 +405,7 @@ class TourGuideListResponseModel {
     required this.pageSize,
     required this.totalPages,
     required this.hasMore,
+    this.nextOffset,
   });
 
   factory TourGuideListResponseModel.fromJson(Map<String, dynamic> json) {
@@ -382,7 +422,10 @@ class TourGuideListResponseModel {
       page: _parseInt(json['page'], fallback: 1),
       pageSize: _parseInt(json['page_size'], fallback: 20),
       totalPages: _parseInt(json['total_pages'], fallback: 1),
-      hasMore: _parseBool(json['has_more']),
+      hasMore: json.containsKey('next_offset')
+          ? json['next_offset'] != null
+          : _parseBool(json['has_more']),
+      nextOffset: _parseNullableInt(json['next_offset']),
     );
   }
 }

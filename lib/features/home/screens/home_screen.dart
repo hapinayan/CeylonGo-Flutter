@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../../../core/constants/api_constants.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/services/secure_storage_service.dart';
@@ -357,7 +359,7 @@ class _HomeScreenState extends State<HomeScreen>
           'view your saved artisan wishlist',
         ),
       ),
-      (
+      if (!ApiConstants.academicMvp || ArtisanDemoService.isDemoMode) (
         key: const Key('home_shortcut_artisan_reservations'),
         icon: Icons.storefront_outlined,
         label: 'Artisan Reservations',
@@ -402,7 +404,7 @@ class _HomeScreenState extends State<HomeScreen>
           'view your activity bookings',
         ),
       ),
-      (
+      if (!ApiConstants.academicMvp || ArtisanDemoService.isDemoMode) (
         key: const Key('home_shortcut_eco_bookings'),
         icon: Icons.eco_outlined,
         label: 'Eco Bookings',

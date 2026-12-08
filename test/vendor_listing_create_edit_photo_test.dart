@@ -55,6 +55,70 @@ final _draftListing = {
 };
 
 void main() {
+  testWidgets('bicycle edit hydrates locality and preserves canonical rental details', (tester) async {
+    final listing = {
+      'listing': {
+        'id': 54, 'category': 'bicycle', 'title': 'City bicycle',
+        'district': 'Kandy', 'locality': 'Peradeniya',
+        'description': 'A bicycle for day trips.', 'price': '1200.00',
+        'latitude': '7.254000', 'longitude': '80.596000',
+      },
+      'verification_status': 'draft',
+      'details': {
+        'rental': {
+          'subtype': 'city',
+          'pickup_name': 'Station',
+          'pickup_address': 'Station Road',
+          'transmission': 'single_speed',
+        },
+      },
+      'photos': [],
+    };
+    final patches = <Map<String, dynamic>>[];
+    Map<String, dynamic>? evidence;
+    final service = ProviderApiService(client: MockClient((request) async {
+      if (request.method == 'PUT') {
+        expect(request.url.path, '/api/v1/provider/listings/54/evidence');
+        evidence = jsonDecode(request.body) as Map<String, dynamic>;
+        return http.Response(jsonEncode(listing), 200);
+      }
+      expect(request.url.path, '/api/v1/provider/listings/54');
+      if (request.method == 'PATCH') {
+        patches.add(jsonDecode(request.body) as Map<String, dynamic>);
+      }
+      return http.Response(jsonEncode(listing), 200);
+    }));
+    await tester.pumpWidget(MaterialApp(home: VendorRealListingFormScreen(
+      providerType: 'rental',
+      accessToken: 'test-token',
+      existing: ProviderRealListingModel.fromMvpJson(listing),
+      providerService: service,
+      storageService: _MemoryStorage(token: 'test-token'),
+    )));
+    await tester.pumpAndSettle();
+    final city = find.byKey(const Key('real_form_city'));
+    expect(tester.widget<TextFormField>(city).controller?.text, 'Peradeniya');
+    expect(find.text('Station'), findsOneWidget);
+    final notes = find.widgetWithText(TextFormField, 'Review evidence explanation');
+    await tester.ensureVisible(notes);
+    await tester.enterText(notes, 'The rental business owns this bicycle.');
+    final save = find.byKey(const Key('real_listing_save_btn'));
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(patches, hasLength(2));
+    expect(patches.first['category'], 'bicycle');
+    expect(patches.first['locality'], 'Peradeniya');
+    expect(patches.first['latitude'], '7.254000');
+    expect(patches.first['longitude'], '80.596000');
+    expect(evidence?['notes'], 'The rental business owns this bicycle.');
+    expect(patches.last['rental'], {
+      'subtype': 'city', 'pickup_name': 'Station', 'pickup_address': 'Station Road',
+      'transmission': 'single_speed',
+    });
+  });
+
+
   setUp(() {
     VendorDemoService.instance.resetToDefaults();
   });
@@ -367,6 +431,15 @@ void main() {
               await completer.future;
               return http.Response(jsonEncode(_draftListing), 201);
             }
+            if (req.method == 'PATCH' && req.url.path == '/api/v1/provider/listings/99') {
+              final payload = jsonDecode(req.body) as Map<String, dynamic>;
+              expect(payload['activity']['category'], 'cultural-village');
+              expect(payload['activity']['meeting_point'], isNotEmpty);
+              return http.Response(jsonEncode(_draftListing), 200);
+            }
+            if (req.method == 'GET' && req.url.path == '/api/v1/provider/listings/99') {
+              return http.Response(jsonEncode(_draftListing), 200);
+            }
             return http.Response('{}', 404);
           }),
         );
@@ -523,7 +596,10 @@ void main() {
         await tester.tap(galleryBtn);
         await tester.pumpAndSettle();
 
-        expect(find.textContaining('/uploads/lace.jpg'), findsOneWidget);
+        expect(find.textContaining('/api/v1/provider/listings/30/photos/401'), findsOneWidget);
+        final thumbnail = tester.widget<Image>(find.byType(Image).last);
+        final image = thumbnail.image as NetworkImage;
+        expect(image.headers?['Authorization'], 'Bearer real-jwt');
 
         // Now trigger 401 on delete image
         return401 = true;

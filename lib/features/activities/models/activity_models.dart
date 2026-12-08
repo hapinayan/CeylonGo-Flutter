@@ -40,6 +40,7 @@ class ActivitySlotAvailabilityModel {
   final int reservedCount;
   final int availablePlaces;
   final bool isAvailable;
+  final String? totalAmount;
 
   const ActivitySlotAvailabilityModel({
     required this.id,
@@ -50,6 +51,7 @@ class ActivitySlotAvailabilityModel {
     required this.reservedCount,
     required this.availablePlaces,
     required this.isAvailable,
+    this.totalAmount,
   });
 
   factory ActivitySlotAvailabilityModel.fromJson(Map<String, dynamic> json) {
@@ -68,13 +70,13 @@ class ActivitySlotAvailabilityModel {
       availablePlaces: _parseInt(
         json['remaining_capacity'] ?? json['available_places'],
       ),
+      totalAmount: json['total_amount']?.toString(),
       isAvailable: _parseBool(json['available'] ?? json['is_available']),
     );
   }
 }
 
-/// Verified FastAPI `ActivityBookingCreate` payload (`extra="forbid"`) for
-/// `POST /api/v1/activity-bookings`.
+/// Activity booking inputs for the shared `POST /api/v1/bookings` route.
 class ActivityBookingCreatePayload {
   final int activitySlotId;
   final int? listingId;
@@ -82,6 +84,7 @@ class ActivityBookingCreatePayload {
   final String? endsAt;
   final String? requestKey;
   final String? paymentKey;
+  final String? expectedTotal;
   final int participants;
   final String paymentMethod;
 
@@ -92,6 +95,7 @@ class ActivityBookingCreatePayload {
     this.endsAt,
     this.requestKey,
     this.paymentKey,
+    this.expectedTotal,
     required this.participants,
     this.paymentMethod = 'pay_at_location',
   });

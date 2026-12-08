@@ -1,3 +1,5 @@
+import 'dart:async';
+import '../../../core/services/api_client.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -43,7 +45,7 @@ class ArtisanService {
   /// Parse response error with support for both CeylonGo and FastAPI error bodies.
   ApiError _parseError(http.Response response) {
     try {
-      final body = jsonDecode(response.body);
+      final body = jsonDecode(utf8.decode(response.bodyBytes));
       if (body is Map<String, dynamic>) {
         if (body.containsKey('error') && body['error'] is Map) {
           return ApiError.fromJson(response.statusCode, body);
@@ -111,14 +113,18 @@ class ArtisanService {
     );
 
     try {
-      final response = await _client.get(uri, headers: ApiConstants.defaultHeaders);
+      final response = await _client.get(uri, headers: ApiConstants.defaultHeaders).timeout(const Duration(seconds: 20));
       if (response.statusCode == 200) {
-        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        final data = ApiClient.requireObject(jsonDecode(utf8.decode(response.bodyBytes)));
         return ArtisanListingPagination.fromJson(data);
       }
       throw _parseError(response);
     } on SocketException {
       throw ApiError.network();
+    } on TimeoutException {
+      throw ApiError.timeout();
+    } on FormatException {
+      throw ApiError.generic(500, 'Invalid response from Artisan service.');
     } on http.ClientException {
       throw ApiError.network();
     }
@@ -128,9 +134,9 @@ class ArtisanService {
   Future<List<String>> getCategories() async {
     final uri = Uri.parse('${ApiConstants.apiV1}/artisan-listings/categories');
     try {
-      final response = await _client.get(uri, headers: ApiConstants.defaultHeaders);
+      final response = await _client.get(uri, headers: ApiConstants.defaultHeaders).timeout(const Duration(seconds: 20));
       if (response.statusCode == 200) {
-        final list = jsonDecode(response.body);
+        final list = jsonDecode(utf8.decode(response.bodyBytes));
         if (list is List) {
           return list.map((e) => e.toString()).toList();
         }
@@ -139,6 +145,10 @@ class ArtisanService {
       throw _parseError(response);
     } on SocketException {
       throw ApiError.network();
+    } on TimeoutException {
+      throw ApiError.timeout();
+    } on FormatException {
+      throw ApiError.generic(500, 'Invalid response from Artisan service.');
     } on http.ClientException {
       throw ApiError.network();
     }
@@ -148,9 +158,9 @@ class ArtisanService {
   Future<List<String>> getDistricts() async {
     final uri = Uri.parse('${ApiConstants.apiV1}/artisan-listings/districts');
     try {
-      final response = await _client.get(uri, headers: ApiConstants.defaultHeaders);
+      final response = await _client.get(uri, headers: ApiConstants.defaultHeaders).timeout(const Duration(seconds: 20));
       if (response.statusCode == 200) {
-        final list = jsonDecode(response.body);
+        final list = jsonDecode(utf8.decode(response.bodyBytes));
         if (list is List) {
           return list.map((e) => e.toString()).toList();
         }
@@ -159,6 +169,10 @@ class ArtisanService {
       throw _parseError(response);
     } on SocketException {
       throw ApiError.network();
+    } on TimeoutException {
+      throw ApiError.timeout();
+    } on FormatException {
+      throw ApiError.generic(500, 'Invalid response from Artisan service.');
     } on http.ClientException {
       throw ApiError.network();
     }
@@ -260,14 +274,18 @@ class ArtisanService {
   Future<ArtisanListingResponse> getListingDetails(int id) async {
     final uri = Uri.parse('${ApiConstants.apiV1}/artisan-listings/$id');
     try {
-      final response = await _client.get(uri, headers: ApiConstants.defaultHeaders);
+      final response = await _client.get(uri, headers: ApiConstants.defaultHeaders).timeout(const Duration(seconds: 20));
       if (response.statusCode == 200) {
-        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        final data = ApiClient.requireObject(jsonDecode(utf8.decode(response.bodyBytes)));
         return ArtisanListingResponse.fromJson(data);
       }
       throw _parseError(response);
     } on SocketException {
       throw ApiError.network();
+    } on TimeoutException {
+      throw ApiError.timeout();
+    } on FormatException {
+      throw ApiError.generic(500, 'Invalid response from Artisan service.');
     } on http.ClientException {
       throw ApiError.network();
     }
@@ -308,14 +326,18 @@ class ArtisanService {
     );
 
     try {
-      final response = await _client.get(uri, headers: ApiConstants.defaultHeaders);
+      final response = await _client.get(uri, headers: ApiConstants.defaultHeaders).timeout(const Duration(seconds: 20));
       if (response.statusCode == 200) {
-        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        final data = ApiClient.requireObject(jsonDecode(utf8.decode(response.bodyBytes)));
         return ShowcaseItemPagination.fromJson(data);
       }
       throw _parseError(response);
     } on SocketException {
       throw ApiError.network();
+    } on TimeoutException {
+      throw ApiError.timeout();
+    } on FormatException {
+      throw ApiError.generic(500, 'Invalid response from Artisan service.');
     } on http.ClientException {
       throw ApiError.network();
     }
@@ -325,14 +347,18 @@ class ArtisanService {
   Future<ShowcaseItemResponse> getShowcaseItemDetails(int id) async {
     final uri = Uri.parse('${ApiConstants.apiV1}/showcase-items/$id');
     try {
-      final response = await _client.get(uri, headers: ApiConstants.defaultHeaders);
+      final response = await _client.get(uri, headers: ApiConstants.defaultHeaders).timeout(const Duration(seconds: 20));
       if (response.statusCode == 200) {
-        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        final data = ApiClient.requireObject(jsonDecode(utf8.decode(response.bodyBytes)));
         return ShowcaseItemResponse.fromJson(data);
       }
       throw _parseError(response);
     } on SocketException {
       throw ApiError.network();
+    } on TimeoutException {
+      throw ApiError.timeout();
+    } on FormatException {
+      throw ApiError.generic(500, 'Invalid response from Artisan service.');
     } on http.ClientException {
       throw ApiError.network();
     }
@@ -358,14 +384,18 @@ class ArtisanService {
     ).replace(queryParameters: queryParams);
 
     try {
-      final response = await _client.get(uri, headers: ApiConstants.defaultHeaders);
+      final response = await _client.get(uri, headers: ApiConstants.defaultHeaders).timeout(const Duration(seconds: 20));
       if (response.statusCode == 200) {
-        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        final data = ApiClient.requireObject(jsonDecode(utf8.decode(response.bodyBytes)));
         return ShowcaseItemPagination.fromJson(data);
       }
       throw _parseError(response);
     } on SocketException {
       throw ApiError.network();
+    } on TimeoutException {
+      throw ApiError.timeout();
+    } on FormatException {
+      throw ApiError.generic(500, 'Invalid response from Artisan service.');
     } on http.ClientException {
       throw ApiError.network();
     }
@@ -397,14 +427,18 @@ class ArtisanService {
         uri,
         headers: headers,
         body: jsonEncode(payload.toJson()),
-      );
+      ).timeout(const Duration(seconds: 20));
       if (response.statusCode == 201) {
-        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        final data = ApiClient.requireObject(jsonDecode(utf8.decode(response.bodyBytes)));
         return ArtisanReservationModel.fromJson(data);
       }
       throw _parseError(response);
     } on SocketException {
       throw ApiError.network();
+    } on TimeoutException {
+      throw ApiError.timeout();
+    } on FormatException {
+      throw ApiError.generic(500, 'Invalid response from Artisan service.');
     } on http.ClientException {
       throw ApiError.network();
     }
@@ -426,9 +460,9 @@ class ArtisanService {
     final headers = await _getAuthHeaders();
 
     try {
-      final response = await _client.get(uri, headers: headers);
+      final response = await _client.get(uri, headers: headers).timeout(const Duration(seconds: 20));
       if (response.statusCode == 200) {
-        final list = jsonDecode(response.body);
+        final list = jsonDecode(utf8.decode(response.bodyBytes));
         if (list is List) {
           return list
               .map((e) => ArtisanReservationModel.fromJson(e as Map<String, dynamic>))
@@ -439,6 +473,10 @@ class ArtisanService {
       throw _parseError(response);
     } on SocketException {
       throw ApiError.network();
+    } on TimeoutException {
+      throw ApiError.timeout();
+    } on FormatException {
+      throw ApiError.generic(500, 'Invalid response from Artisan service.');
     } on http.ClientException {
       throw ApiError.network();
     }
@@ -451,14 +489,18 @@ class ArtisanService {
     final headers = await _getAuthHeaders();
 
     try {
-      final response = await _client.get(uri, headers: headers);
+      final response = await _client.get(uri, headers: headers).timeout(const Duration(seconds: 20));
       if (response.statusCode == 200) {
-        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        final data = ApiClient.requireObject(jsonDecode(utf8.decode(response.bodyBytes)));
         return ArtisanReservationModel.fromJson(data);
       }
       throw _parseError(response);
     } on SocketException {
       throw ApiError.network();
+    } on TimeoutException {
+      throw ApiError.timeout();
+    } on FormatException {
+      throw ApiError.generic(500, 'Invalid response from Artisan service.');
     } on http.ClientException {
       throw ApiError.network();
     }
@@ -488,14 +530,18 @@ class ArtisanService {
         uri,
         headers: headers,
         body: jsonEncode(payload.toJson()),
-      );
+      ).timeout(const Duration(seconds: 20));
       if (response.statusCode == 200) {
-        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        final data = ApiClient.requireObject(jsonDecode(utf8.decode(response.bodyBytes)));
         return ArtisanReservationModel.fromJson(data);
       }
       throw _parseError(response);
     } on SocketException {
       throw ApiError.network();
+    } on TimeoutException {
+      throw ApiError.timeout();
+    } on FormatException {
+      throw ApiError.generic(500, 'Invalid response from Artisan service.');
     } on http.ClientException {
       throw ApiError.network();
     }
@@ -528,14 +574,18 @@ class ArtisanService {
     ).replace(queryParameters: queryParams);
 
     try {
-      final response = await _client.get(uri, headers: ApiConstants.defaultHeaders);
+      final response = await _client.get(uri, headers: ApiConstants.defaultHeaders).timeout(const Duration(seconds: 20));
       if (response.statusCode == 200) {
-        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        final data = ApiClient.requireObject(jsonDecode(utf8.decode(response.bodyBytes)));
         return ArtisanReviewPaginationModel.fromJson(data);
       }
       throw _parseError(response);
     } on SocketException {
       throw ApiError.network();
+    } on TimeoutException {
+      throw ApiError.timeout();
+    } on FormatException {
+      throw ApiError.generic(500, 'Invalid response from Artisan service.');
     } on http.ClientException {
       throw ApiError.network();
     }
@@ -549,14 +599,18 @@ class ArtisanService {
     );
 
     try {
-      final response = await _client.get(uri, headers: ApiConstants.defaultHeaders);
+      final response = await _client.get(uri, headers: ApiConstants.defaultHeaders).timeout(const Duration(seconds: 20));
       if (response.statusCode == 200) {
-        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        final data = ApiClient.requireObject(jsonDecode(utf8.decode(response.bodyBytes)));
         return ArtisanReviewSummaryModel.fromJson(data);
       }
       throw _parseError(response);
     } on SocketException {
       throw ApiError.network();
+    } on TimeoutException {
+      throw ApiError.timeout();
+    } on FormatException {
+      throw ApiError.generic(500, 'Invalid response from Artisan service.');
     } on http.ClientException {
       throw ApiError.network();
     }
@@ -577,14 +631,18 @@ class ArtisanService {
         uri,
         headers: headers,
         body: jsonEncode(payload.toJson()),
-      );
+      ).timeout(const Duration(seconds: 20));
       if (response.statusCode == 201) {
-        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        final data = ApiClient.requireObject(jsonDecode(utf8.decode(response.bodyBytes)));
         return ArtisanReviewModel.fromJson(data);
       }
       throw _parseError(response);
     } on SocketException {
       throw ApiError.network();
+    } on TimeoutException {
+      throw ApiError.timeout();
+    } on FormatException {
+      throw ApiError.generic(500, 'Invalid response from Artisan service.');
     } on http.ClientException {
       throw ApiError.network();
     }
@@ -606,9 +664,9 @@ class ArtisanService {
     final headers = await _getAuthHeaders();
 
     try {
-      final response = await _client.get(uri, headers: headers);
+      final response = await _client.get(uri, headers: headers).timeout(const Duration(seconds: 20));
       if (response.statusCode == 200) {
-        final list = jsonDecode(response.body);
+        final list = jsonDecode(utf8.decode(response.bodyBytes));
         if (list is List) {
           return list
               .map((e) => ArtisanReviewModel.fromJson(e as Map<String, dynamic>))
@@ -619,6 +677,10 @@ class ArtisanService {
       throw _parseError(response);
     } on SocketException {
       throw ApiError.network();
+    } on TimeoutException {
+      throw ApiError.timeout();
+    } on FormatException {
+      throw ApiError.generic(500, 'Invalid response from Artisan service.');
     } on http.ClientException {
       throw ApiError.network();
     }
@@ -638,14 +700,18 @@ class ArtisanService {
         uri,
         headers: headers,
         body: jsonEncode(payload.toJson()),
-      );
+      ).timeout(const Duration(seconds: 20));
       if (response.statusCode == 200) {
-        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        final data = ApiClient.requireObject(jsonDecode(utf8.decode(response.bodyBytes)));
         return ArtisanReviewModel.fromJson(data);
       }
       throw _parseError(response);
     } on SocketException {
       throw ApiError.network();
+    } on TimeoutException {
+      throw ApiError.timeout();
+    } on FormatException {
+      throw ApiError.generic(500, 'Invalid response from Artisan service.');
     } on http.ClientException {
       throw ApiError.network();
     }
@@ -658,13 +724,17 @@ class ArtisanService {
     final headers = await _getAuthHeaders();
 
     try {
-      final response = await _client.delete(uri, headers: headers);
+      final response = await _client.delete(uri, headers: headers).timeout(const Duration(seconds: 20));
       if (response.statusCode == 200 || response.statusCode == 204) {
         return;
       }
       throw _parseError(response);
     } on SocketException {
       throw ApiError.network();
+    } on TimeoutException {
+      throw ApiError.timeout();
+    } on FormatException {
+      throw ApiError.generic(500, 'Invalid response from Artisan service.');
     } on http.ClientException {
       throw ApiError.network();
     }
@@ -683,14 +753,18 @@ class ArtisanService {
     final headers = await _getAuthHeaders();
 
     try {
-      final response = await _client.get(uri, headers: headers);
+      final response = await _client.get(uri, headers: headers).timeout(const Duration(seconds: 20));
       if (response.statusCode == 200) {
-        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        final data = ApiClient.requireObject(jsonDecode(utf8.decode(response.bodyBytes)));
         return ArtisanWishlistCheckModel.fromJson(data);
       }
       throw _parseError(response);
     } on SocketException {
       throw ApiError.network();
+    } on TimeoutException {
+      throw ApiError.timeout();
+    } on FormatException {
+      throw ApiError.generic(500, 'Invalid response from Artisan service.');
     } on http.ClientException {
       throw ApiError.network();
     }
@@ -711,14 +785,18 @@ class ArtisanService {
         uri,
         headers: headers,
         body: jsonEncode(body),
-      );
+      ).timeout(const Duration(seconds: 20));
       if (response.statusCode == 201) {
-        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        final data = ApiClient.requireObject(jsonDecode(utf8.decode(response.bodyBytes)));
         return ArtisanWishlistItemModel.fromJson(data);
       }
       throw _parseError(response);
     } on SocketException {
       throw ApiError.network();
+    } on TimeoutException {
+      throw ApiError.timeout();
+    } on FormatException {
+      throw ApiError.generic(500, 'Invalid response from Artisan service.');
     } on http.ClientException {
       throw ApiError.network();
     }
@@ -732,13 +810,17 @@ class ArtisanService {
     final headers = await _getAuthHeaders();
 
     try {
-      final response = await _client.delete(uri, headers: headers);
+      final response = await _client.delete(uri, headers: headers).timeout(const Duration(seconds: 20));
       if (response.statusCode == 204 || response.statusCode == 200) {
         return;
       }
       throw _parseError(response);
     } on SocketException {
       throw ApiError.network();
+    } on TimeoutException {
+      throw ApiError.timeout();
+    } on FormatException {
+      throw ApiError.generic(500, 'Invalid response from Artisan service.');
     } on http.ClientException {
       throw ApiError.network();
     }
@@ -762,14 +844,18 @@ class ArtisanService {
     final headers = await _getAuthHeaders();
 
     try {
-      final response = await _client.get(uri, headers: headers);
+      final response = await _client.get(uri, headers: headers).timeout(const Duration(seconds: 20));
       if (response.statusCode == 200) {
-        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        final data = ApiClient.requireObject(jsonDecode(utf8.decode(response.bodyBytes)));
         return ArtisanWishlistPaginationModel.fromJson(data);
       }
       throw _parseError(response);
     } on SocketException {
       throw ApiError.network();
+    } on TimeoutException {
+      throw ApiError.timeout();
+    } on FormatException {
+      throw ApiError.generic(500, 'Invalid response from Artisan service.');
     } on http.ClientException {
       throw ApiError.network();
     }
@@ -803,14 +889,18 @@ class ArtisanService {
     ).replace(queryParameters: queryParams);
 
     try {
-      final response = await _client.get(uri, headers: ApiConstants.defaultHeaders);
+      final response = await _client.get(uri, headers: ApiConstants.defaultHeaders).timeout(const Duration(seconds: 20));
       if (response.statusCode == 200) {
-        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        final data = ApiClient.requireObject(jsonDecode(utf8.decode(response.bodyBytes)));
         return ArtisanPromotionPaginationModel.fromJson(data);
       }
       throw _parseError(response);
     } on SocketException {
       throw ApiError.network();
+    } on TimeoutException {
+      throw ApiError.timeout();
+    } on FormatException {
+      throw ApiError.generic(500, 'Invalid response from Artisan service.');
     } on http.ClientException {
       throw ApiError.network();
     }

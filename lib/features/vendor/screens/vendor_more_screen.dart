@@ -1,4 +1,8 @@
+import 'dart:async';
+import '../services/provider_api_service.dart';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import '../../../core/constants/api_constants.dart';
 
 import '../../../core/services/secure_storage_service.dart';
 import '../../../core/theme/app_theme.dart';
@@ -10,10 +14,12 @@ import '../widgets/vendor_bottom_nav_bar.dart';
 class VendorMoreScreen extends StatelessWidget {
   final SecureStorageService? storageService;
   final bool showBottomNav;
+  final ProviderApiService? providerService;
 
   const VendorMoreScreen({
     super.key,
     this.storageService,
+    this.providerService,
     this.showBottomNav = true,
   });
 
@@ -77,10 +83,14 @@ class VendorMoreScreen extends StatelessWidget {
 
   Future<void> _onLogout(BuildContext context) async {
     final storage = storageService ?? SecureStorageService();
+    final token = await storage.getToken().catchError((_) => null);
+    if (token != null && !token.startsWith('demo-')) {
+      unawaited(_revokeSession(token));
+    }
     try {
-      await storage.clear();
-    } on SecureStorageException catch (_) {
-      // Proceed with local sign-out if secure storage is unavailable.
+      if (!await storage.clearIfTokenMatches(token)) return;
+    } catch (_) {
+      // Still leave the authenticated screen if storage is unavailable.
     }
     VendorDemoService.instance.signOutVendor();
     if (!context.mounted) return;
@@ -89,6 +99,18 @@ class VendorMoreScreen extends StatelessWidget {
       '/role-selection',
       (route) => false,
     );
+  }
+
+  Future<void> _revokeSession(String token) async {
+    final service = providerService;
+    final client = service == null ? http.Client() : null;
+    try {
+      await (service ?? ProviderApiService(client: client)).logout(token);
+    } catch (_) {
+      // Local logout still works when revocation cannot reach the server.
+    } finally {
+      client?.close();
+    }
   }
 
   @override
@@ -174,7 +196,10 @@ class VendorMoreScreen extends StatelessWidget {
               onTap: () => Navigator.pushNamed(context, '/vendor/profile'),
             ),
             const SizedBox(height: 8),
-            ..._featureItems.map(
+            ..._featureItems.where((item) =>
+              !ApiConstants.academicMvp || vendor.isDemoSession ||
+              (item.route != '/vendor/reviews' && item.route != '/vendor/notifications'),
+            ).map(
               (item) => Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: _MoreMenuTile(

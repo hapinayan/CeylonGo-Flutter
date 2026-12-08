@@ -11,11 +11,11 @@ import 'package:ceylongo/features/auth/models/api_error.dart';
 import 'package:ceylongo/features/auth/models/user_model.dart';
 import 'package:ceylongo/features/auth/services/auth_service.dart';
 import 'package:ceylongo/features/categories/screens/rentals_category_screen.dart';
+import 'package:ceylongo/features/categories/screens/rental_detail_screen.dart';
 import 'package:ceylongo/features/profile/screens/profile_screen.dart';
 import 'package:ceylongo/features/vehicle_rentals/models/rental_vehicle_models.dart';
 import 'package:ceylongo/features/vehicle_rentals/screens/rental_vehicle_booking_history_screen.dart';
 import 'package:ceylongo/features/vehicle_rentals/screens/rental_vehicle_booking_screen.dart';
-import 'package:ceylongo/features/vehicle_rentals/screens/rental_vehicle_detail_screen.dart';
 import 'package:ceylongo/features/vehicle_rentals/services/rental_vehicle_api_service.dart';
 
 class _MemoryStorage extends SecureStorageService {
@@ -47,7 +47,9 @@ class _MemoryStorage extends SecureStorageService {
 class _StubAuthService extends AuthService {
   @override
   Future<UserModel> getMe(String token) async {
-    throw const ApiError(statusCode: 401, code: 'UNAUTHORIZED', message: 'No');
+    expect(token, 'real-traveler-jwt-33');
+    return const UserModel(id: '33', fullName: 'Kasun Perera',
+      email: 'kasun@ceylongo.com', role: 'traveler');
   }
 }
 
@@ -165,7 +167,12 @@ void main() {
               );
             }
             if (req.url.path == '/api/v1/rental-vehicles/31') {
-              return http.Response(jsonEncode(_vehicleDetailJson()), 200);
+              return http.Response(jsonEncode({
+                ..._vehicleDetailJson(),
+                'vehicle_name': 'MVP Bike Details',
+                'vehicle_type': 'bike',
+                'provider_business_name': 'Kandy Bike Rentals',
+              }), 200);
             }
             if (req.url.path == '/api/v1/rental-vehicles/31/provider-contact') {
               return http.Response(
@@ -217,9 +224,13 @@ void main() {
         // Detail navigation
         await tester.tap(find.byKey(const Key('rental_details_btn_31')));
         await tester.pumpAndSettle();
-        expect(find.byType(RentalVehicleDetailScreen), findsOneWidget);
-        expect(find.text('Verified Provider'), findsOneWidget);
-        expect(find.text('Kandy Tuk Rentals'), findsOneWidget);
+        expect(find.byType(RentalDetailScreen), findsOneWidget);
+        expect(find.text('MVP Bike Details'), findsWidgets);
+        final conditions = find.text('Rental conditions');
+        await tester.ensureVisible(conditions);
+        await tester.tap(conditions);
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Kandy Bike Rentals'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );

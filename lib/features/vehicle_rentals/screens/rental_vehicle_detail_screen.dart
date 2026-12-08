@@ -148,19 +148,12 @@ class _RentalVehicleDetailScreenState extends State<RentalVehicleDetailScreen> {
                         borderRadius: BorderRadius.circular(16),
                         child: SizedBox(
                           height: 210,
-                          child: vehicle.coverImageUrl != null
-                              ? CeylonGoNetworkImage(
-                                  imageUrl: vehicle.coverImageUrl!,
-                                  fit: BoxFit.cover,
-                                )
-                              : Container(
-                                  color: AppTheme.primarySubtle,
-                                  child: const Icon(
-                                    Icons.two_wheeler_outlined,
-                                    size: 56,
-                                    color: AppTheme.primaryNavy,
-                                  ),
-                                ),
+                          child: CeylonGoNetworkImage(
+                            imageUrl: vehicle.coverImageUrl ?? '',
+                            fallbackIcon: vehicle.vehicleType == 'bicycle'
+                                ? Icons.directions_bike_outlined
+                                : Icons.two_wheeler_outlined,
+                          ),
                         ),
                       ),
                       const SizedBox(height: 16),
@@ -255,12 +248,14 @@ class _RentalVehicleDetailScreenState extends State<RentalVehicleDetailScreen> {
                                   ),
                               ],
                             ),
-                            Chip(
-                              label: Text(
-                                '${vehicle.seatingCapacity} seats • ${vehicle.transmission}',
+                            if (vehicle.seatingCapacity > 0 || vehicle.transmission.trim().isNotEmpty)
+                              Chip(
+                                label: Text([
+                                  if (vehicle.seatingCapacity > 0) '${vehicle.seatingCapacity} seats',
+                                  if (vehicle.transmission.trim().isNotEmpty) vehicle.transmission.trim(),
+                                ].join(' • ')),
+                                backgroundColor: Colors.white,
                               ),
-                              backgroundColor: Colors.white,
-                            ),
                           ],
                         ),
                       ),
@@ -269,11 +264,11 @@ class _RentalVehicleDetailScreenState extends State<RentalVehicleDetailScreen> {
                         spacing: 8,
                         runSpacing: 8,
                         children: [
-                          Chip(
+                          if (vehicle.fuelType.trim().isNotEmpty) Chip(
                             label: Text('Fuel: ${vehicle.fuelType}'),
                             backgroundColor: const Color(0xFFF8FAFC),
                           ),
-                          Chip(
+                          if (vehicle.fuelPolicy.trim().isNotEmpty) Chip(
                             label: Text(
                               'Policy: ${vehicle.fuelPolicy.replaceAll('_', ' ')}',
                             ),

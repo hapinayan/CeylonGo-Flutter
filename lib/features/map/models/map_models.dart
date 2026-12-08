@@ -103,6 +103,7 @@ class MapLocationItem {
   final String? currency;
   final String? detailPath;
   final double? distanceKm;
+  final String? activityCategory;
 
   const MapLocationItem({
     required this.listingId,
@@ -120,7 +121,16 @@ class MapLocationItem {
     this.currency,
     this.detailPath,
     this.distanceKm,
+    this.activityCategory,
   });
+
+  MapLocationItem withActivityCategory(String value) => MapLocationItem(
+    listingId: listingId, moduleType: moduleType, name: name, category: category,
+    latitude: latitude, longitude: longitude, address: address, city: city,
+    district: district, imageUrl: imageUrl, rating: rating, price: price,
+    currency: currency, detailPath: detailPath, distanceKm: distanceKm,
+    activityCategory: value,
+  );
 
   LatLng get latLng => LatLng(latitude, longitude);
 

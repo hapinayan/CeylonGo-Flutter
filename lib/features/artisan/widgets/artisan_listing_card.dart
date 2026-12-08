@@ -1,3 +1,4 @@
+import '../../../core/constants/api_constants.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
@@ -44,9 +45,9 @@ class ArtisanListingCard extends StatelessWidget {
                 SizedBox(
                   height: isCompact ? 100 : 140,
                   width: double.infinity,
-                  child: coverUrl.isNotEmpty
+                  child: ApiConstants.resolveMediaUrl(coverUrl).isNotEmpty
                       ? Image.network(
-                          coverUrl,
+                          ApiConstants.resolveMediaUrl(coverUrl),
                           fit: BoxFit.cover,
                           errorBuilder: (context, error, stackTrace) =>
                               _buildImagePlaceholder(),

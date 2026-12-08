@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -36,6 +37,28 @@ class SecureStorageService {
             ),
           );
 
+  static Future<void>? _sessionWrites;
+
+  static Future<T> _serializeSessionWrite<T>(Future<T> Function() action) {
+    final previous = _sessionWrites;
+    final result = previous == null
+        ? Future<T>.microtask(action)
+        : previous.then((_) => action());
+    final tail = result.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    _sessionWrites = tail;
+    unawaited(tail.then((_) {
+      if (identical(_sessionWrites, tail)) _sessionWrites = null;
+    }));
+    return result;
+  }
+
+  Future<bool> clearIfTokenMatches(String? expectedToken) =>
+      _serializeSessionWrite(() async {
+        if (await getToken() != expectedToken) return false;
+        await clear();
+        return true;
+      });
+
   /// Securely persist the JWT access token.
   /// Tokens and passwords are never logged or exposed.
   Future<void> saveToken(String token) async {
@@ -43,7 +66,7 @@ class SecureStorageService {
       throw const SecureStorageException('Cannot save an empty access token.');
     }
     try {
-      await _storage.write(key: _keyAccessToken, value: token);
+      await _serializeSessionWrite(() => _storage.write(key: _keyAccessToken, value: token));
     } catch (_) {
       throw const SecureStorageException(
         'Failed to securely save access token.',
@@ -66,7 +89,7 @@ class SecureStorageService {
   /// Check whether an access token currently exists.
   Future<bool> hasToken() async {
     try {
-      final token = await _storage.read(key: _keyAccessToken);
+      final token = await getToken();
       return token != null && token.isNotEmpty;
     } catch (_) {
       return false;

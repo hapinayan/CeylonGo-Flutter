@@ -1,3 +1,4 @@
+import '../../../core/constants/api_constants.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/services/secure_storage_service.dart';
@@ -148,7 +149,7 @@ class _VendorProfileScreenState extends State<VendorProfileScreen> {
 
   Future<void> _handleUnauthorized() async {
     try {
-      await _storageService.clear();
+      if (!await _storageService.clearIfTokenMatches(_accessToken)) return;
     } on SecureStorageException catch (_) {}
     VendorDemoService.instance.signOutVendor();
     if (!mounted) return;
@@ -210,7 +211,9 @@ class _VendorProfileScreenState extends State<VendorProfileScreen> {
         _profile = updated;
         _isSaving = false;
         _isEditing = false;
-        _statusMessage = 'Business profile updated successfully.';
+        _statusMessage = updated.hasPendingProfileChange
+            ? 'Business profile changes are pending review.'
+            : 'Business profile updated successfully.';
       });
     } on ApiError catch (e) {
       if (!mounted) return;
@@ -226,9 +229,16 @@ class _VendorProfileScreenState extends State<VendorProfileScreen> {
   }
 
   Future<void> _onLogout() async {
+    final token = await _storageService.getToken().catchError((_) => null);
     try {
-      await _storageService.clear();
-    } on SecureStorageException catch (_) {}
+      if (token != null && !token.startsWith('demo-')) await _providerService.logout(token);
+    } catch (_) {
+      // Clear the local session even if revocation cannot be confirmed.
+    } finally {
+      try {
+        await _storageService.clearIfTokenMatches(token);
+      } catch (_) {}
+    }
     VendorDemoService.instance.signOutVendor();
     if (!mounted) return;
     Navigator.pushNamedAndRemoveUntil(
@@ -556,7 +566,7 @@ class _VendorProfileScreenState extends State<VendorProfileScreen> {
               validator: (v) =>
                   ProviderValidators.validatePhone(v, requiredField: true),
             ),
-            _buildField(
+            if (!ApiConstants.academicMvp) _buildField(
               fieldKey: const Key('profile_secondary_phone_field'),
               controller: _secondaryPhoneCtrl,
               label: 'Secondary Phone (optional)',
@@ -584,7 +594,7 @@ class _VendorProfileScreenState extends State<VendorProfileScreen> {
                 maxLength: 1000,
               ),
             ),
-            _buildField(
+            if (!ApiConstants.academicMvp) _buildField(
               fieldKey: const Key('profile_province_field'),
               controller: _provinceCtrl,
               label: 'Province (optional)',
@@ -595,7 +605,7 @@ class _VendorProfileScreenState extends State<VendorProfileScreen> {
                 maxLength: 100,
               ),
             ),
-            _buildField(
+            if (!ApiConstants.academicMvp) _buildField(
               fieldKey: const Key('profile_business_district_field'),
               controller: _businessDistrictCtrl,
               label: 'Business District (optional)',
@@ -606,7 +616,7 @@ class _VendorProfileScreenState extends State<VendorProfileScreen> {
                 maxLength: 100,
               ),
             ),
-            _buildField(
+            if (!ApiConstants.academicMvp) _buildField(
               fieldKey: const Key('profile_city_field'),
               controller: _cityCtrl,
               label: 'City (optional)',
@@ -617,7 +627,7 @@ class _VendorProfileScreenState extends State<VendorProfileScreen> {
                 maxLength: 100,
               ),
             ),
-            _buildField(
+            if (!ApiConstants.academicMvp) _buildField(
               fieldKey: const Key('profile_landmark_field'),
               controller: _landmarkCtrl,
               label: 'Landmark (optional)',
@@ -628,7 +638,7 @@ class _VendorProfileScreenState extends State<VendorProfileScreen> {
                 maxLength: 255,
               ),
             ),
-            _buildField(
+            if (!ApiConstants.academicMvp) _buildField(
               fieldKey: const Key('profile_postal_code_field'),
               controller: _postalCodeCtrl,
               label: 'Postal Code (optional)',
