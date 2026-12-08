@@ -21,7 +21,7 @@ class CommunityMediaValidationException implements Exception {
 /// - Max 5 MB per photo (`DEFAULT_MAX_MEDIA_BYTES`)
 /// - Allowed formats: JPEG, PNG, WEBP (verified by extension/MIME + magic bytes)
 class CommunityMediaValidator {
-  static const int maxPhotosPerPost = 10;
+  static const int maxPhotosPerPost = ApiConstants.academicMvp ? 6 : 10;
   static const int maxFileBytes = 5 * 1024 * 1024;
   static const Set<String> allowedExtensions = {'.jpg', '.jpeg', '.png', '.webp'};
   static const Set<String> allowedMimeTypes = {
@@ -226,9 +226,9 @@ class CommunityApiAuthor {
       fullName: (json['full_name'] as String?)?.trim().isNotEmpty == true
           ? (json['full_name'] as String).trim()
           : 'CeylonGo Traveler',
-      role: (json['role'] as String?) ?? 'traveler',
+      role: (json['author_type'] ?? json['role'])?.toString() ?? 'traveler',
       isVerifiedProvider: json['is_verified_provider'] == true,
-      businessName: json['business_name'] as String?,
+      businessName: (json['provider_business_name'] ?? json['business_name'])?.toString(),
     );
   }
 }
@@ -309,7 +309,7 @@ class CommunityApiPost {
       author: CommunityApiAuthor.fromJson(
         rawAuthor is Map ? Map<String, dynamic>.from(rawAuthor) : null,
       ),
-      content: (json['body'] as String?) ?? (json['content'] as String?) ?? '',
+      content: ((json['body'] ?? json['content']) as String?) ?? '',
       locationTag: json['location_tag'] as String?,
       district: json['district'] as String?,
       likesCount: (json['likes_count'] as num?)?.toInt() ?? 0,
@@ -317,8 +317,8 @@ class CommunityApiPost {
       isPublished: json['is_published'] != false,
       isPromotional: json['is_promotional'] == true,
       isFeatured: json['is_featured'] == true,
-      isLiked: json['is_liked'] == true,
-      isSaved: json['is_saved'] == true,
+      isLiked: (json['viewer_has_liked'] ?? json['is_liked']) == true,
+      isSaved: (json['viewer_has_saved'] ?? json['is_saved']) == true,
       media: mediaList,
       hashtags: tagsList,
       createdAt: json['created_at'] is String
@@ -460,7 +460,7 @@ class CommunityApiCommentModel {
         rawAuthor is Map ? Map<String, dynamic>.from(rawAuthor) : null,
       ),
       parentCommentId: (json['parent_comment_id'] as num?)?.toInt(),
-      content: (json['content'] as String?) ?? '',
+      content: ((json['body'] ?? json['content']) as String?) ?? '',
       isRedacted: json['is_redacted'] == true,
       replyCount: (json['reply_count'] as num?)?.toInt() ?? repliesList.length,
       replies: repliesList,
@@ -511,7 +511,7 @@ class CommunityCommentListResponseModel {
       items: items,
       total: (json['total'] as num?)?.toInt() ?? items.length,
       totalCommentsOnPost:
-          (json['total_comments_on_post'] as num?)?.toInt() ?? items.length,
+          ((json['total_comments_on_post'] ?? json['total']) as num?)?.toInt() ?? items.length,
       page: (json['page'] as num?)?.toInt() ?? 1,
       pageSize: (json['page_size'] as num?)?.toInt() ?? 20,
       totalPages: (json['total_pages'] as num?)?.toInt() ?? 1,
@@ -587,9 +587,9 @@ class CommunityPersonSearchResultModel {
       fullName: (json['full_name'] as String?)?.trim().isNotEmpty == true
           ? (json['full_name'] as String).trim()
           : 'CeylonGo Traveler',
-      role: (json['role'] as String?) ?? 'traveler',
+      role: (json['author_type'] ?? json['role'])?.toString() ?? 'traveler',
       isVerifiedProvider: json['is_verified_provider'] == true,
-      businessName: json['business_name'] as String?,
+      businessName: (json['provider_business_name'] ?? json['business_name'])?.toString(),
       providerType: json['provider_type'] as String?,
       district: json['district'] as String?,
       postsCount: (json['posts_count'] as num?)?.toInt() ?? 0,
@@ -735,9 +735,9 @@ class CommunityProfileResponseModel {
       fullName: (json['full_name'] as String?)?.trim().isNotEmpty == true
           ? (json['full_name'] as String).trim()
           : 'CeylonGo Traveler',
-      role: (json['role'] as String?) ?? 'traveler',
+      role: (json['author_type'] ?? json['role'])?.toString() ?? 'traveler',
       isVerifiedProvider: json['is_verified_provider'] == true,
-      businessName: json['business_name'] as String?,
+      businessName: (json['provider_business_name'] ?? json['business_name'])?.toString(),
       providerType: json['provider_type'] as String?,
       district: json['district'] as String?,
       postsCount: (json['posts_count'] as num?)?.toInt() ?? 0,

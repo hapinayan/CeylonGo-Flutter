@@ -163,7 +163,8 @@ class _ActivityBookingScreenState extends State<ActivityBookingScreen> {
     }
 
     if (!mounted || _submitting) return;
-    final selection = '${slot.id}/$_participants';
+    final participants = _participants;
+    final selection = '${slot.id}/$participants';
     if (_requestSelection != selection) {
       _requestSelection = selection;
       _bookingKey = UuidGenerator.v4();
@@ -176,6 +177,18 @@ class _ActivityBookingScreenState extends State<ActivityBookingScreen> {
     });
 
     try {
+      String? expectedTotal;
+      if (slot.totalAmount != null) {
+        final quotes = await _service.getPublicActivitySlots(
+          widget.activityId, participants: participants,
+        );
+        if (!mounted) return;
+        final quote = quotes.where((item) => item.id == slot.id && item.isAvailable).firstOrNull;
+        expectedTotal = quote?.totalAmount;
+        if (expectedTotal == null) {
+          throw ApiError.generic(409, 'This activity quote is unavailable. Select another session.');
+        }
+      }
       final created = await _service.createBooking(
         ActivityBookingCreatePayload(
           activitySlotId: slot.id,
@@ -184,7 +197,8 @@ class _ActivityBookingScreenState extends State<ActivityBookingScreen> {
           endsAt: slot.endsAt,
           requestKey: _bookingKey,
           paymentKey: _paymentKey,
-          participants: _participants,
+          expectedTotal: expectedTotal,
+          participants: participants,
           paymentMethod: _paymentMethod,
         ),
       );

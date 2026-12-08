@@ -1,4 +1,5 @@
 import '../../../core/constants/api_constants.dart';
+import '../../categories/models/discovery_models.dart' show HomestayRoomModel;
 
 class HomestayImageModel {
   final int id;
@@ -71,6 +72,8 @@ class HomestayModel {
   final double? discountAmount;
   final double? discountedPricePerNight;
   final List<HomestayImageModel> images;
+  final List<HomestayRoomModel> units;
+  final String? hostName;
   final List<HomestayAmenityModel> amenities;
 
   const HomestayModel({
@@ -98,6 +101,8 @@ class HomestayModel {
     this.discountAmount,
     this.discountedPricePerNight,
     this.images = const [],
+    this.units = const [],
+    this.hostName,
     this.amenities = const [],
   });
 
@@ -131,13 +136,13 @@ class HomestayModel {
   }
 
   factory HomestayModel.fromJson(Map<String, dynamic> json) {
-    final id = (json['id'] as num?)?.toInt();
-    final name = json['name']?.toString().trim();
+    final id = int.tryParse('${json['id']}');
+    final name = (json['name'] ?? json['title'])?.toString().trim();
     if (id == null || name == null || name.isEmpty) {
       throw const FormatException('Invalid homestay payload.');
     }
 
-    final rawImages = json['images'];
+    final rawImages = json['images'] ?? json['media'];
     final images = <HomestayImageModel>[];
     if (rawImages is List) {
       for (final item in rawImages) {
@@ -151,11 +156,18 @@ class HomestayModel {
       }
     }
 
+    final rawUnits = json['units'];
+    final units = rawUnits is List
+        ? rawUnits.whereType<Map<String, dynamic>>().map(HomestayRoomModel.fromJson).toList()
+        : const <HomestayRoomModel>[];
+    final host = json['host'];
     final rawAmenities = json['amenities'];
     final amenities = <HomestayAmenityModel>[];
     if (rawAmenities is List) {
       for (final item in rawAmenities) {
-        if (item is Map<String, dynamic>) {
+        if (item is String) {
+          amenities.add(HomestayAmenityModel(id: 0, name: item));
+        } else if (item is Map<String, dynamic>) {
           amenities.add(HomestayAmenityModel.fromJson(item));
         } else if (item is Map) {
           amenities.add(
@@ -172,12 +184,12 @@ class HomestayModel {
       location: (json['location'] ?? '').toString(),
       province: json['province']?.toString(),
       district: json['district']?.toString(),
-      city: json['city']?.toString(),
+      city: (json['city'] ?? json['locality'])?.toString(),
       address: json['address']?.toString(),
       latitude: _toDouble(json['latitude']),
       longitude: _toDouble(json['longitude']),
-      pricePerNight: _toDouble(json['price_per_night']) ?? 0.0,
-      maxGuests: (json['max_guests'] as num?)?.toInt() ?? 1,
+      pricePerNight: _toDouble(json['price_per_night'] ?? json['price']) ?? 0.0,
+      maxGuests: (json['max_guests'] as num?)?.toInt() ?? (units.isEmpty ? 0 : units.map((room) => room.capacity).reduce((a, b) => a > b ? a : b)),
       isActive: json['is_active'] != false,
       checkInTime: json['check_in_time']?.toString(),
       checkOutTime: json['check_out_time']?.toString(),
@@ -192,6 +204,8 @@ class HomestayModel {
       discountAmount: _toDouble(json['discount_amount']),
       discountedPricePerNight: _toDouble(json['discounted_price_per_night']),
       images: images,
+      units: units,
+      hostName: host is Map ? host['business_name']?.toString() : null,
       amenities: amenities,
     );
   }
@@ -199,6 +213,7 @@ class HomestayModel {
 
 class HomestayListResponseModel {
   final List<HomestayModel> items;
+  final int? nextBeforeId;
   final int total;
   final int page;
   final int pageSize;
@@ -208,22 +223,26 @@ class HomestayListResponseModel {
     required this.total,
     required this.page,
     required this.pageSize,
+    this.nextBeforeId,
   });
 
-  bool get hasMore => page * pageSize < total;
+  bool get hasMore => nextBeforeId != null;
 
   factory HomestayListResponseModel.fromJson(Map<String, dynamic> json) {
     final rawItems = json['items'];
     final items = <HomestayModel>[];
-    if (rawItems is List) {
-      for (final item in rawItems) {
-        if (item is Map) {
-          items.add(HomestayModel.fromJson(Map<String, dynamic>.from(item)));
-        }
+    if (rawItems is! List) {
+      throw const FormatException('Missing homestay items.');
+    }
+    for (final item in rawItems) {
+      if (item is! Map<String, dynamic>) {
+        throw const FormatException('Invalid homestay item.');
       }
+      items.add(HomestayModel.fromJson(item));
     }
     return HomestayListResponseModel(
       items: items,
+      nextBeforeId: int.tryParse('${json['next_before_id']}'),
       total: (json['total'] as num?)?.toInt() ?? items.length,
       page: (json['page'] as num?)?.toInt() ?? 1,
       pageSize: (json['page_size'] as num?)?.toInt() ?? 10,

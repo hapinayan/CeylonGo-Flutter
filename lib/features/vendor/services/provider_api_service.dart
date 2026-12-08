@@ -1,3 +1,4 @@
+import '../../../core/services/api_client.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -55,6 +56,13 @@ class ProviderApiService {
     } on FormatException catch (e) {
       throw ApiError.generic(500, e.message);
     }
+  }
+
+  Future<void> logout(String accessToken) async {
+    await _client.post(
+      Uri.parse(ApiConstants.providerLogoutEndpoint),
+      headers: ApiConstants.authHeaders(accessToken),
+    ).timeout(timeoutDuration);
   }
 
   Future<ProviderProfile> getProfile(String accessToken) async {
@@ -130,6 +138,7 @@ class ProviderApiService {
     required String currentPassword,
     required String newPassword,
     required String confirmNewPassword,
+    void Function()? onLoginRequired,
   }) async {
     _ensureToken(accessToken);
     final url = Uri.parse(ApiConstants.providerChangePasswordEndpoint);
@@ -150,6 +159,7 @@ class ProviderApiService {
 
       final data = _decodeJson(response);
       if (response.statusCode == 200) {
+        if (data['login_required'] == true) onLoginRequired?.call();
         return (data['message'] as String?) ?? 'Password changed successfully';
       }
       throw _parseApiError(response.statusCode, data);
@@ -305,7 +315,7 @@ class ProviderApiService {
       if (response.statusCode != 200) {
         throw _parseApiError(response.statusCode, _decodeJson(response));
       }
-      final rows = jsonDecode(response.body);
+      final rows = jsonDecode(utf8.decode(response.bodyBytes));
       if (rows is! List) {
         throw const FormatException('Invalid bookings response.');
       }
@@ -434,7 +444,7 @@ class ProviderApiService {
       if (response.statusCode != 200) {
         throw _parseApiError(response.statusCode, _decodeJson(response));
       }
-      final decoded = jsonDecode(response.body);
+      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
       if (decoded is! List) {
         throw const FormatException('Invalid listings response.');
       }
@@ -474,6 +484,16 @@ class ProviderApiService {
     category: 'mvp',
   );
 
+  Future<ProviderRealListingModel> saveListingEvidence(
+    String token, int listingId, {required String notes, required List<dynamic> links}
+  ) => _sendListingMutation(
+    token,
+    method: 'PUT',
+    endpoint: '${ApiConstants.providerListingsEndpoint}/$listingId/evidence',
+    category: 'mvp',
+    body: {'notes': notes, 'links': links},
+  );
+
   Future<ProviderRealListingModel> changeListingPublication(
     String token,
     int listingId,
@@ -488,7 +508,7 @@ class ProviderApiService {
   Future<List<ProviderRealImageModel>> getListingPhotos(
     String token,
     int listingId,
-  ) async {
+  ) => ApiClient.guardRequest(() async {
     _ensureToken(token);
     final uri = Uri.parse(
       '${ApiConstants.providerListingsEndpoint}/$listingId',
@@ -502,12 +522,12 @@ class ProviderApiService {
     }
     final listing = ProviderRealListingModel.fromMvpJson(data);
     final rows = listing.rawJson['media'];
-    if (rows is! List) return const [];
+    if (rows == null) return const [];
+    if (rows is! List) throw ApiError.generic(502, 'Invalid listing photo data.');
     return rows
-        .whereType<Map<String, dynamic>>()
-        .map((row) => ProviderRealImageModel.fromListingPhoto(listingId, row))
+        .map((row) => ProviderRealImageModel.fromListingPhoto(listingId, ApiClient.requireObject(row)))
         .toList();
-  }
+  }, timeoutDuration);
 
   Future<ProviderRealImageModel> uploadListingPhoto(
     String token,
@@ -855,7 +875,7 @@ class ProviderApiService {
       if (response.statusCode != 200) {
         throw _parseApiError(response.statusCode, _decodeJson(response));
       }
-      final trimmed = response.body.trim();
+      final trimmed = utf8.decode(response.bodyBytes).trim();
       if (trimmed.isEmpty) return const [];
       final decoded = jsonDecode(trimmed);
       if (decoded is List) {
@@ -883,7 +903,7 @@ class ProviderApiService {
   Future<List<ProviderRealAvailabilityItemModel>> getListingAvailability(
     String token,
     int listingId,
-  ) async {
+  ) => ApiClient.guardRequest(() async {
     _ensureToken(token);
     final url =
         '${ApiConstants.providerListingsEndpoint}/$listingId/availability';
@@ -900,25 +920,25 @@ class ProviderApiService {
       if (response.statusCode != 200) {
         throw _parseApiError(response.statusCode, _decodeJson(response));
       }
-      final rows = jsonDecode(response.body);
+      final rows = ApiClient.decodeResponse(response);
       if (rows is! List) {
         throw const FormatException('Invalid availability response.');
       }
       result.addAll(
-        rows.whereType<Map<String, dynamic>>().map(
-          ProviderRealAvailabilityItemModel.fromMvpSlot,
-        ),
+        rows.map((row) => ProviderRealAvailabilityItemModel.fromMvpSlot(
+          ApiClient.requireObject(row),
+        )),
       );
       if (rows.length < 100) return result;
     }
-  }
+  }, timeoutDuration);
 
   Future<void> updateListingSlot(
     String token,
     int listingId,
     ProviderRealAvailabilityItemModel slot,
     bool isOpen,
-  ) async {
+  ) => ApiClient.guardRequest(() async {
     _ensureToken(token);
     final data = slot.slotPayload;
     if (data == null) {
@@ -937,7 +957,8 @@ class ProviderApiService {
     if (response.statusCode != 200) {
       throw _parseApiError(response.statusCode, _decodeJson(response));
     }
-  }
+    ApiClient.requireObject(ApiClient.decodeResponse(response));
+  }, timeoutDuration);
 
   Future<ProviderRealAvailabilityItemModel> createTourGuideAvailability(
     String accessToken, {
@@ -997,7 +1018,7 @@ class ProviderApiService {
       if (response.statusCode != 200) {
         throw _parseApiError(response.statusCode, _decodeJson(response));
       }
-      final trimmed = response.body.trim();
+      final trimmed = utf8.decode(response.bodyBytes).trim();
       if (trimmed.isEmpty) return const [];
       final decoded = jsonDecode(trimmed);
       if (decoded is List) {
@@ -1131,7 +1152,7 @@ class ProviderApiService {
       if (response.statusCode != 200) {
         throw _parseApiError(response.statusCode, _decodeJson(response));
       }
-      final trimmed = response.body.trim();
+      final trimmed = utf8.decode(response.bodyBytes).trim();
       if (trimmed.isEmpty) return const [];
       final decoded = jsonDecode(trimmed);
       if (decoded is List) {
@@ -1190,7 +1211,7 @@ class ProviderApiService {
     }
     try {
       final streamed = await _client.send(req).timeout(timeoutDuration);
-      final response = await http.Response.fromStream(streamed);
+      final response = await http.Response.fromStream(streamed).timeout(timeoutDuration);
       final data = _decodeJson(response);
       if (response.statusCode >= 200 && response.statusCode < 300) {
         return listingId == null
@@ -1244,18 +1265,21 @@ class ProviderApiService {
   }
 
   Map<String, dynamic> _decodeJson(http.Response response) {
-    if (response.body.trim().isEmpty) {
+    if (response.bodyBytes.isEmpty) {
       return {};
     }
     try {
-      final decoded = jsonDecode(response.body);
+      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
       if (decoded is Map<String, dynamic>) {
         return decoded;
       }
-      return {};
-    } catch (_) {
-      return {};
+    } on FormatException {
+      // Malformed error bodies still retain the original HTTP status.
     }
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      throw ApiError.generic(502, 'The server returned an invalid response.');
+    }
+    return {};
   }
 
   /// Parses both standard CeylonGo `error` envelopes and FastAPI `detail`

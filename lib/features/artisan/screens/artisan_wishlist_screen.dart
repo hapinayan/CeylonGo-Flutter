@@ -1,3 +1,4 @@
+import '../../../core/constants/api_constants.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/services/secure_storage_service.dart';
@@ -243,9 +244,9 @@ class _ArtisanWishlistScreenState extends State<ArtisanWishlistScreen> {
               child: SizedBox(
                 width: 76,
                 height: 76,
-                child: listing != null && listing.fullCoverImageUrl.isNotEmpty
+                child: listing != null && ApiConstants.resolveMediaUrl(listing.fullCoverImageUrl).isNotEmpty
                     ? Image.network(
-                        listing.fullCoverImageUrl,
+                        ApiConstants.resolveMediaUrl(listing.fullCoverImageUrl),
                         fit: BoxFit.cover,
                         errorBuilder: (context, error, stackTrace) =>
                             Container(color: AppTheme.primarySubtle),

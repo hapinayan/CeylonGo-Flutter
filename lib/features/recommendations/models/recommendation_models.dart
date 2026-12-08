@@ -2,13 +2,14 @@
 // Uses real public backend listings (`MapLocationItem`) and transparent
 // client-side interest/district ranking.
 
+import '../../../core/constants/api_constants.dart';
 import '../../map/models/map_models.dart';
 
 enum TravelerInterest {
   natureEco(
     id: 'nature_eco',
     label: 'Nature & Eco Tourism',
-    backendCategories: ['eco_tourism'],
+    backendCategories: ['adventure'],
     moduleTypes: ['eco_experience'],
   ),
   adventure(
@@ -68,6 +69,12 @@ enum TravelerInterest {
   }
 
   bool matchesListing(MapLocationItem item) {
+    if (this == natureEco && ApiConstants.academicMvp) {
+      return item.category == 'adventure' && item.activityCategory == 'nature-eco';
+    }
+    if (this == natureEco) {
+      return item.category == 'eco_tourism' || moduleTypes.contains(item.moduleType);
+    }
     return backendCategories.contains(item.category) ||
         moduleTypes.contains(item.moduleType);
   }
@@ -151,6 +158,7 @@ class RecommendationResultSet {
   final List<RankedRecommendation> recommendations;
   final int totalFetched;
   final int skippedInvalidCount;
+  final int unavailableActivityDetails;
   final bool hasMore;
   final List<String> availableDistricts;
 
@@ -158,6 +166,7 @@ class RecommendationResultSet {
     required this.recommendations,
     required this.totalFetched,
     required this.skippedInvalidCount,
+    this.unavailableActivityDetails = 0,
     required this.hasMore,
     required this.availableDistricts,
   });

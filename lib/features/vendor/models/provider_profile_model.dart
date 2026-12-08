@@ -33,8 +33,8 @@ class ProviderUser {
       role: (json['role'] as String?) ?? 'provider',
       isActive: json['is_active'] as bool? ?? false,
       businessName: (json['business_name'] as String?) ?? '',
-      providerType: (json['provider_type'] as String?) ?? '',
-      district: (json['district'] as String?) ?? '',
+      providerType: ((json['business_category'] ?? json['provider_type']) as String?) ?? '',
+      district: ((json['business_district'] ?? json['district']) as String?) ?? '',
       approvalStatus: (json['approval_status'] as String?) ?? '',
     );
   }
@@ -105,6 +105,7 @@ class ProviderProfile {
   final String? description;
   final String? businessRegistrationNumber;
   final String approvalStatus;
+  final bool hasPendingProfileChange;
   final String? businessProvince;
   final String? businessDistrict;
   final String? businessCity;
@@ -127,6 +128,7 @@ class ProviderProfile {
     this.description,
     this.businessRegistrationNumber,
     required this.approvalStatus,
+    this.hasPendingProfileChange = false,
     this.businessProvince,
     this.businessDistrict,
     this.businessCity,
@@ -145,15 +147,16 @@ class ProviderProfile {
       role: (json['role'] as String?) ?? 'provider',
       isActive: json['is_active'] as bool? ?? true,
       businessName: (json['business_name'] as String?) ?? '',
-      providerType: (json['provider_type'] as String?) ?? '',
-      phone: (json['phone'] as String?) ?? '',
+      providerType: ((json['business_category'] ?? json['provider_type']) as String?) ?? '',
+      phone: ((json['business_phone'] ?? json['phone']) as String?) ?? '',
       secondaryPhone: _nullableTrimmed(json['secondary_phone']),
-      district: (json['district'] as String?) ?? '',
-      description: _nullableTrimmed(json['description']),
+      district: ((json['business_district'] ?? json['district']) as String?) ?? '',
+      description: _nullableTrimmed(json['business_description'] ?? json['description']),
       businessRegistrationNumber: _nullableTrimmed(
         json['business_registration_number'],
       ),
       approvalStatus: (json['approval_status'] as String?) ?? '',
+      hasPendingProfileChange: json['profile_change'] is Map && json['profile_change']['status'] == 'pending',
       businessProvince: _nullableTrimmed(json['business_province']),
       businessDistrict: _nullableTrimmed(json['business_district']),
       businessCity: _nullableTrimmed(json['business_city']),
@@ -209,6 +212,21 @@ class ProviderProfilePatch {
       if (cleanNext != cleanPrev) {
         patch[key] = cleanNext.isEmpty ? null : cleanNext;
       }
+    }
+
+    if (ApiConstants.academicMvp) {
+      if (businessName.trim() != original.businessName.trim()) {
+        patch['business_name'] = businessName.trim();
+      }
+      if (phone.trim() != original.phone.trim()) patch['business_phone'] = phone.trim();
+      final nextDistrict = businessDistrict.trim() != (original.businessDistrict ?? '').trim()
+          ? businessDistrict.trim()
+          : district.trim();
+      if (nextDistrict.isNotEmpty && nextDistrict != original.district.trim()) {
+        patch['business_district'] = nextDistrict;
+      }
+      addIfChanged('business_description', description, original.description);
+      return patch;
     }
 
     if (businessName.trim() != original.businessName.trim()) {
@@ -289,8 +307,8 @@ class ProviderValidators {
     if (text.length < 2) {
       return 'District must be at least 2 characters.';
     }
-    if (text.length > 100) {
-      return 'District cannot exceed 100 characters.';
+    if (text.length > 80) {
+      return 'District cannot exceed 80 characters.';
     }
     return null;
   }
@@ -321,8 +339,8 @@ class ProviderValidators {
     if (value == null || value.isEmpty) {
       return 'New password is required.';
     }
-    if (value.length < 8) {
-      return 'New password must be at least 8 characters.';
+    if (value.trim().length < 12) {
+      return 'New password must be at least 12 characters.';
     }
     if (value.length > 128) {
       return 'New password cannot exceed 128 characters.';
@@ -788,8 +806,7 @@ class ProviderRealImageModel {
     return ProviderRealImageModel(
       id: id,
       imageUrl: ApiConstants.resolveMediaUrl(
-        json['image_url'] as String? ??
-            '/api/v1/listings/$listingId/photos/$id',
+        '/api/v1/provider/listings/$listingId/photos/$id',
       ),
       caption: _nullableTrimmed(json['alt_text']),
       displayOrder: _parseInt(json['sort_order']),
@@ -847,6 +864,7 @@ class ProviderRealListingModel {
       'approval_status': response['verification_status'],
       'is_published': response['is_published'],
       'details': response['details'],
+      'homestay_metadata': response['homestay_metadata'],
     });
   }
 
@@ -897,7 +915,7 @@ class ProviderRealListingModel {
       price: parsedPrice,
       currency: _nullableTrimmed(json['currency']) ?? 'LKR',
       description:
-          _nullableTrimmed(json['description']) ??
+          _nullableTrimmed(json['business_description'] ?? json['description']) ??
           _nullableTrimmed(json['bio']),
       rawJson: Map<String, dynamic>.from(json),
     );
@@ -1038,8 +1056,13 @@ class ProviderRealAvailabilityItemModel {
   factory ProviderRealAvailabilityItemModel.fromMvpSlot(
     Map<String, dynamic> json,
   ) {
-    final start = DateTime.parse(json['starts_at'] as String);
-    final end = DateTime.parse(json['ends_at'] as String);
+    DateTime localCalendarTime(String value) {
+      final withZone = RegExp(r'(Z|[+-]\d{2}:?\d{2})$').hasMatch(value);
+      return DateTime.parse(withZone ? value : '${value}Z')
+          .toUtc().add(const Duration(hours: 5, minutes: 30));
+    }
+    final start = localCalendarTime(json['starts_at'] as String);
+    final end = localCalendarTime(json['ends_at'] as String);
     final lastDay = end.subtract(const Duration(microseconds: 1));
     return ProviderRealAvailabilityItemModel(
       id: _parseInt(json['id']),

@@ -20,6 +20,7 @@ class VerifyEmailOtpScreen extends StatefulWidget {
   final String? registrationId;
   final String? fullName;
   final int initialResendAfter;
+  final DateTime Function() now;
 
   const VerifyEmailOtpScreen({
     super.key,
@@ -28,13 +29,15 @@ class VerifyEmailOtpScreen extends StatefulWidget {
     this.registrationId,
     this.fullName,
     this.initialResendAfter = 60,
+    this.now = DateTime.now,
   });
 
   @override
   State<VerifyEmailOtpScreen> createState() => _VerifyEmailOtpScreenState();
 }
 
-class _VerifyEmailOtpScreenState extends State<VerifyEmailOtpScreen> {
+class _VerifyEmailOtpScreenState extends State<VerifyEmailOtpScreen>
+    with WidgetsBindingObserver {
   final _formKey = GlobalKey<FormState>();
   final _otpController = TextEditingController();
 
@@ -44,6 +47,10 @@ class _VerifyEmailOtpScreenState extends State<VerifyEmailOtpScreen> {
   String _registrationId = '';
   String _fullName = '';
   bool _argsLoaded = false;
+  bool _returnToCaller = false;
+  bool _restartRequired = false;
+  DateTime? _expiresAt;
+  late DateTime _resendDeadline;
 
   bool _isVerifying = false;
   bool _isResending = false;
@@ -60,6 +67,7 @@ class _VerifyEmailOtpScreenState extends State<VerifyEmailOtpScreen> {
     _email = widget.email ?? '';
     _registrationId = widget.registrationId ?? '';
     _fullName = widget.fullName ?? '';
+    WidgetsBinding.instance.addObserver(this);
     _startCooldown(widget.initialResendAfter);
   }
 
@@ -75,8 +83,14 @@ class _VerifyEmailOtpScreenState extends State<VerifyEmailOtpScreen> {
         _registrationId =
             (args['registrationId'] as String?) ?? _registrationId;
         _fullName = (args['fullName'] as String?) ?? _fullName;
+        _returnToCaller = args['returnToCaller'] == true;
+        _expiresAt = args['expiresAt'] as DateTime?;
         final resendAfter = args['resendAfter'] as int?;
-        if (resendAfter != null && resendAfter > 0) {
+        final deadline = args['resendDeadline'] as DateTime?;
+        if (deadline != null) {
+          _resendDeadline = deadline;
+          _refreshDeadlines();
+        } else if (resendAfter != null) {
           _startCooldown(resendAfter);
         }
       }
@@ -84,34 +98,38 @@ class _VerifyEmailOtpScreenState extends State<VerifyEmailOtpScreen> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refreshDeadlines();
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _cooldownTimer?.cancel();
     _otpController.dispose();
     super.dispose();
   }
 
   void _startCooldown(int seconds) {
+    _resendDeadline = widget.now().add(Duration(seconds: seconds));
+    _refreshDeadlines();
+  }
+
+  bool get _expired => _expiresAt?.isAfter(widget.now()) == false;
+
+  void _refreshDeadlines() {
     _cooldownTimer?.cancel();
-    if (seconds <= 0) {
-      setState(() => _cooldownSeconds = 0);
-      return;
+    if (!mounted) return;
+    final remaining =
+        (_resendDeadline.difference(widget.now()).inMilliseconds / 1000).ceil();
+    setState(() => _cooldownSeconds = remaining > 0 ? remaining : 0);
+    if (_cooldownSeconds > 0 || (_expiresAt != null && !_expired)) {
+      _cooldownTimer = Timer(const Duration(seconds: 1), _refreshDeadlines);
     }
-    setState(() => _cooldownSeconds = seconds);
-    _cooldownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (!mounted) {
-        timer.cancel();
-        return;
-      }
-      if (_cooldownSeconds <= 1) {
-        timer.cancel();
-        setState(() => _cooldownSeconds = 0);
-      } else {
-        setState(() => _cooldownSeconds -= 1);
-      }
-    });
   }
 
   Future<void> _onVerify() async {
+    if (_isVerifying || _isResending || _restartRequired || _expired) return;
     setState(() {
       _errorMessage = null;
       _infoMessage = null;
@@ -153,13 +171,18 @@ class _VerifyEmailOtpScreenState extends State<VerifyEmailOtpScreen> {
             emailVerified: true,
           ),
           'message': message,
+          if (_returnToCaller) 'returnToCaller': true,
         },
       );
     } on ApiError catch (e) {
       if (!mounted) return;
       setState(() {
         _isVerifying = false;
-        _errorMessage = e.message;
+        _errorMessage = e.statusCode == 400
+            ? 'That code is incorrect or expired. Check the latest email or request a new code.'
+            : e.statusCode == 429
+            ? 'Too many verification attempts. Try again in ${e.retryAfterSeconds ?? 60}s.'
+            : e.message;
       });
     } catch (_) {
       if (!mounted) return;
@@ -171,7 +194,12 @@ class _VerifyEmailOtpScreenState extends State<VerifyEmailOtpScreen> {
   }
 
   Future<void> _onResend() async {
-    if (_isResending || _cooldownSeconds > 0) return;
+    if (_isVerifying ||
+        _isResending ||
+        _restartRequired ||
+        _resendDeadline.isAfter(widget.now())) {
+      return;
+    }
 
     if (_email.isEmpty || _registrationId.isEmpty) {
       setState(() {
@@ -196,13 +224,28 @@ class _VerifyEmailOtpScreenState extends State<VerifyEmailOtpScreen> {
         _isResending = false;
         _registrationId = challenge.registrationId;
         _infoMessage = challenge.message;
+        _expiresAt = widget.now().add(Duration(seconds: challenge.expiresIn));
+        _otpController.clear();
       });
       _startCooldown(challenge.resendAfter);
     } on ApiError catch (e) {
       if (!mounted) return;
+      if (e.statusCode == 429 || e.statusCode == 503) {
+        _startCooldown(e.retryAfterSeconds ?? 60);
+      }
       setState(() {
         _isResending = false;
-        _errorMessage = e.message;
+        _restartRequired = e.statusCode == 400 || e.statusCode == 409;
+        if (_restartRequired) _authService.forgetChallenge(_registrationId);
+        if (e.statusCode == 503) _otpController.clear();
+        _errorMessage = switch (e.statusCode) {
+          429 =>
+            'Please wait for the countdown before requesting another code.',
+          503 => 'We couldn’t send a new code. Try again after the countdown.',
+          400 => 'This verification session is no longer valid. Start registration again.',
+          409 => 'This email already has an account. Sign in to continue.',
+          _ => e.message,
+        };
       });
     } catch (_) {
       if (!mounted) return;
@@ -284,11 +327,14 @@ class _VerifyEmailOtpScreenState extends State<VerifyEmailOtpScreen> {
                                     key: const Key('otp_info_banner'),
                                     padding: const EdgeInsets.all(12),
                                     decoration: BoxDecoration(
-                                      color: AppTheme.successGreen.withAlpha(25),
+                                      color: AppTheme.successGreen.withAlpha(
+                                        25,
+                                      ),
                                       borderRadius: BorderRadius.circular(10),
                                       border: Border.all(
-                                        color:
-                                            AppTheme.successGreen.withAlpha(75),
+                                        color: AppTheme.successGreen.withAlpha(
+                                          75,
+                                        ),
                                       ),
                                     ),
                                     child: Text(
@@ -364,7 +410,13 @@ class _VerifyEmailOtpScreenState extends State<VerifyEmailOtpScreen> {
                                   height: 48,
                                   child: ElevatedButton(
                                     key: const Key('verify_otp_submit_btn'),
-                                    onPressed: _isVerifying ? null : _onVerify,
+                                    onPressed:
+                                        _isVerifying ||
+                                            _isResending ||
+                                            _expired ||
+                                            _restartRequired
+                                        ? null
+                                        : _onVerify,
                                     style: ElevatedButton.styleFrom(
                                       backgroundColor: AppTheme.accentOrange,
                                       foregroundColor: Colors.white,
@@ -393,10 +445,31 @@ class _VerifyEmailOtpScreenState extends State<VerifyEmailOtpScreen> {
                                 ),
                                 const SizedBox(height: 14),
 
+                                if (_expired && !_restartRequired)
+                                  const Text(
+                                    'Your code has expired. Request a new code.',
+                                  ),
+                                if (_restartRequired)
+                                  TextButton(
+                                    onPressed: () =>
+                                        Navigator.pushReplacementNamed(
+                                          context,
+                                          '/register',
+                                          arguments: {
+                                            'email': _email,
+                                            if (_returnToCaller)
+                                              'returnToCaller': true,
+                                          },
+                                        ),
+                                    child: const Text('Back to registration'),
+                                  ),
                                 Center(
                                   child: TextButton(
                                     key: const Key('resend_otp_btn'),
-                                    onPressed: (_isResending ||
+                                    onPressed:
+                                        (_isVerifying ||
+                                            _restartRequired ||
+                                            _isResending ||
                                             _cooldownSeconds > 0)
                                         ? null
                                         : _onResend,

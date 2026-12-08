@@ -1,3 +1,4 @@
+import '../../../core/services/api_client.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -33,7 +34,7 @@ class ProviderIdentityService {
           )
           .timeout(timeoutDuration);
 
-      final data = _decodeJson(response.body);
+      final data = _decodeObject(response);
       if (response.statusCode == 200) {
         return (data['message'] as String?) ??
             'Verification code sent successfully.';
@@ -67,7 +68,7 @@ class ProviderIdentityService {
           )
           .timeout(timeoutDuration);
 
-      final data = _decodeJson(response.body);
+      final data = _decodeObject(response);
       if (response.statusCode == 200) {
         return ProviderOtpVerifyResult.fromJson(data);
       }
@@ -91,7 +92,7 @@ class ProviderIdentityService {
           .get(url, headers: ApiConstants.authHeaders(registrationAuthToken))
           .timeout(timeoutDuration);
 
-      final data = _decodeJson(response.body);
+      final data = _decodeObject(response);
       if (response.statusCode == 200) {
         return ProviderDraftStatus.fromJson(data);
       }
@@ -122,7 +123,7 @@ class ProviderIdentityService {
           )
           .timeout(timeoutDuration);
 
-      final data = _decodeJson(response.body);
+      final data = _decodeObject(response);
       if (response.statusCode == 200) {
         return ProviderDraftStatus.fromJson(data);
       }
@@ -153,7 +154,7 @@ class ProviderIdentityService {
           )
           .timeout(timeoutDuration);
 
-      final data = _decodeJson(response.body);
+      final data = _decodeObject(response);
       if (response.statusCode == 200) {
         return ProviderDraftStatus.fromJson(data);
       }
@@ -182,7 +183,7 @@ class ProviderIdentityService {
           )
           .timeout(timeoutDuration);
 
-      final data = _decodeJson(response.body);
+      final data = _decodeObject(response);
       if (response.statusCode == 200) {
         return ProviderRegistrationSubmitResult.fromJson(data);
       }
@@ -221,27 +222,27 @@ class ProviderIdentityService {
       ..headers['Authorization'] = 'Bearer $registrationAuthToken'
       ..headers['Accept'] = 'application/json';
 
-    final docs = [selfie, nicFront, nicBack].whereType<IdentityDocumentFile>();
-    for (final doc in docs) {
-      IdentityDocumentValidator.validate(
-        kind: doc.kind,
-        bytes: doc.bytes,
-        filename: doc.safeFilename,
-        mimeType: doc.mimeType,
-      );
-      request.files.add(
-        http.MultipartFile.fromBytes(
-          doc.kind.fieldName,
-          doc.bytes,
-          filename: doc.safeFilename,
-        ),
-      );
-    }
-
     try {
+      final docs = [selfie, nicFront, nicBack].whereType<IdentityDocumentFile>();
+      for (final doc in docs) {
+        IdentityDocumentValidator.validate(
+          kind: doc.kind,
+          bytes: doc.bytes,
+          filename: doc.safeFilename,
+          mimeType: doc.mimeType,
+        );
+        request.files.add(
+          http.MultipartFile.fromBytes(
+            doc.kind.fieldName,
+            doc.bytes,
+            filename: doc.safeFilename,
+          ),
+        );
+      }
+
       final streamed = await _client.send(request).timeout(timeoutDuration);
-      final response = await http.Response.fromStream(streamed);
-      final data = _decodeJson(response.body);
+      final response = await http.Response.fromStream(streamed).timeout(timeoutDuration);
+      final data = _decodeObject(response);
 
       if (response.statusCode == 200) {
         return ProviderDraftStatus.fromJson(data);
@@ -274,18 +275,16 @@ class ProviderIdentityService {
     }
   }
 
-  Map<String, dynamic> _decodeJson(String body) {
-    if (body.trim().isEmpty) return {};
-    try {
-      final decoded = jsonDecode(body);
-      return decoded is Map<String, dynamic> ? decoded : {};
-    } catch (_) {
-      return {};
+  Map<String, dynamic> _decodeObject(http.Response response) {
+    final data = ApiClient.decodeResponse(response);
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return ApiClient.requireObject(data);
     }
+    return data is Map<String, dynamic> ? data : const {};
   }
 
   ApiError _parseApiError(int statusCode, Map<String, dynamic> json) {
-    if (json['error'] is Map<String, dynamic>) {
+    if (json['error'] is Map<String, dynamic> || json['detail'] is List) {
       return ApiError.fromJson(statusCode, json);
     }
     final detail = json['detail'];

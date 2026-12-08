@@ -68,7 +68,7 @@ class _VendorReviewsScreenState extends State<VendorReviewsScreen> {
 
   Future<void> _handleUnauthorized() async {
     try {
-      await _storageService.clear();
+      if (!await _storageService.clearIfTokenMatches(_accessToken)) return;
     } on SecureStorageException catch (_) {}
     VendorDemoService.instance.signOutVendor();
     if (!mounted) return;

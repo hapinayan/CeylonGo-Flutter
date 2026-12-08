@@ -10,8 +10,9 @@ import '../widgets/booking_payment_sheet.dart';
 /// Academic MVP Traveler My Bookings Screen (GET /api/v1/bookings/my).
 class MyBookingsScreen extends StatefulWidget {
   final BookingPaymentService? service;
+  final String? initialCategory;
 
-  const MyBookingsScreen({super.key, this.service});
+  const MyBookingsScreen({super.key, this.service, this.initialCategory});
 
   @override
   State<MyBookingsScreen> createState() => _MyBookingsScreenState();
@@ -23,14 +24,16 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
   bool _isLoading = true;
   String? _error;
   List<BookingRecord> _bookings = [];
-  String? _selectedCategory; // null = All, 'homestay', 'activity', 'tour_guide', 'rental'
+  String? _selectedCategory;
+  int _loadVersion = 0;
   int? _busyBookingId;
+  bool _openingBookingDetail = false;
 
   static const _categories = <(String?, String)>[
     (null, 'All'),
     ('homestay', 'Homestays'),
-    ('activity', 'Activities'),
-    ('tour_guide', 'Guides'),
+    ('adventure', 'Activities'),
+    ('guide', 'Guides'),
     ('rental', 'Rentals'),
   ];
 
@@ -38,29 +41,40 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
   void initState() {
     super.initState();
     _service = widget.service ?? BookingPaymentService();
+    _selectedCategory = widget.initialCategory;
     _loadBookings();
   }
 
   Future<void> _loadBookings() async {
+    final version = ++_loadVersion;
+    final category = _selectedCategory;
     setState(() {
       _isLoading = true;
       _error = null;
     });
     try {
-      final list = await _service.getMyBookings(category: _selectedCategory);
-      if (!mounted) return;
+      final list = category == 'rental'
+          ? (await Future.wait([
+              _service.getMyBookings(category: 'bike'),
+              _service.getMyBookings(category: 'bicycle'),
+            ])).expand((items) => items).toList()
+          : await _service.getMyBookings(category: category);
+      if (category == 'rental') {
+        list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      }
+      if (!mounted || version != _loadVersion) return;
       setState(() {
         _bookings = list;
         _isLoading = false;
       });
     } on ApiError catch (e) {
-      if (!mounted) return;
+      if (!mounted || version != _loadVersion) return;
       setState(() {
         _isLoading = false;
         _error = e.message;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || version != _loadVersion) return;
       setState(() {
         _isLoading = false;
         _error = 'Unable to load bookings. Please try again.';
@@ -69,10 +83,21 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
   }
 
   Future<void> _openBookingDetail(BookingRecord item) async {
+    if (_openingBookingDetail) return;
+    _openingBookingDetail = true;
     BookingRecord full = item;
     try {
       full = await _service.getBookingDetails(item.id);
-    } catch (_) {}
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: const Text('Unable to load booking details.'),
+        action: SnackBarAction(label: 'Retry', onPressed: () => _openBookingDetail(item)),
+      ));
+      return;
+    } finally {
+      _openingBookingDetail = false;
+    }
 
     if (!mounted) return;
 
@@ -86,9 +111,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
       builder: (ctx) {
         final payment = full.latestPayment;
         final canPay =
-            full.status != 'cancelled' &&
-            full.status != 'rejected' &&
-            full.status != 'completed' &&
+            full.status == 'pending' &&
             !full.hasAcceptedPaymentMethod;
         final canCancel = full.status == 'pending' || full.status == 'confirmed';
 
@@ -165,6 +188,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
                       MaterialPageRoute(
                         builder: (_) => BookingPaymentScreen(
                           booking: full,
+                          fromHistory: true,
                           serviceTitle:
                               full.bookingReference ?? 'Booking #${full.id}',
                           summarySubtitle:
@@ -173,7 +197,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
                         ),
                       ),
                     );
-                    _loadBookings();
+                    if (mounted) _loadBookings();
                   },
                   icon: const Icon(Icons.payment_outlined, size: 18),
                   label: Text(
@@ -237,7 +261,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
         ],
       ),
     );
-    if (confirm != true) return;
+    if (!mounted || confirm != true) return;
 
     setState(() => _busyBookingId = booking.id);
     try {
@@ -298,7 +322,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
                       selected: selected,
                       onSelected: (_) {
                         setState(() => _selectedCategory = cat.$1);
-                        _loadBookings();
+                        if (mounted) _loadBookings();
                       },
                     ),
                   );
@@ -438,7 +462,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
                                               const Spacer(),
                                               Text(
                                                 payment?.readableLabel ??
-                                                    'Payment pending',
+                                                    'View booking details',
                                                 style: TextStyle(
                                                   fontSize: 12,
                                                   fontWeight: FontWeight.w600,

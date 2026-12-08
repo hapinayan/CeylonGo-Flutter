@@ -1,3 +1,4 @@
+import '../../../core/constants/api_constants.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
@@ -884,6 +885,7 @@ class _ProviderOnboardingScreenState extends State<ProviderOnboardingScreen> {
                 isDense: true,
               ),
               items: BackendProviderType.values
+                  .where((type) => !ApiConstants.academicMvp || type != BackendProviderType.ecoTourism || type == _providerType)
                   .map(
                     (t) => DropdownMenuItem(
                       value: t,

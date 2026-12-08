@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/services/api_client.dart';
+import '../../../core/services/secure_storage_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../auth/models/api_error.dart';
 import '../../categories/models/discovery_models.dart';
+import '../../vendor/screens/vendor_real_listing_form_screen.dart';
 import '../models/provider_models.dart';
 import '../services/provider_service.dart';
 
@@ -10,11 +13,13 @@ import '../services/provider_service.dart';
 class ProviderListingsScreen extends StatefulWidget {
   final ProviderService? providerService;
   final bool focusAvailability;
+  final SecureStorageService? storageService;
 
   const ProviderListingsScreen({
     super.key,
     this.providerService,
     this.focusAvailability = false,
+    this.storageService,
   });
 
   @override
@@ -23,6 +28,7 @@ class ProviderListingsScreen extends StatefulWidget {
 
 class _ProviderListingsScreenState extends State<ProviderListingsScreen> {
   late final ProviderService _service;
+  late final SecureStorageService _storage;
   bool _loading = true;
   String? _error;
   List<ProviderListingModel> _listings = [];
@@ -30,7 +36,11 @@ class _ProviderListingsScreenState extends State<ProviderListingsScreen> {
   @override
   void initState() {
     super.initState();
-    _service = widget.providerService ?? ProviderService();
+    _storage = widget.storageService ?? SecureStorageService();
+    _service = widget.providerService ?? ProviderService(
+      apiClient: ApiClient(storageService: _storage),
+      storageService: _storage,
+    );
     _load();
   }
 
@@ -83,9 +93,10 @@ class _ProviderListingsScreenState extends State<ProviderListingsScreen> {
                   decoration: const InputDecoration(labelText: 'Category'),
                   items: const [
                     DropdownMenuItem(value: 'homestay', child: Text('Homestay')),
-                    DropdownMenuItem(value: 'activity', child: Text('Activity')),
-                    DropdownMenuItem(value: 'tour_guide', child: Text('Tour Guide')),
-                    DropdownMenuItem(value: 'rental', child: Text('Rental Vehicle')),
+                    DropdownMenuItem(value: 'adventure', child: Text('Activity')),
+                    DropdownMenuItem(value: 'guide', child: Text('Tour Guide')),
+                    DropdownMenuItem(value: 'bike', child: Text('Motorbike')),
+                    DropdownMenuItem(value: 'bicycle', child: Text('Bicycle')),
                     DropdownMenuItem(value: 'artisan', child: Text('Artisan')),
                   ],
                   onChanged: (v) =>
@@ -160,6 +171,38 @@ class _ProviderListingsScreenState extends State<ProviderListingsScreen> {
     }
   }
 
+  Future<void> _editDraft(ProviderListingModel listing) async {
+    try {
+      final token = await _storage.getToken();
+      if (token == null || token.isEmpty) {
+        throw ApiError.generic(401, 'Sign in again to edit this draft.');
+      }
+      final draft = await _service.getListingDraft(listing.id);
+      if (!mounted) return;
+      await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => VendorRealListingFormScreen(
+          providerType: draft.category,
+          accessToken: token,
+          existing: draft,
+          storageService: _storage,
+        ),
+      ));
+      if (mounted) await _load();
+    } on ApiError catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error.message)),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not open the draft. Try again.')),
+        );
+      }
+    }
+  }
+
   Future<void> _submitForReview(ProviderListingModel listing) async {
     try {
       await _service.submitListingForReview(listing.id);
@@ -205,9 +248,10 @@ class _ProviderListingsScreenState extends State<ProviderListingsScreen> {
     final unitCtrl = TextEditingController(
       text: listing.category == 'homestay' ? 'Deluxe Room 1' : 'Slot Unit',
     );
-    int? selectedUnitId = listing.units.isNotEmpty
-        ? listing.units.first.id
-        : (listing.rooms.isNotEmpty ? listing.rooms.first.id : null);
+    final inventory = [...(listing.rooms.isNotEmpty ? listing.rooms : listing.units)]
+        .where((unit) => unit.isActive).toList();
+    int? selectedUnitId = inventory.firstOrNull?.id;
+    bool savingSlot = false;
     DateTime slotDate = DateTime.now().add(const Duration(days: 2));
 
     await showModalBottomSheet(
@@ -233,7 +277,7 @@ class _ProviderListingsScreenState extends State<ProviderListingsScreen> {
                 ),
               ),
               const SizedBox(height: 12),
-              Row(
+              if (const {'homestay', 'guide', 'bike', 'bicycle'}.contains(listing.category)) Row(
                 children: [
                   Expanded(
                     child: TextField(
@@ -241,7 +285,7 @@ class _ProviderListingsScreenState extends State<ProviderListingsScreen> {
                       decoration: InputDecoration(
                         labelText: listing.category == 'homestay'
                             ? 'Add Room Label'
-                            : 'Add Unit Label',
+                            : listing.category == 'guide' ? 'Add Package Title' : 'Add Unit Label',
                       ),
                     ),
                   ),
@@ -249,6 +293,19 @@ class _ProviderListingsScreenState extends State<ProviderListingsScreen> {
                   ElevatedButton(
                     onPressed: () async {
                       if (unitCtrl.text.trim().isEmpty) return;
+                      if (listing.category == 'guide' &&
+                          (unitCtrl.text.trim().length < 3 ||
+                           (double.tryParse(listing.price) ?? 0) <= 0)) {
+                        ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(
+                          content: Text('Enter a package title of at least 3 characters and set a positive listing price.'),
+                        ));
+                        return;
+                      }
+                      Map<String, String>? packageFields;
+                      if (listing.category == 'guide') {
+                        packageFields = await _guidePackageFields(ctx);
+                        if (!ctx.mounted || packageFields == null) return;
+                      }
                       try {
                         final unit = listing.category == 'homestay'
                             ? await _service.addRoom(
@@ -256,12 +313,24 @@ class _ProviderListingsScreenState extends State<ProviderListingsScreen> {
                                 label: unitCtrl.text,
                                 nightlyPrice: listing.price,
                               )
+                            : listing.category == 'guide'
+                            ? await _service.addGuidePackage(
+                                listing.id,
+                                title: unitCtrl.text,
+                                description: packageFields!['description']!,
+                                durationHours: packageFields['hours']!,
+                                meetingPoint: packageFields['meeting']!,
+                                price: listing.price,
+                              )
                             : await _service.addInventoryUnit(
                                 listing.id,
                                 label: unitCtrl.text,
                               );
-                        selectedUnitId = unit.id;
                         if (ctx.mounted) {
+                          setSheetState(() {
+                            inventory.add(unit);
+                            selectedUnitId = unit.id;
+                          });
                           ScaffoldMessenger.of(ctx).showSnackBar(
                             SnackBar(content: Text('Added ${unit.label}')),
                           );
@@ -279,32 +348,71 @@ class _ProviderListingsScreenState extends State<ProviderListingsScreen> {
                 ],
               ),
               const SizedBox(height: 14),
+              if (inventory.isNotEmpty)
+                DropdownButtonFormField<int>(
+                  initialValue: selectedUnitId,
+                  decoration: const InputDecoration(labelText: 'Inventory to schedule'),
+                  items: [
+                    for (final unit in inventory)
+                      DropdownMenuItem(value: unit.id, child: Text(unit.label)),
+                  ],
+                  onChanged: savingSlot ? null : (id) => setSheetState(() => selectedUnitId = id),
+                ),
               if (selectedUnitId != null)
                 OutlinedButton.icon(
-                  onPressed: () async {
+                  onPressed: savingSlot ? null : () async {
+                    final unit = inventory.firstWhere((item) => item.id == selectedUnitId);
                     final picked = await showDatePicker(
                       context: ctx,
                       initialDate: slotDate,
-                      firstDate: DateTime.now(),
+                      firstDate: DateUtils.dateOnly(DateTime.now()),
                       lastDate: DateTime.now().add(const Duration(days: 365)),
                     );
-                    if (picked == null) return;
-                    final starts = DateTime(picked.year, picked.month, picked.day, 9);
-                    final ends = starts.add(const Duration(hours: 3));
+                    if (!ctx.mounted || picked == null) return;
+                    final start = await showTimePicker(
+                      context: ctx, initialTime: const TimeOfDay(hour: 9, minute: 0),
+                      helpText: 'Start time in Sri Lanka',
+                    );
+                    if (!ctx.mounted || start == null) return;
+                    final starts = DateTime.utc(picked.year, picked.month, picked.day, start.hour, start.minute)
+                        .subtract(const Duration(hours: 5, minutes: 30));
+                    setSheetState(() => savingSlot = true);
                     try {
+                      DateTime ends;
+                      if (listing.category == 'guide') {
+                        ends = starts.add(await _service.guidePackageDuration(listing.id, unit.id));
+                      } else {
+                        final endDate = await showDatePicker(
+                          context: ctx, initialDate: picked, firstDate: picked,
+                          lastDate: DateTime.now().add(const Duration(days: 365)),
+                          helpText: 'End date in Sri Lanka',
+                        );
+                        if (!ctx.mounted || endDate == null) return;
+                        final endTime = await showTimePicker(
+                          context: ctx, initialTime: start, helpText: 'End time in Sri Lanka',
+                        );
+                        if (!ctx.mounted || endTime == null) return;
+                        ends = DateTime.utc(endDate.year, endDate.month, endDate.day, endTime.hour, endTime.minute)
+                            .subtract(const Duration(hours: 5, minutes: 30));
+                      }
+                      if (!ctx.mounted) return;
+                      if (!ends.isAfter(starts) || !starts.isAfter(DateTime.now())) {
+                        throw ApiError.generic(422, 'Choose future dates with an end after the start.');
+                      }
                       final created = await _service.createAvailabilitySlot(
                         listing.id,
-                        unitId: selectedUnitId!,
+                        unitId: unit.id,
                         startsAt: starts,
                         endsAt: ends,
-                        capacity: 4,
+                        capacity: unit.capacity,
                       );
-                      setSheetState(() => slots = [...slots, created]);
+                      if (ctx.mounted) setSheetState(() => slots = [...slots, created]);
                     } on ApiError catch (e) {
                       if (ctx.mounted) {
-                        ScaffoldMessenger.of(ctx)
-                            .showSnackBar(SnackBar(content: Text(e.message)));
+                        ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(e.message)));
                       }
+                    } finally {
+                      if (ctx.mounted) setSheetState(() => savingSlot = false);
                     }
                   },
                   icon: const Icon(Icons.add_alarm_outlined, size: 18),
@@ -331,6 +439,54 @@ class _ProviderListingsScreenState extends State<ProviderListingsScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Future<Map<String, String>?> _guidePackageFields(BuildContext context) {
+    final fields = <String, String>{};
+    final form = GlobalKey<FormState>();
+    return showDialog<Map<String, String>>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Guide package details'),
+        content: Form(
+          key: form,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final (key, label, minlength) in const [
+                  ('description', 'Description', 10),
+                  ('hours', 'Duration (hours)', 1),
+                  ('meeting', 'Meeting point', 3),
+                ])
+                  TextFormField(
+                    decoration: InputDecoration(labelText: label),
+                    onChanged: (value) => fields[key] = value.trim(),
+                    validator: (value) {
+                      final text = value?.trim() ?? '';
+                      if (key == 'hours' && (double.tryParse(text) ?? 0) <= 0) return 'Enter a positive duration';
+                      if (key == 'hours' &&
+                          !RegExp(r'^\d{1,3}(?:\.\d{1,2})?$').hasMatch(text)) {
+                        return 'Enter a duration in hours';
+                      }
+                      return text.length >= minlength ? null : 'Enter $label';
+                    },
+                  ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () {
+              if (form.currentState!.validate()) Navigator.pop(dialogContext, fields);
+            },
+            child: const Text('Add package'),
+          ),
+        ],
       ),
     );
   }
@@ -461,7 +617,14 @@ class _ProviderListingsScreenState extends State<ProviderListingsScreen> {
                                     spacing: 8,
                                     runSpacing: 6,
                                     children: [
-                                      OutlinedButton.icon(
+                                      if (const {'draft', 'rejected', 'more_evidence_required'}
+                                          .contains(item.verificationStatus))
+                                        OutlinedButton(
+                                          onPressed: () => _editDraft(item),
+                                          child: const Text('Edit Draft'),
+                                        ),
+                                      if (item.category != 'artisan')
+                                        OutlinedButton.icon(
                                         onPressed: () =>
                                             _manageAvailabilitySheet(item),
                                         icon: const Icon(
@@ -471,7 +634,7 @@ class _ProviderListingsScreenState extends State<ProviderListingsScreen> {
                                         label: const Text('Units & Availability'),
                                       ),
                                       if (item.verificationStatus == 'draft' ||
-                                          item.verificationStatus == 'rejected')
+                                          item.verificationStatus == 'rejected' || item.verificationStatus == 'more_evidence_required')
                                         ElevatedButton(
                                           onPressed: () => _submitForReview(item),
                                           child: const Text('Submit for Review'),

@@ -1,3 +1,4 @@
+import '../../../core/services/api_client.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -20,6 +21,8 @@ import '../models/homestay_models.dart';
 /// - `GET /api/v1/bookings/me` (authenticated Traveler)
 /// - `POST /api/v1/bookings/{booking_id}/cancel` (authenticated Traveler)
 class HomestayApiService {
+  ApiClient get discoveryClient => ApiClient(client: _client, storageService: _storageService, timeoutDuration: timeoutDuration);
+
   final http.Client _client;
   final SecureStorageService _storageService;
   final Duration timeoutDuration;
@@ -41,19 +44,22 @@ class HomestayApiService {
     int? guests,
     String? name,
     String? sortBy,
+    int? beforeId,
   }) async {
+    final destination = [location]
+        .whereType<String>()
+        .map((value) => value.trim())
+        .firstWhere((value) => value.isNotEmpty, orElse: () => '');
     final params = <String, String>{
-      'page': page.toString(),
-      'page_size': pageSize.toString(),
-      if (location != null && location.trim().isNotEmpty)
-        'location': location.trim(),
-      if (district != null && district.trim().isNotEmpty)
-        'district': district.trim(),
+      'limit': pageSize.toString(),
+      if (beforeId != null) 'before_id': beforeId.toString(),
+      if (destination.isNotEmpty) 'destination': destination,
+      if (name != null && name.trim().isNotEmpty) 'name': name.trim(),
+      if (district != null && district.trim().isNotEmpty) 'district': district.trim(),
+      if (sortBy != null && sortBy != 'newest') 'sort_by': sortBy,
       if (minPrice != null) 'min_price': minPrice.toString(),
       if (maxPrice != null) 'max_price': maxPrice.toString(),
       if (guests != null && guests > 0) 'guests': guests.toString(),
-      if (name != null && name.trim().isNotEmpty) 'name': name.trim(),
-      if (sortBy != null && sortBy.trim().isNotEmpty) 'sort_by': sortBy.trim(),
     };
 
     final uri = Uri.parse(ApiConstants.homestaysEndpoint)
@@ -322,7 +328,7 @@ class HomestayApiService {
   }) async {
     try {
       final response = await requestFn();
-      final decoded = _decodeBody(response.body);
+      final decoded = _decodeBody(utf8.decode(response.bodyBytes));
       if (expectedStatuses.contains(response.statusCode)) {
         return decoded;
       }

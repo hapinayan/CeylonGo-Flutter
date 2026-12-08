@@ -1,5 +1,5 @@
+import '../../../core/services/api_client.dart';
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
@@ -205,7 +205,7 @@ class MapApiService {
           .get(uri, headers: const {'Accept': 'application/json'})
           .timeout(timeoutDuration);
 
-      final decoded = _decodeJson(response.body);
+      final decoded = ApiClient.decodeResponse(response, invalidResponse: _invalidResponseError);
       if (response.statusCode == 200) {
         if (decoded == null) {
           throw _invalidResponseError();
@@ -226,15 +226,6 @@ class MapApiService {
       throw ApiError.timeout();
     } on http.ClientException {
       throw ApiError.network();
-    }
-  }
-
-  dynamic _decodeJson(String body) {
-    if (body.trim().isEmpty) return null;
-    try {
-      return jsonDecode(body);
-    } catch (_) {
-      return null;
     }
   }
 

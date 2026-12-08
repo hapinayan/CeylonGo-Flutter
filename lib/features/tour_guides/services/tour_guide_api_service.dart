@@ -1,3 +1,4 @@
+import '../../../core/services/api_client.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -20,6 +21,8 @@ import '../models/tour_guide_models.dart';
 /// - `GET /api/v1/tour-guide-bookings/me` (authenticated Traveler)
 /// - `POST /api/v1/tour-guide-bookings/{booking_id}/cancel` (authenticated Traveler)
 class TourGuideApiService {
+  ApiClient get discoveryClient => ApiClient(client: _client, storageService: _storageService, timeoutDuration: timeoutDuration);
+
   final http.Client _client;
   final SecureStorageService _storageService;
   final Duration timeoutDuration;
@@ -40,19 +43,15 @@ class TourGuideApiService {
     String? category,
     String sortBy = 'recommended',
     bool availableOnly = false,
+    int? offset,
   }) async {
+    final search = q?.trim() ?? '';
+    final destination = search.isEmpty ? district?.trim() : search;
     final params = <String, String>{
-      'page': page.toString(),
-      'page_size': pageSize.toString(),
-      'sort_by': sortBy,
-      if (q != null && q.trim().isNotEmpty) 'q': q.trim(),
-      if (district != null && district.trim().isNotEmpty)
-        'district': district.trim(),
-      if (language != null && language.trim().isNotEmpty)
-        'language': language.trim(),
-      if (category != null && category.trim().isNotEmpty)
-        'category': category.trim(),
-      if (availableOnly) 'available_only': 'true',
+      'limit': pageSize.toString(),
+      'offset': (offset ?? (page - 1) * pageSize).toString(),
+      if (destination != null && destination.isNotEmpty)
+        'destination': destination,
     };
 
     final uri = Uri.parse(ApiConstants.tourGuidesEndpoint).replace(
@@ -304,7 +303,7 @@ class TourGuideApiService {
   }) async {
     try {
       final response = await requestFn();
-      final decoded = _decodeBody(response.body);
+      final decoded = _decodeBody(utf8.decode(response.bodyBytes));
       if (expectedStatuses.contains(response.statusCode)) {
         return decoded;
       }

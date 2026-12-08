@@ -351,6 +351,22 @@ void main() {
       expect(storage.token, isNull);
     });
 
+    testWidgets('Profile never restores a cached traveler without a token', (tester) async {
+      final storage = _InMemoryStorage()
+        ..user = const UserModel(
+          id: '10', fullName: 'Private cached profile',
+          email: 'cached@example.test', role: 'traveler',
+        );
+      final auth = _StubAuthService();
+      await tester.pumpWidget(MaterialApp(home: ProfileScreen(
+        authService: auth, storageService: storage,
+      )));
+      await tester.pumpAndSettle();
+      expect(auth.getMeCalls, 0);
+      expect(find.text('Private cached profile'), findsNothing);
+      expect(find.byKey(const Key('profile_logout_btn')), findsNothing);
+    });
+
     testWidgets(
         'Traveler logout from ProfileScreen clears session and returns to RoleSelectionScreen',
         (WidgetTester tester) async {

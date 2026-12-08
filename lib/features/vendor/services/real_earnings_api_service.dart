@@ -1,3 +1,4 @@
+import '../../../core/services/api_client.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -67,7 +68,7 @@ class RealEarningsApiService {
             }),
           )
           .timeout(timeoutDuration);
-      final data = _decodeJsonMap(response.body) ?? const <String, dynamic>{};
+      final data = _decodeObject(response) ?? const <String, dynamic>{};
       if (response.statusCode != 200) {
         throw _parseApiError(response.statusCode, data);
       }
@@ -86,7 +87,7 @@ class RealEarningsApiService {
       final response = await _client
           .get(uri, headers: ApiConstants.authHeaders(accessToken.trim()))
           .timeout(timeoutDuration);
-      final decoded = _decodeJsonMap(response.body);
+      final decoded = _decodeObject(response);
       if (response.statusCode == 200) {
         if (decoded == null) throw _invalidResponseError();
         return decoded;
@@ -114,16 +115,9 @@ class RealEarningsApiService {
     }
   }
 
-  Map<String, dynamic>? _decodeJsonMap(String body) {
-    if (body.trim().isEmpty) return null;
-    try {
-      final decoded = jsonDecode(body);
-      if (decoded is Map<String, dynamic>) return decoded;
-      if (decoded is Map) return Map<String, dynamic>.from(decoded);
-      return null;
-    } catch (_) {
-      return null;
-    }
+  Map<String, dynamic>? _decodeObject(http.Response response) {
+    final data = ApiClient.decodeResponse(response, invalidResponse: _invalidResponseError);
+    return data is Map<String, dynamic> ? data : null;
   }
 
   ApiError _invalidResponseError() {
@@ -135,7 +129,7 @@ class RealEarningsApiService {
   }
 
   ApiError _parseApiError(int statusCode, Map<String, dynamic> json) {
-    if (json['error'] is Map<String, dynamic>) {
+    if (json['error'] is Map<String, dynamic> || json['detail'] is List) {
       return ApiError.fromJson(statusCode, json);
     }
     final detail = json['detail'];

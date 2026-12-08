@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import '../../../core/constants/api_constants.dart';
 
 import '../../../core/services/secure_storage_service.dart';
 import '../../../core/theme/app_theme.dart';
@@ -58,7 +59,7 @@ class _VendorRealListingFormScreenState
   final _priceCtrl = TextEditingController();
 
   // Activity-specific
-  String _activityCategory = 'cultural';
+  String _activityCategory = 'cultural-village';
   String _pricingType = 'per_person';
   final _meetingPointCtrl = TextEditingController();
   final _durationCtrl = TextEditingController(text: '120');
@@ -66,6 +67,24 @@ class _VendorRealListingFormScreenState
 
   // Rental-specific
   String _vehicleType = 'bike';
+  String? _rentalSubtype;
+  String? _propertyType;
+  static const _reviewFields = {
+    'latitude': ('Latitude', 11),
+    'longitude': ('Longitude', 12),
+    'province': ('Province', 80),
+    'address': ('Property address', 300),
+    'house_rules': ('House rules', 1500),
+    'check_in_time': ('Check-in time (HH:mm)', 5),
+    'check_out_time': ('Check-out time (HH:mm)', 5),
+    'contact': ('Property contact', 120),
+    'safety_instructions': ('Activity safety instructions', 2000),
+    'notes': ('Review evidence explanation', 2500),
+  };
+  final _reviewControllers = {
+    for (final key in _reviewFields.keys) key: TextEditingController(),
+  };
+  final _pickupNameCtrl = TextEditingController();
   String _vehicleStatus = 'available';
   final _seatsCtrl = TextEditingController(text: '2');
   final _licensePlateCtrl = TextEditingController();
@@ -95,10 +114,8 @@ class _VendorRealListingFormScreenState
   VendorListingPhoto? _pendingPreviewPhoto;
 
   static const List<String> _activityCategories = [
-    'cultural',
-    'adventure',
-    'local',
-    'community',
+    'hiking-trekking', 'wildlife-safari', 'water-activities', 'adventure-sports',
+    'cycling', 'cultural-village', 'food-cooking', 'nature-eco',
   ];
 
   static const List<String> _craftCategories = [
@@ -120,9 +137,9 @@ class _VendorRealListingFormScreenState
   bool get _isRental => _category == 'rental' || _category == 'vehicle_rental';
 
   bool get _isActivityEditable {
-    if (_category != 'activity' || !_isEdit) return true;
+    if (!_isEdit) return true;
     final st = _savedListing!.status.toLowerCase();
-    return st == 'draft' || st == 'rejected';
+    return const {'draft', 'rejected', 'more_evidence_required'}.contains(st);
   }
 
   @override
@@ -131,10 +148,10 @@ class _VendorRealListingFormScreenState
     _apiService = widget.providerService ?? ProviderApiService();
     _storageService = widget.storageService ?? SecureStorageService();
     _photoPicker = widget.photoPicker ?? ImagePickerVendorPhotoPicker();
-    _category = widget.providerType.trim().toLowerCase();
+    _category = (widget.existing?.category ?? widget.providerType).trim().toLowerCase();
     _savedListing = widget.existing;
     _populateFromExisting();
-    if (_isEdit && _category != 'activity') {
+    if (_isEdit) {
       _loadImages();
     }
   }
@@ -142,7 +159,25 @@ class _VendorRealListingFormScreenState
   void _populateFromExisting() {
     final item = widget.existing;
     if (item == null) return;
-    final raw = item.rawJson;
+    final listing = item.rawJson;
+    final details = listing['details'];
+    final categoryDetails = details is Map ? details[listing['category']] ??
+        details[listing['category'] == 'adventure' ? 'activity' :
+            const {'bike', 'bicycle'}.contains(listing['category']) ? 'rental' : listing['category']] : null;
+    final raw = <String, dynamic>{
+      ...listing,
+      if (details is Map<String, dynamic>) ...details,
+      if (categoryDetails is Map<String, dynamic>) ...categoryDetails,
+    };
+
+    final homestayMetadata = raw['homestay_metadata'];
+    _propertyType = homestayMetadata is Map
+        ? homestayMetadata['property_type'] as String? : null;
+    for (final entry in _reviewControllers.entries) {
+      final value = raw[entry.key]?.toString() ?? '';
+      entry.value.text = entry.key.endsWith('_time') && value.length > 5
+          ? value.substring(0, 5) : value;
+    }
 
     _titleCtrl.text = (raw['title'] ?? raw['vehicle_name'] ?? item.title)
         .toString();
@@ -150,14 +185,14 @@ class _VendorRealListingFormScreenState
         (raw['description'] ?? raw['bio'] ?? item.description ?? '').toString();
     _districtCtrl.text = (raw['district'] ?? raw['base_district'] ?? '')
         .toString();
-    _cityCtrl.text = (raw['city'] ?? raw['base_city'] ?? '').toString();
+    _cityCtrl.text = (raw['locality'] ?? raw['city'] ?? raw['base_city'] ?? '').toString();
 
     if (item.price != null) {
-      _priceCtrl.text = item.price!.toStringAsFixed(0);
+      _priceCtrl.text = (listing['price'] ?? item.price).toString();
     }
 
     if (_category == 'activity') {
-      final cat = raw['category']?.toString();
+      final cat = (categoryDetails is Map ? categoryDetails['category'] : raw['category'])?.toString();
       if (cat != null && _activityCategories.contains(cat)) {
         _activityCategory = cat;
       }
@@ -169,12 +204,20 @@ class _VendorRealListingFormScreenState
       if (raw['duration_minutes'] != null) {
         _durationCtrl.text = raw['duration_minutes'].toString();
       }
+      if (raw['max_participants'] != null) {
+        _maxGroupCtrl.text = raw['max_participants'].toString();
+      }
       if (raw['minimum_age'] != null) {
         _minAgeCtrl.text = raw['minimum_age'].toString();
       }
     } else if (_isRental) {
-      final vt = raw['vehicle_type']?.toString();
-      if (vt == 'bike' || vt == 'bicycle' || vt == 'tuk_tuk') {
+      final rental = categoryDetails ?? raw['rental'];
+      if (rental is Map) {
+        _rentalSubtype = rental['subtype']?.toString();
+        _pickupNameCtrl.text = rental['pickup_name']?.toString() ?? '';
+      }
+      final vt = (listing['category'] ?? raw['vehicle_type'])?.toString();
+      if (vt == 'bike' || vt == 'bicycle' || (!ApiConstants.academicMvp && vt == 'tuk_tuk')) {
         _vehicleType = vt!;
       }
       final st = raw['status']?.toString();
@@ -224,6 +267,7 @@ class _VendorRealListingFormScreenState
     _durationCtrl.dispose();
     _minAgeCtrl.dispose();
     _seatsCtrl.dispose();
+    _pickupNameCtrl.dispose();
     _licensePlateCtrl.dispose();
     _addressCtrl.dispose();
     _phoneCtrl.dispose();
@@ -232,12 +276,15 @@ class _VendorRealListingFormScreenState
     _specialtiesCtrl.dispose();
     _licenseNumberCtrl.dispose();
     _maxGroupCtrl.dispose();
+    for (final controller in _reviewControllers.values) {
+      controller.dispose();
+    }
     super.dispose();
   }
 
   Future<void> _handleUnauthorized() async {
     try {
-      await _storageService.clear();
+      if (!await _storageService.clearIfTokenMatches(widget.accessToken)) return;
     } on SecureStorageException catch (_) {}
     VendorDemoService.instance.signOutVendor();
     if (!mounted) return;
@@ -306,17 +353,90 @@ class _VendorRealListingFormScreenState
           message: 'Choose a supported listing category.',
         );
       }
-      final result = await _apiService.saveListing(widget.accessToken, {
+      final original = widget.existing?.rawJson;
+      final rawDetails = original?['details'];
+      final originalHomestayMetadata = original?['homestay_metadata'];
+      String field(String name) => _reviewControllers[name]!.text.trim();
+      const homestayFields = [
+        'province', 'address', 'house_rules', 'check_in_time', 'check_out_time', 'contact',
+      ];
+      Map<String, dynamic> existingDetails(String key) {
+        final value = rawDetails is Map ? rawDetails[key] : null;
+        return value is Map<String, dynamic> ? value : const {};
+      }
+      final metadata = <String, dynamic>{
+        if (category == 'homestay') ...{
+          for (final key in homestayFields)
+            if (field(key).isNotEmpty) key: field(key),
+          if (_propertyType != null)
+            'metadata': {
+              if (originalHomestayMetadata is Map<String, dynamic>) ...originalHomestayMetadata,
+              'property_type': _propertyType,
+            },
+        },
+        if (category == 'adventure')
+          'activity': {
+            ...existingDetails('activity'),
+            'category': _activityCategory,
+            'meeting_point': _meetingPointCtrl.text.trim(),
+            'duration_minutes': int.tryParse(_durationCtrl.text.trim()),
+            'minimum_age': int.tryParse(_minAgeCtrl.text.trim()),
+            if (field('safety_instructions').isNotEmpty)
+              'safety_instructions': field('safety_instructions'),
+            'max_participants': int.tryParse(_maxGroupCtrl.text.trim()),
+          },
+        if (category == 'bike' || category == 'bicycle')
+          'rental': {
+            ...existingDetails('rental'),
+            'subtype': _rentalSubtype,
+            'pickup_name': _pickupNameCtrl.text.trim(),
+            if (category == 'bike') 'seating_capacity': int.tryParse(_seatsCtrl.text.trim()),
+          },
+        if (category == 'artisan')
+          'artisan': {
+            ...existingDetails('artisan'),
+            'craft_category': _craftCategory,
+            if (_phoneCtrl.text.trim().isNotEmpty) 'phone': _phoneCtrl.text.trim(),
+            if (_openingHoursCtrl.text.trim().isNotEmpty)
+              'opening_hours': _openingHoursCtrl.text.trim(),
+          },
+        if (category == 'guide')
+          'guide': {
+            ...existingDetails('guide'),
+            'years_of_experience': int.tryParse(_experienceCtrl.text.trim()) ?? 0,
+          },
+      };
+      final wasCreate = !_isEdit;
+      var result = await _apiService.saveListing(widget.accessToken, {
         'category': category,
         'title': _titleCtrl.text.trim(),
         'description': _descriptionCtrl.text.trim(),
         'district': _districtCtrl.text.trim(),
         'locality': _cityCtrl.text.trim(),
+        if (field('latitude').isNotEmpty) 'latitude': field('latitude'),
+        if (field('longitude').isNotEmpty) 'longitude': field('longitude'),
         if (double.tryParse(_priceCtrl.text.trim()) != null)
           'price': _priceCtrl.text.trim(),
       }, listingId: _savedListing?.id);
       if (!mounted) return;
-      final wasCreate = !_isEdit;
+      if (metadata.isNotEmpty) {
+        // Preserve the draft ID if the metadata save fails so retry updates it.
+        _savedListing = result;
+        _didMutate = true;
+        result = await _apiService.saveListing(widget.accessToken, metadata, listingId: result.id);
+        if (!mounted) return;
+      }
+      final notes = field('notes');
+      final originalNotes = rawDetails is Map ? rawDetails['notes'] as String? : null;
+      if (category != 'homestay' && notes != (originalNotes ?? '')) {
+        _savedListing = result;
+        _didMutate = true;
+        final links = rawDetails is Map ? rawDetails['links'] : null;
+        result = await _apiService.saveListingEvidence(
+          widget.accessToken, result.id, notes: notes, links: links is List ? links : [],
+        );
+        if (!mounted) return;
+      }
       setState(() {
         _isSaving = false;
         _savedListing = result;
@@ -325,9 +445,7 @@ class _VendorRealListingFormScreenState
             ? 'Listing created on server.'
             : 'Listing updated on server.';
       });
-      if (_category != 'activity') {
-        await _loadImages();
-      }
+      await _loadImages();
     } on ApiError catch (e) {
       if (!mounted) return;
       if (e.statusCode == 401) {
@@ -554,6 +672,7 @@ class _VendorRealListingFormScreenState
                       ),
                     ),
                   ..._buildCategoryFields(),
+                  if (ApiConstants.academicMvp) ..._buildReviewFields(),
                   const SizedBox(height: 16),
                   SizedBox(
                     height: 46,
@@ -578,9 +697,8 @@ class _VendorRealListingFormScreenState
                           : Text(_isEdit ? 'Save Changes' : 'Create Listing'),
                     ),
                   ),
-                  if (_category == 'activity' &&
-                      _isEdit &&
-                      _savedListing!.status.toLowerCase() == 'draft') ...[
+                  if (_isEdit && const {'draft', 'rejected', 'more_evidence_required'}
+                      .contains(_savedListing!.status.toLowerCase())) ...[
                     const SizedBox(height: 10),
                     OutlinedButton(
                       key: const Key('submit_activity_review_btn'),
@@ -605,6 +723,59 @@ class _VendorRealListingFormScreenState
         ),
       ),
     );
+  }
+
+  List<Widget> _buildReviewFields() {
+    final homestay = _category == 'homestay';
+    final keys = [
+      'latitude', 'longitude',
+      if (homestay) ...[
+        'province', 'address', 'house_rules', 'check_in_time', 'check_out_time', 'contact',
+      ],
+      if (_category == 'activity') 'safety_instructions',
+      if (!homestay) 'notes',
+    ];
+    return [
+      if (homestay)
+        DropdownButtonFormField<String>(
+          initialValue: _propertyType,
+          decoration: const InputDecoration(labelText: 'Property type'),
+          items: [
+            for (final value in ['house', 'apartment', 'bungalow', 'villa', 'guesthouse', 'cottage', 'other'])
+              DropdownMenuItem(value: value, child: Text(value)),
+          ],
+          onChanged: (value) => setState(() => _propertyType = value),
+        ),
+      for (final key in keys) ...[
+        const SizedBox(height: 12),
+        TextFormField(
+          controller: _reviewControllers[key],
+          decoration: InputDecoration(labelText: _reviewFields[key]!.$1),
+          validator: (value) {
+            final text = value?.trim() ?? '';
+            if (text.length > _reviewFields[key]!.$2) return 'Value is too long.';
+            if (key == 'latitude' || key == 'longitude') {
+              final other = key == 'latitude' ? 'longitude' : 'latitude';
+              if (text.isEmpty) {
+                return _reviewControllers[other]!.text.trim().isEmpty
+                    ? null : 'Enter both coordinates.';
+              }
+              final limit = key == 'latitude' ? 90 : 180;
+              final number = double.tryParse(text);
+              if (number == null || number.abs() > limit ||
+                  !RegExp(r'^-?\d{1,3}(?:\.\d{1,6})?$').hasMatch(text)) {
+                return 'Enter a coordinate between -$limit and $limit.';
+              }
+            }
+            if (key.endsWith('_time') && text.isNotEmpty &&
+                !RegExp(r'^(?:[01]\d|2[0-3]):[0-5]\d$').hasMatch(text)) {
+              return 'Use 24-hour time, for example 14:00.';
+            }
+            return null;
+          },
+        ),
+      ],
+    ];
   }
 
   List<Widget> _buildCategoryFields() {
@@ -772,6 +943,24 @@ class _VendorRealListingFormScreenState
     if (_isRental) {
       return [
         DropdownButtonFormField<String>(
+          key: ValueKey(_vehicleType),
+          initialValue: _rentalSubtype,
+          decoration: const InputDecoration(labelText: 'Vehicle subtype'),
+          items: [
+            for (final subtype in (_vehicleType == 'bike'
+                ? const ['motorcycle', 'scooter']
+                : const ['city', 'mountain', 'road', 'hybrid']))
+              DropdownMenuItem(value: subtype, child: Text(subtype)),
+          ],
+          onChanged: (value) => setState(() => _rentalSubtype = value),
+          validator: (value) => value == null ? 'Select a vehicle subtype' : null,
+        ),
+        TextFormField(
+          controller: _pickupNameCtrl,
+          decoration: const InputDecoration(labelText: 'Pickup location name'),
+          validator: (value) => (value ?? '').trim().isEmpty ? 'Enter the pickup location' : null,
+        ),
+        DropdownButtonFormField<String>(
           key: const Key('real_form_vehicle_type'),
           initialValue: _vehicleType,
           decoration: const InputDecoration(
@@ -781,11 +970,14 @@ class _VendorRealListingFormScreenState
           items: const [
             DropdownMenuItem(value: 'bike', child: Text('Motorbike / Scooter')),
             DropdownMenuItem(value: 'bicycle', child: Text('Bicycle')),
-            DropdownMenuItem(value: 'tuk_tuk', child: Text('Tuk-Tuk')),
+            if (!ApiConstants.academicMvp) DropdownMenuItem(value: 'tuk_tuk', child: Text('Tuk-Tuk')),
           ],
           onChanged: (v) {
             setState(() {
-              _vehicleType = v ?? _vehicleType;
+              if (v != null && v != _vehicleType) {
+                _vehicleType = v;
+                _rentalSubtype = null;
+              }
               if (_vehicleType == 'tuk_tuk' &&
                   (int.tryParse(_seatsCtrl.text) ?? 0) < 3) {
                 _seatsCtrl.text = '3';
@@ -990,6 +1182,11 @@ class _VendorRealListingFormScreenState
     if (_category == 'tour_guide') {
       return [
         TextFormField(
+          controller: _titleCtrl,
+          decoration: const InputDecoration(labelText: 'Guide listing title'),
+          validator: (value) => (value ?? '').trim().isEmpty ? 'Enter a listing title' : null,
+        ),
+        TextFormField(
           key: const Key('real_form_description'),
           controller: _descriptionCtrl,
           maxLines: 3,
@@ -1089,6 +1286,17 @@ class _VendorRealListingFormScreenState
       ];
     }
 
+    if (_category == 'homestay') {
+      return [
+        TextFormField(controller: _titleCtrl, decoration: const InputDecoration(labelText: 'Homestay title'),
+          validator: (value) => (value ?? '').trim().isEmpty ? 'Enter a title' : null),
+        TextFormField(controller: _descriptionCtrl, decoration: const InputDecoration(labelText: 'Description')),
+        TextFormField(controller: _districtCtrl, decoration: const InputDecoration(labelText: 'District')),
+        TextFormField(controller: _cityCtrl, decoration: const InputDecoration(labelText: 'Locality')),
+        TextFormField(controller: _priceCtrl, decoration: const InputDecoration(labelText: 'Nightly price (LKR)'),
+          keyboardType: const TextInputType.numberWithOptions(decimal: true)),
+      ];
+    }
     return [Text('Unsupported provider category: $_category')];
   }
 
@@ -1176,7 +1384,18 @@ class _VendorRealListingFormScreenState
           ..._images.map(
             (img) => ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.image_outlined),
+              leading: ApiConstants.academicMvp && _savedListing != null
+                  ? Image.network(
+                      ApiConstants.resolveMediaUrl(
+                        '/api/v1/provider/listings/${_savedListing!.id}/photos/${img.id}',
+                      ),
+                      headers: ApiConstants.authHeaders(widget.accessToken),
+                      width: 48,
+                      height: 48,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => const Icon(Icons.image_outlined),
+                    )
+                  : const Icon(Icons.image_outlined),
               title: Text(
                 img.imageUrl,
                 maxLines: 1,

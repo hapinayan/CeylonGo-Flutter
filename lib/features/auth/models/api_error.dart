@@ -5,13 +5,27 @@ class ApiError implements Exception {
   final String code;
   final String message;
   final Map<String, String> fields;
+  final int? retryAfterSeconds;
 
   const ApiError({
     required this.statusCode,
     required this.code,
     required this.message,
     this.fields = const {},
+    this.retryAfterSeconds,
   });
+
+  ApiError withRetryAfter(String? header) {
+    final seconds = int.tryParse(header?.trim() ?? '');
+    if (seconds == null || seconds < 0) return this;
+    return ApiError(
+      statusCode: statusCode,
+      code: code,
+      message: message,
+      fields: fields,
+      retryAfterSeconds: seconds,
+    );
+  }
 
   factory ApiError.fromJson(int statusCode, Map<String, dynamic> json) {
     final errorObj = json['error'] as Map<String, dynamic>?;
@@ -19,7 +33,8 @@ class ApiError implements Exception {
       final code =
           errorObj['code'] as String? ?? _defaultCodeForStatus(statusCode);
       final message =
-          errorObj['message'] as String? ?? _defaultMessageForStatus(statusCode);
+          errorObj['message'] as String? ??
+          _defaultMessageForStatus(statusCode);
 
       final rawFields = errorObj['fields'] as Map<String, dynamic>?;
       final Map<String, String> parsedFields = {};
