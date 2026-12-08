@@ -4,6 +4,7 @@ import '../../../core/services/secure_storage_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/ceylongo_network_image.dart';
 import '../../auth/models/api_error.dart';
+import '../../reviews/widgets/listing_reviews_section.dart';
 import '../models/rental_vehicle_models.dart';
 import '../services/rental_vehicle_api_service.dart';
 import 'rental_vehicle_booking_screen.dart';
@@ -397,6 +398,7 @@ class _RentalVehicleDetailScreenState extends State<RentalVehicleDetailScreen> {
                           ],
                         ),
                       ),
+                      ListingReviewsSection(listingId: vehicle.id),
                       if (_contact != null) ...[
                         const SizedBox(height: 16),
                         Container(

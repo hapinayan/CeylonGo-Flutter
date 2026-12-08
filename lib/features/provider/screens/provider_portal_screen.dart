@@ -13,6 +13,7 @@ import '../services/provider_service.dart';
 import 'provider_bookings_screen.dart';
 import 'provider_dashboard_screen.dart';
 import 'provider_listings_screen.dart';
+import '../../reviews/screens/provider_reviews_screen.dart';
 
 /// Live Academic MVP Provider Portal Screen (`/provider/dashboard`)
 /// Fetches verification status, listings, bookings, and notifications from the backend,
@@ -197,6 +198,20 @@ class _ProviderPortalScreenState extends State<ProviderPortalScreen> {
               ),
             ),
             const SizedBox(height: 16),
+            OutlinedButton.icon(
+              onPressed: () {
+                Navigator.pop(ctx);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const ProviderReviewsScreen(),
+                  ),
+                );
+              },
+              icon: const Icon(Icons.star_outline),
+              label: const Text('Customer Reviews'),
+            ),
+            const SizedBox(height: 8),
             ElevatedButton.icon(
               onPressed: () async {
                 Navigator.pop(ctx);
