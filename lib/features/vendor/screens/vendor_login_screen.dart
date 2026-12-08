@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/constants/api_constants.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/services/secure_storage_service.dart';
@@ -89,7 +90,7 @@ class _VendorLoginScreenState extends State<VendorLoginScreen> {
     final email = _emailController.text.trim();
     final password = _passwordController.text;
 
-    if (email.toLowerCase() == _demoVendorEmail &&
+    if (!ApiConstants.academicMvp && email.toLowerCase() == _demoVendorEmail &&
         password == _demoVendorPassword) {
       await _onDemoVendorLogin();
       return;

@@ -14,7 +14,7 @@ class CommunityPostCard extends StatefulWidget {
   final VoidCallback onSave;
   final VoidCallback onComment;
   final VoidCallback onShare;
-  final VoidCallback onAuthorTap;
+  final VoidCallback? onAuthorTap;
   final VoidCallback onMoreOptions;
   final VoidCallback? onWorkshopTap;
 

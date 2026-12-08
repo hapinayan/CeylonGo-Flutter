@@ -91,6 +91,7 @@ class _CreateNewPasswordScreenState extends State<CreateNewPasswordScreen> {
   }
 
   Future<void> _onSubmit() async {
+    if (_isLoading) return;
     setState(() {
       _errorMessage = null;
     });
@@ -125,7 +126,9 @@ class _CreateNewPasswordScreenState extends State<CreateNewPasswordScreen> {
       if (mounted) {
         setState(() {
           _isLoading = false;
-          _errorMessage = e.code == 'BACKEND_NOT_CONFIGURED'
+          _errorMessage = e.statusCode == 400
+              ? 'This reset link is invalid, expired, or already used. Request a new link.'
+              : e.code == 'BACKEND_NOT_CONFIGURED'
               ? 'Password reset is not yet supported by the CeylonGo backend server. Please contact support@ceylongo.com.'
               : e.message;
         });

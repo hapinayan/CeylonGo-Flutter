@@ -18,7 +18,7 @@ import 'package:ceylongo/features/home/screens/home_screen.dart';
 import 'package:ceylongo/features/homestays/models/homestay_models.dart';
 import 'package:ceylongo/features/homestays/screens/homestay_booking_history_screen.dart';
 import 'package:ceylongo/features/homestays/screens/homestay_booking_screen.dart';
-import 'package:ceylongo/features/homestays/screens/homestay_detail_screen.dart';
+import 'package:ceylongo/features/categories/screens/homestay_detail_screen.dart';
 import 'package:ceylongo/features/homestays/services/homestay_api_service.dart';
 import 'package:ceylongo/features/profile/screens/profile_screen.dart';
 
@@ -184,7 +184,7 @@ void main() {
     );
 
     testWidgets(
-      'Authenticated Profile navigates to Artisan Wishlist, Artisan Reservations, and Homestay Bookings',
+      'Authenticated MVP profile keeps Homestay Bookings and hides Artisan Reservations',
       (WidgetTester tester) async {
         final storage = _TestMemoryStorage()
           ..token = 'real-traveler-jwt-33'
@@ -214,6 +214,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        expect(find.byKey(const Key('menu_artisan_reservations')), findsNothing);
         final bookingsTile = find.byKey(const Key('menu_homestay_bookings'));
         await tester.ensureVisible(bookingsTile);
         await tester.tap(bookingsTile);
@@ -259,7 +260,10 @@ void main() {
               );
             }
             if (req.url.path == '/api/v1/homestays/11') {
-              return http.Response(jsonEncode(_homestayJson()), 200);
+              return http.Response(jsonEncode({
+                'id': 11, 'title': 'Kandy Lakeview Villa', 'price': '14500.00',
+                'district': 'Kandy', 'amenities': ['Wi-Fi'],
+              }), 200);
             }
             if (req.url.path == '/api/v1/homestays/11/contact') {
               return http.Response(
@@ -292,13 +296,15 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Kandy Lakeview Villa'), findsOneWidget);
-        expect(find.text('LKR 14500 / night'), findsOneWidget);
+        expect(find.text('LKR 14,500 / night'), findsOneWidget);
 
         await tester.tap(find.byKey(const Key('homestay_details_btn_11')));
         await tester.pumpAndSettle();
         expect(find.byType(HomestayDetailScreen), findsOneWidget);
+        expect(tester.widget<HomestayDetailScreen>(
+          find.byType(HomestayDetailScreen),
+        ).listingId, 11);
         expect(find.text('Wi-Fi'), findsOneWidget);
-        expect(find.text('Kandy Lakeview Hosts'), findsNothing);
         expect(tester.takeException(), isNull);
       },
     );

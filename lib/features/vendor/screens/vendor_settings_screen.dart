@@ -94,14 +94,17 @@ class _VendorSettingsScreenState extends State<VendorSettingsScreen> {
     });
     if (!(_passwordFormKey.currentState?.validate() ?? false)) return;
 
+    final token = _accessToken!;
     setState(() => _isChangingPassword = true);
 
     try {
+      var loginRequired = false;
       final message = await _providerService.changePassword(
-        accessToken: _accessToken!,
+        accessToken: token,
         currentPassword: _currentPasswordCtrl.text,
         newPassword: _newPasswordCtrl.text,
         confirmNewPassword: _confirmPasswordCtrl.text,
+        onLoginRequired: () => loginRequired = true,
       );
       if (!mounted) return;
       _currentPasswordCtrl.clear();
@@ -111,25 +114,44 @@ class _VendorSettingsScreenState extends State<VendorSettingsScreen> {
         _isChangingPassword = false;
         _passwordSuccess = message;
       });
+      if (loginRequired && await _storageService.clearIfTokenMatches(token) && mounted) {
+        VendorDemoService.instance.signOutVendor();
+        Navigator.pushNamedAndRemoveUntil(context, '/role-selection', (_) => false);
+      }
     } on ApiError catch (e) {
       if (!mounted) return;
       if (e.statusCode == 401) {
-        await _onLogout();
-        return;
+        final cleared = await _storageService.clearIfTokenMatches(token).catchError((_) => false);
+        if (!mounted) return;
+        if (cleared) {
+          VendorDemoService.instance.signOutVendor();
+          Navigator.pushNamedAndRemoveUntil(context, '/role-selection', (_) => false);
+          return;
+        }
       }
       setState(() {
         _isChangingPassword = false;
         _passwordError = e.message;
       });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isChangingPassword = false;
+        _passwordError = 'Could not change your password. Try again.';
+      });
     }
   }
 
   Future<void> _onLogout() async {
+    final token = await _storageService.getToken().catchError((_) => null);
     try {
-      await _storageService.clear();
-    } on SecureStorageException catch (_) {
-      // Proceed with local sign-out if secure storage is unavailable.
+      if (token != null && !token.startsWith('demo-')) await _providerService.logout(token);
+    } catch (_) {
+      // Local sign-out remains possible when revocation cannot be confirmed.
     }
+    try {
+      if (!await _storageService.clearIfTokenMatches(token)) return;
+    } catch (_) {}
     VendorDemoService.instance.signOutVendor();
     if (!mounted) return;
     Navigator.pushNamedAndRemoveUntil(

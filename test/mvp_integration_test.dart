@@ -128,7 +128,7 @@ void main() {
       expect(parsed.isAvailable, isTrue);
     });
 
-    testWidgets('BookingPaymentScreen preserves identical request_key on retry after network failure',
+    testWidgets('BookingPaymentScreen preserves identical request_key on retry after HTTP 408',
         (tester) async {
       final seenKeys = <String>[];
       int callCount = 0;
@@ -141,7 +141,7 @@ void main() {
           if (callCount == 1) {
             return http.Response(
               jsonEncode({'detail': 'Temporary gateway error'}),
-              503,
+              408,
             );
           }
           return http.Response(
@@ -171,7 +171,7 @@ void main() {
               'quantity': 2,
               'total_amount': '15000',
               'currency': 'LKR',
-              'status': 'confirmed',
+              'status': callCount < 2 ? 'pending' : 'confirmed',
               'created_at': '2026-11-27T09:00:00Z',
               'payments': [],
             }),
@@ -209,12 +209,13 @@ void main() {
         ),
       );
 
+      await tester.pumpAndSettle();
       final simSuccessBtn = find.byKey(const Key('simulate_payment_success_btn'));
       await tester.ensureVisible(simSuccessBtn);
       await tester.tap(simSuccessBtn);
       await tester.pumpAndSettle();
 
-      // First call failed with 503 -> error message shown, Retry option preserves same key
+      // First call failed with 408 -> error message shown, Retry option preserves same key
       expect(seenKeys.length, 1);
       expect(find.textContaining('Temporary gateway error'), findsOneWidget);
 

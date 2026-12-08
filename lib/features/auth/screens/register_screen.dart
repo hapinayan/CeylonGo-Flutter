@@ -5,6 +5,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/validators.dart';
 import '../../artisan/services/artisan_demo_service.dart';
 import '../models/api_error.dart';
+import '../models/auth_response.dart';
 import '../models/user_model.dart';
 import '../services/auth_service.dart';
 import '../widgets/auth_trust_footer.dart';
@@ -59,6 +60,22 @@ class _RegisterScreenState extends State<RegisterScreen> {
   bool _termsError = false;
 
   bool _isLoading = false;
+  final _retryDeadlines = <String, DateTime>{};
+
+  void _openVerification(TravelerChallengeResponse challenge, DateTime receivedAt, {int? retryAfter}) {
+    final args = ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
+    final originalDeadline = receivedAt.add(Duration(seconds: challenge.resendAfter));
+    final retryDeadline = DateTime.now().add(Duration(seconds: retryAfter ?? 0));
+    Navigator.pushReplacementNamed(context, '/verify-email', arguments: {
+      'email': challenge.email,
+      'registrationId': challenge.registrationId,
+      'resendDeadline': retryAfter != null && retryDeadline.isAfter(originalDeadline)
+          ? retryDeadline : originalDeadline,
+      'expiresAt': receivedAt.add(Duration(seconds: challenge.expiresIn)),
+      'fullName': _fullNameController.text.trim(),
+      if (args?['returnToCaller'] == true) 'returnToCaller': true,
+    });
+  }
   String? _errorMessage;
   String? _fullNameServerError;
   String? _emailServerError;
@@ -138,6 +155,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   Future<void> _onSubmit() async {
+    if (_isLoading) return;
     setState(() {
       _errorMessage = null;
       _fullNameServerError = null;
@@ -153,6 +171,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
     }
 
     final inputEmail = _emailController.text.trim();
+    final emailKey = inputEmail.toLowerCase();
+    final retryAt = _retryDeadlines[emailKey];
+    if (retryAt != null && retryAt.isAfter(DateTime.now())) {
+      final seconds = (retryAt.difference(DateTime.now()).inMilliseconds / 1000).ceil();
+      setState(() => _errorMessage = 'Try again in ${seconds}s.');
+      return;
+    }
+    _retryDeadlines.remove(emailKey);
     if (ArtisanDemoService.isDemoMode &&
         (inputEmail.toLowerCase() == 'demo@ceylongo.com' ||
             inputEmail.toLowerCase() == 'traveler@ceylongo.demo')) {
@@ -204,17 +230,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
         final returnToCaller = args?['returnToCaller'] == true;
 
         if (response.requiresOtpVerification && response.challenge != null) {
-          Navigator.pushReplacementNamed(
-            context,
-            '/verify-email',
-            arguments: {
-              'email': response.challenge!.email,
-              'registrationId': response.challenge!.registrationId,
-              'resendAfter': response.challenge!.resendAfter,
-              'fullName': _fullNameController.text.trim(),
-              if (returnToCaller) 'returnToCaller': true,
-            },
-          );
+          final challenge = response.challenge!;
+          _openVerification(challenge, DateTime.now());
         } else {
           // Navigate to Registration Successful screen
           Navigator.pushReplacementNamed(
@@ -230,9 +247,22 @@ class _RegisterScreenState extends State<RegisterScreen> {
       }
     } on ApiError catch (e) {
       if (mounted) {
+        final pending = _authService.pendingFor(inputEmail);
+        if (e.statusCode == 429 && pending != null) {
+          _openVerification(pending.challenge, pending.receivedAt, retryAfter: e.retryAfterSeconds);
+          return;
+        }
+        final wait = e.retryAfterSeconds ?? 60;
+        if (e.statusCode == 429 || e.statusCode == 503) {
+          _retryDeadlines[emailKey] = DateTime.now().add(Duration(seconds: wait));
+        }
         setState(() {
           _isLoading = false;
-          _errorMessage = e.message;
+          _errorMessage = switch (e.statusCode) {
+            429 => 'A verification request is on cooldown. Try again in ${wait}s.',
+            503 => 'We couldn’t send the verification email. Try again in ${wait}s. Your details are still here.',
+            _ => e.message,
+          };
           if (e.code == 'EMAIL_ALREADY_EXISTS') {
             _emailServerError = e.message;
           }
@@ -841,6 +871,23 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                   height: isShort ? 6 : (isCompact ? 8 : 18),
                                 ),
 
+                                ValueListenableBuilder<TextEditingValue>(
+                                  valueListenable: _emailController,
+                                  builder: (context, input, _) {
+                                    if (_isLoading || _authService.pendingFor(input.text) == null) {
+                                      return const SizedBox.shrink();
+                                    }
+                                    return TextButton(
+                                      onPressed: () {
+                                        final pending = _authService.pendingFor(_emailController.text);
+                                        if (pending != null) {
+                                          _openVerification(pending.challenge, pending.receivedAt);
+                                        }
+                                      },
+                                      child: const Text('Continue email verification'),
+                                    );
+                                  },
+                                ),
                                 // Primary Button: "Create Account"
                                 SizedBox(
                                   height: isCompact ? 42 : 48,

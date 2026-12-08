@@ -1,3 +1,4 @@
+import '../../../core/constants/api_constants.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/services/secure_storage_service.dart';
@@ -158,9 +159,10 @@ class _CommunityCommentsSheetState extends State<CommunityCommentsSheet> {
     if (postId == null) return;
 
     setState(() => _isSubmitting = true);
+    final token = _activeAuthToken!;
     try {
       await _apiService.createComment(
-        authToken: _activeAuthToken!,
+        authToken: token,
         postId: postId,
         content: text,
         parentCommentId: int.tryParse(_replyingTo?.id ?? ''),
@@ -173,6 +175,19 @@ class _CommunityCommentsSheetState extends State<CommunityCommentsSheet> {
       _focusNode.unfocus();
       await _loadRealComments();
     } on ApiError catch (e) {
+      if (e.statusCode == 401) {
+        try {
+          await (widget.storageService ?? SecureStorageService()).clearIfTokenMatches(token);
+        } catch (_) {
+          // Expire the screen session even if secure storage is unavailable.
+        }
+        if (mounted && _activeAuthToken == token) {
+          setState(() {
+            _activeAuthToken = null;
+            _currentUserId = null;
+          });
+        }
+      }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(e.message)),
@@ -209,15 +224,11 @@ class _CommunityCommentsSheetState extends State<CommunityCommentsSheet> {
     if (parsedId == null) return;
 
     try {
-      final res = await _apiService.deleteComment(
+      await _apiService.deleteComment(
         authToken: _activeAuthToken!,
         commentId: parsedId,
       );
       if (!mounted) return;
-      setState(() {
-        _totalCommentsCount = res.commentsCount;
-      });
-      widget.onCommentsCountChanged(res.commentsCount);
       await _loadRealComments();
     } on ApiError catch (e) {
       if (!mounted) return;
@@ -426,7 +437,8 @@ class _CommunityCommentsSheetState extends State<CommunityCommentsSheet> {
 
                                 Row(
                                   children: [
-                                    GestureDetector(
+                                    if (!widget.usesApiFeed || !ApiConstants.academicMvp)
+                                      GestureDetector(
                                       onTap: () => _onStartReply(cmt),
                                       child: const Text(
                                         'Reply',

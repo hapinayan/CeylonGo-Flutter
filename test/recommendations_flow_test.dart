@@ -38,7 +38,7 @@ Map<String, dynamic> _sampleMapListings({
         'address': '5 Lake Rd',
         'city': 'Kandy',
         'district': 'Kandy',
-        'image_url': null,
+        'image_url': '/api/v1/listings/10/photos/6',
         'rating': 4.5,
         'price': 7500.0,
         'currency': 'LKR',
@@ -105,17 +105,28 @@ Map<String, dynamic> _sampleMapListings({
 List<Map<String, dynamic>> _sampleMarkers() => [
   for (final item
       in _sampleMapListings()['items'] as List<Map<String, dynamic>>)
-    {...item, 'title': item['name'], 'display_price': item['price']},
+    {...item, 'title': item['name'], 'display_price': item['price'], 'cover_image_url': item['image_url']},
 ];
 
 void main() {
+  test('nature preference uses activity subtype under the MVP category', () {
+    const marker = MapLocationItem(
+      listingId: 31, moduleType: 'activity', name: 'A walk',
+      category: 'adventure', latitude: 7.29, longitude: 80.63,
+    );
+    expect(TravelerInterest.natureEco.matchesListing(marker), isFalse);
+    expect(TravelerInterest.natureEco.matchesListing(marker.withActivityCategory('hiking')), isFalse);
+    expect(TravelerInterest.natureEco.matchesListing(marker.withActivityCategory('nature-eco')), isTrue);
+  });
+
+
   group('Recommendation Models, Preferences & Engine Unit Tests', () {
     test(
       'maps TravelerInterest to verified backend categories & persists locally',
       () async {
         expect(
           TravelerInterest.natureEco.backendCategories,
-          contains('eco_tourism'),
+          contains('adventure'),
         );
         expect(
           TravelerInterest.rentals.backendCategories,
@@ -311,6 +322,12 @@ void main() {
         await tester.tap(retryBtn);
         await tester.pumpAndSettle();
 
+        expect(
+          tester.widgetList<Image>(find.byType(Image)).map((image) => image.image)
+              .whereType<NetworkImage>()
+              .any((image) => image.url.endsWith('/api/v1/listings/10/photos/6')),
+          isTrue,
+        );
         expect(find.byKey(const Key('rec_client_side_notice')), findsOneWidget);
         expect(
           find.byKey(const Key('rec_no_interests_banner')),

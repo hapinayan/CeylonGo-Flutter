@@ -12,6 +12,43 @@ import '../models/user_model.dart';
 /// CeylonGo Authentication API Service
 /// Connects to FastAPI /api/v1/auth endpoints.
 class AuthService {
+  // Registration credentials stay in the form. Retain only the last challenge
+  // in memory so a matching email can resume after navigation.
+  static ({TravelerChallengeResponse challenge, DateTime receivedAt})? _pending;
+
+  ({TravelerChallengeResponse challenge, DateTime receivedAt})? pendingFor(
+    String email,
+  ) {
+    final pending = _pending;
+    if (pending == null) return null;
+    final expiration = pending.receivedAt.add(
+      Duration(seconds: pending.challenge.expiresIn),
+    );
+    if (!expiration.isAfter(DateTime.now())) {
+      _pending = null;
+      return null;
+    }
+    return pending.challenge.email.trim().toLowerCase() ==
+            email.trim().toLowerCase()
+        ? pending
+        : null;
+  }
+
+  void forgetChallenge(String registrationId) {
+    if (_pending?.challenge.registrationId == registrationId) _pending = null;
+  }
+
+  TravelerChallengeResponse _remember(TravelerChallengeResponse challenge) {
+    _pending = (challenge: challenge, receivedAt: DateTime.now());
+    return challenge;
+  }
+
+  ApiError _responseError(http.Response response, Map<String, dynamic> data) =>
+      ApiError.fromJson(
+        response.statusCode,
+        data,
+      ).withRetryAfter(response.headers['retry-after']);
+
   final http.Client _client;
   final Duration timeoutDuration;
 
@@ -28,11 +65,7 @@ class AuthService {
     required String email,
     required String password,
   }) {
-    return _postRegister(
-      fullName: fullName,
-      email: email,
-      password: password,
-    );
+    return _postRegister(fullName: fullName, email: email, password: password);
   }
 
   /// POST /api/v1/auth/register with optional phone number for traveler registration.
@@ -77,7 +110,7 @@ class AuthService {
       final Map<String, dynamic> data = _decodeResponseBody(response);
 
       if (response.statusCode == 202) {
-        final challenge = TravelerChallengeResponse.fromJson(data);
+        final challenge = _remember(TravelerChallengeResponse.fromJson(data));
         return RegisterResponse.fromChallenge(
           challenge,
           fullName: fullName.trim(),
@@ -85,7 +118,7 @@ class AuthService {
       } else if (response.statusCode == 201) {
         return RegisterResponse.fromJson(data);
       } else {
-        throw ApiError.fromJson(response.statusCode, data);
+        throw _responseError(response, data);
       }
     } on SocketException {
       throw ApiError.network();
@@ -123,9 +156,10 @@ class AuthService {
       final Map<String, dynamic> data = _decodeResponseBody(response);
 
       if (response.statusCode == 200) {
+        forgetChallenge(registrationId);
         return data['message'] as String? ?? 'Email verified successfully.';
       } else {
-        throw ApiError.fromJson(response.statusCode, data);
+        throw _responseError(response, data);
       }
     } on SocketException {
       throw ApiError.network();
@@ -161,9 +195,9 @@ class AuthService {
       final Map<String, dynamic> data = _decodeResponseBody(response);
 
       if (response.statusCode == 202 || response.statusCode == 200) {
-        return TravelerChallengeResponse.fromJson(data);
+        return _remember(TravelerChallengeResponse.fromJson(data));
       } else {
-        throw ApiError.fromJson(response.statusCode, data);
+        throw _responseError(response, data);
       }
     } on SocketException {
       throw ApiError.network();
@@ -295,7 +329,7 @@ class AuthService {
       if (response.statusCode == 200) {
         return data['is_registered'] == true;
       }
-      throw ApiError.fromJson(response.statusCode, data);
+      throw _responseError(response, data);
     } on SocketException {
       throw ApiError.network();
     } on TimeoutException {
@@ -306,7 +340,9 @@ class AuthService {
   }
 
   /// POST /api/v1/auth/forgot-password
-  Future<Map<String, dynamic>> requestPasswordReset({required String email}) async {
+  Future<Map<String, dynamic>> requestPasswordReset({
+    required String email,
+  }) async {
     final url = Uri.parse(ApiConstants.forgotPasswordEndpoint);
     final payload = {'email': email.trim().toLowerCase()};
 
@@ -330,7 +366,7 @@ class AuthService {
           message: 'Password reset is not yet supported by the CeylonGo backend server.',
         );
       } else {
-        throw ApiError.fromJson(response.statusCode, data);
+        throw _responseError(response, data);
       }
     } on SocketException {
       throw ApiError.network();
@@ -345,9 +381,8 @@ class AuthService {
 
   /// GET /api/v1/auth/verify-reset-token
   Future<Map<String, dynamic>> verifyResetToken(String token) async {
-    final url = Uri.parse(ApiConstants.verifyResetTokenEndpoint).replace(
-      queryParameters: {'token': token.trim()},
-    );
+    final url = Uri.parse(ApiConstants.verifyResetTokenEndpoint)
+        .replace(queryParameters: {'token': token.trim()});
 
     try {
       final response = await _client
@@ -374,10 +409,7 @@ class AuthService {
     required String newPassword,
   }) async {
     final url = Uri.parse(ApiConstants.resetPasswordEndpoint);
-    final payload = {
-      'token': token.trim(),
-      'new_password': newPassword,
-    };
+    final payload = {'token': token.trim(), 'new_password': newPassword};
 
     try {
       final response = await _client
@@ -413,11 +445,11 @@ class AuthService {
   }
 
   Map<String, dynamic> _decodeResponseBody(http.Response response) {
-    if (response.body.trim().isEmpty) {
+    if (response.bodyBytes.isEmpty) {
       return {};
     }
     try {
-      final decoded = jsonDecode(response.body);
+      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
       if (decoded is Map<String, dynamic>) {
         return decoded;
       }
@@ -426,7 +458,7 @@ class AuthService {
           'code': response.statusCode >= 500
               ? 'INTERNAL_ERROR'
               : 'MALFORMED_RESPONSE',
-          'message': 'Expected JSON object in response body.',
+          'message': 'Expected a JSON object in the response.',
         },
       };
     } catch (_) {

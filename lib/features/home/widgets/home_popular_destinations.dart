@@ -1,3 +1,4 @@
+import '../../../core/constants/api_constants.dart';
 import 'package:flutter/material.dart';
 
 import '../../categories/screens/homestays_category_screen.dart';
@@ -225,7 +226,7 @@ class _DestinationCardState extends State<_DestinationCard> {
               ),
               clipBehavior: Clip.antiAlias,
               child: Image.network(
-                widget.destination.imageUrl,
+                ApiConstants.resolveMediaUrl(widget.destination.imageUrl),
                 fit: BoxFit.cover,
                 errorBuilder: (context, error, stackTrace) => _buildPlaceholder(),
                 loadingBuilder: (context, child, progress) {

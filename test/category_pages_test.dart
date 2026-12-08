@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'package:ceylongo/core/theme/app_theme.dart';
+import 'package:ceylongo/core/services/api_client.dart';
 import 'package:ceylongo/features/eco_tourism/services/eco_tourism_api_service.dart';
 import 'package:ceylongo/features/homestays/services/homestay_api_service.dart';
 import 'package:ceylongo/features/tour_guides/services/tour_guide_api_service.dart';
@@ -261,10 +262,16 @@ void main() {
     testWidgets('Homestays page supports search, filters, and empty state', (
       WidgetTester tester,
     ) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      Map<String, String> filters = {};
       final mockService = HomestayApiService(
         client: MockClient((req) async {
-          final district = req.url.queryParameters['district'];
-          final name = req.url.queryParameters['name'];
+          filters = req.url.queryParameters;
+          final district = filters['district'];
+          final destination = filters['destination']?.toLowerCase();
           final all = [
             {
               'id': 1,
@@ -283,7 +290,7 @@ void main() {
               'id': 2,
               'name': 'Ella Mountain Homestay',
               'location': 'Ella',
-              'district': 'Ella',
+              'district': 'Badulla',
               'price_per_night': 18000.0,
               'max_guests': 2,
               'is_active': true,
@@ -298,7 +305,7 @@ void main() {
               'location': 'Galle',
               'district': 'Galle',
               'price_per_night': 22000.0,
-              'max_guests': 6,
+              'max_guests': 1,
               'is_active': true,
               'approval_status': 'approved',
               'verification_status': 'verified',
@@ -307,15 +314,10 @@ void main() {
             },
           ];
           final filtered = all.where((item) {
-            if (district != null && item['district'] != district) return false;
-            if (name != null &&
-                !item['name']
-                    .toString()
-                    .toLowerCase()
-                    .contains(name.toLowerCase())) {
-              return false;
-            }
-            return true;
+            return (district == null || item['district'] == district) &&
+                (destination == null ||
+                    ['name', 'district', 'location'].any((key) =>
+                        item[key].toString().toLowerCase().contains(destination)));
           }).toList();
           return http.Response(
             jsonEncode({
@@ -340,10 +342,25 @@ void main() {
       expect(find.text('Traditional Villa with garden'), findsOneWidget);
       expect(find.text('Ella Mountain Homestay'), findsOneWidget);
 
+      await tester.enterText(find.byKey(const Key('homestays_search_field')), 'bADULLA');
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+      expect(filters, containsPair('destination', 'bADULLA'));
+      expect(find.text('Ella Mountain Homestay'), findsOneWidget);
+      expect(find.text('Traditional Villa with garden'), findsNothing);
+      await tester.tap(find.byTooltip('Clear search'));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Galle'));
       await tester.tap(find.text('Galle'));
       await tester.pumpAndSettle();
       expect(find.text('Galle Fort Colonial Home'), findsOneWidget);
       expect(find.text('Ella Mountain Homestay'), findsNothing);
+
+      await tester.tap(find.byKey(const Key('homestays_sort')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Price: Low–High').last);
+      await tester.pumpAndSettle();
 
       await tester.enterText(
         find.byKey(const Key('homestays_search_field')),
@@ -352,10 +369,28 @@ void main() {
       await tester.pump(const Duration(milliseconds: 350));
       await tester.pumpAndSettle();
       expect(find.text('No homestays match your search.'), findsOneWidget);
+      expect(filters, containsPair('district', 'Galle'));
+      expect(filters, containsPair('destination', 'zzzzzz'));
+      expect(filters, containsPair('sort_by', 'price_asc'));
 
+      await tester.tap(find.byTooltip('Clear search'));
+      await tester.pumpAndSettle();
+      expect(filters, containsPair('district', 'Galle'));
+      expect(filters, containsPair('sort_by', 'price_asc'));
+      expect(filters.containsKey('destination'), isFalse);
+      expect(filters.containsKey('before_id'), isFalse);
+      expect(find.textContaining('Max 1 guest'), findsOneWidget);
+      expect(find.textContaining('Max 1 guests'), findsNothing);
+
+      await tester.enterText(find.byKey(const Key('homestays_search_field')), 'zzzzzz');
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Clear Filters'));
       await tester.pumpAndSettle();
       expect(find.text('Traditional Villa with garden'), findsOneWidget);
+      expect(find.textContaining('Max 2 guests'), findsOneWidget);
+      expect(find.textContaining('Max 4 guests'), findsOneWidget);
+      expect(filters.keys.toSet().intersection({'district', 'destination', 'sort_by', 'before_id'}), isEmpty);
     });
 
     testWidgets('Eco Tourism, Activities, Local Guides, and Rentals render cleanly on 360x800',
@@ -434,12 +469,12 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.lightTheme,
-          home: const ActivitiesCategoryScreen(),
+          home: ActivitiesCategoryScreen(apiClient: ApiClient(client: MockClient((_) async => http.Response(jsonEncode({'items': [], 'next_offset': null}), 200)))),
         ),
       );
       await tester.pumpAndSettle();
       expect(
-        find.byKey(const Key('activities_backend_blocker_title')),
+        find.text('No activities available.'),
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);
@@ -447,7 +482,7 @@ void main() {
       // Local Guides (mocked TourGuideApiService)
       final mockGuideService = TourGuideApiService(
         client: MockClient((req) async {
-          final lang = req.url.queryParameters['language'];
+          final destination = req.url.queryParameters['destination'];
           final all = [
             {
               'id': 1,
@@ -510,13 +545,12 @@ void main() {
               'active_packages_count': 0,
             },
           ];
-          final filtered = lang == null
+          final filtered = destination == null
               ? all
               : all
                   .where(
-                    (g) => (g['languages'] as List).any(
-                      (l) => l['language_name'] == lang,
-                    ),
+                    (g) => g['base_district'] == destination,
+
                   )
                   .toList();
           return http.Response(
@@ -540,7 +574,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Saman Perera'), findsOneWidget);
-      final tamilChip = find.text('Tamil');
+      final tamilChip = find.text('Jaffna');
       await tester.ensureVisible(tamilChip);
       await tester.tap(tamilChip);
       await tester.pumpAndSettle();
@@ -575,10 +609,10 @@ void main() {
             {
               'id': 2,
               'provider_id': 8,
-              'provider_business_name': 'Galle Tuk Rentals',
+              'provider_business_name': 'Galle Cycle Rentals',
               'is_provider_verified': true,
-              'vehicle_type': 'tuk_tuk',
-              'vehicle_name': 'Bajaj RE Tuk-Tuk',
+              'vehicle_type': 'bicycle',
+              'vehicle_name': 'Galle City Bicycle',
               'price_per_day': 5500.0,
               'currency': 'LKR',
               'status': 'available',
@@ -621,9 +655,9 @@ void main() {
         const Offset(-180, 0),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Tuk-Tuks'));
+      expect(find.text('Tuk-Tuks'), findsNothing); await tester.tap(find.text('Bicycles'));
       await tester.pumpAndSettle();
-      expect(find.text('Bajaj RE Tuk-Tuk'), findsOneWidget);
+      expect(find.text('Galle City Bicycle'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });

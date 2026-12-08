@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../../../core/constants/api_constants.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/services/secure_storage_service.dart';
@@ -58,6 +60,8 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
   final _demoService = CommunityDemoService();
   late final AnimationController _entranceController;
 
+  String? _feedSearch;
+  int _feedRequestVersion = 0;
   int _selectedTabIndex = 0; // 0: For You, 1: Following, 2: Saved
   String _selectedHashtag = '#All';
   double _composeScale = 1.0;
@@ -142,6 +146,7 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
 
   Future<void> _loadRealFeed() async {
     if (!_usesApiFeed) return;
+    final requestVersion = ++_feedRequestVersion;
     if (_selectedTabIndex == 2 && !_isRealMode) {
       setState(() {
         _isLoadingRealFeed = false;
@@ -160,26 +165,45 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
           : await _apiService.getFeed(
               authToken: _activeAuthToken,
               followingOnly: _selectedTabIndex == 1,
+              search: _feedSearch,
               hashtag: _selectedHashtag,
             );
-      if (!mounted) return;
+      if (!mounted || requestVersion != _feedRequestVersion) return;
       setState(() {
         _isLoadingRealFeed = false;
         _realPosts = res.items.map(mapCommunityApiPost).toList();
       });
     } on ApiError catch (e) {
-      if (!mounted) return;
+      if (!mounted || requestVersion != _feedRequestVersion) return;
       setState(() {
         _isLoadingRealFeed = false;
         _realFeedError = e.message;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || requestVersion != _feedRequestVersion) return;
       setState(() {
         _isLoadingRealFeed = false;
         _realFeedError = 'Unable to load community feed right now.';
       });
     }
+  }
+
+  Future<void> _expireSession(String? token) async {
+    if (token == null) return;
+    try {
+      await (widget.storageService ?? SecureStorageService()).clearIfTokenMatches(token);
+    } catch (_) {
+      // Clear the in-memory session even if storage is unavailable.
+    }
+    if (!mounted || _activeAuthToken != token) return;
+    setState(() {
+      _activeAuthToken = null;
+      _currentUserId = null;
+      if (_selectedTabIndex != 0) {
+        _selectedTabIndex = 0;
+        _realPosts = [];
+      }
+    });
   }
 
   Future<bool> _ensureTravelerSignedIn(String actionDescription) async {
@@ -200,6 +224,7 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
     final postId = int.tryParse(post.id);
     if (postId == null || _pendingLikeIds.contains(post.id)) return;
 
+    final token = _activeAuthToken!;
     final wasLiked = post.isLikedByDemoUser;
     final optimisticCount = (post.likesCount + (wasLiked ? -1 : 1))
         .clamp(0, 1 << 30)
@@ -218,11 +243,11 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
     try {
       final res = wasLiked
           ? await _apiService.unlikePost(
-              authToken: _activeAuthToken!,
+              authToken: token,
               postId: postId,
             )
           : await _apiService.likePost(
-              authToken: _activeAuthToken!,
+              authToken: token,
               postId: postId,
             );
       if (!mounted) return;
@@ -237,9 +262,8 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
     } on ApiError catch (e) {
       if (!mounted) return;
       setState(() => _replaceRealPost(post));
-      if (e.statusCode == 401) {
-        setState(() => _activeAuthToken = null);
-      }
+      if (e.statusCode == 401) await _expireSession(token);
+      if (!mounted) return;
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(e.message)));
     } catch (_) {
@@ -263,6 +287,7 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
     final postId = int.tryParse(post.id);
     if (postId == null || _pendingSaveIds.contains(post.id)) return;
 
+    final token = _activeAuthToken!;
     final wasSaved = post.isSavedByDemoUser;
     setState(() {
       _pendingSaveIds.add(post.id);
@@ -272,11 +297,11 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
     try {
       final res = wasSaved
           ? await _apiService.unsavePost(
-              authToken: _activeAuthToken!,
+              authToken: token,
               postId: postId,
             )
           : await _apiService.savePost(
-              authToken: _activeAuthToken!,
+              authToken: token,
               postId: postId,
             );
       if (!mounted) return;
@@ -290,9 +315,8 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
     } on ApiError catch (e) {
       if (!mounted) return;
       setState(() => _replaceRealPost(post));
-      if (e.statusCode == 401) {
-        setState(() => _activeAuthToken = null);
-      }
+      if (e.statusCode == 401) await _expireSession(token);
+      if (!mounted) return;
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(e.message)));
     } catch (_) {
@@ -351,6 +375,7 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
     }
     setState(() {
       _selectedTabIndex = index;
+      if (_usesApiFeed) _realPosts = const [];
     });
     if (_usesApiFeed) {
       await _loadRealFeed();
@@ -377,8 +402,36 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
     );
   }
 
-  void _onOpenSearch() {
-    if (_usesApiFeed) return _showUnavailable('Community search');
+  Future<void> _onOpenSearch() async {
+    if (_usesApiFeed && ApiConstants.academicMvp) {
+      var query = _feedSearch ?? '';
+      final result = await showDialog<String>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Search community posts'),
+          content: TextFormField(
+            initialValue: query,
+            autofocus: true,
+            onChanged: (value) => query = value,
+            onFieldSubmitted: (value) => Navigator.pop(context, value),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, ''),
+                child: const Text('Clear')),
+            TextButton(onPressed: () => Navigator.pop(context, query),
+                child: const Text('Search')),
+          ],
+        ),
+      );
+      if (!mounted || result == null) return;
+      setState(() {
+        _feedSearch = result.trim();
+        _selectedTabIndex = 0;
+        _realPosts = const [];
+      });
+      await _loadRealFeed();
+      return;
+    }
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -482,6 +535,12 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
         apiService: _apiService,
         photoPicker: widget.photoPicker,
         onRealPostPublished: (_) {
+          if (!mounted) return;
+          setState(() {
+            _feedSearch = null;
+            _selectedTabIndex = 0;
+            _selectedHashtag = '#All';
+          });
           _loadRealFeed();
         },
         onPostPublished: () {
@@ -490,9 +549,6 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
                 0; // Switch to For You feed to see new post immediately
             _selectedHashtag = '#All';
           });
-          if (_isRealMode) {
-            _loadRealFeed();
-          }
         },
       ),
     );
@@ -638,16 +694,25 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
   ) async {
     final id = int.tryParse(post.id);
     if (id == null || !_pendingPostMutations.add(id)) return;
+    String? token;
     try {
       if (!await _ensureTravelerSignedIn('update Community') || !mounted) {
         return;
       }
-      await action(_activeAuthToken!, id);
+      token = _activeAuthToken!;
+      await action(token, id);
       if (mounted) await _loadRealFeed();
     } on ApiError catch (error) {
+      if (error.statusCode == 401) await _expireSession(token);
       if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not update this post. Try again.')),
+        );
       }
     } finally {
       _pendingPostMutations.remove(id);
@@ -847,6 +912,20 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
 
               const SizedBox(height: 10),
 
+              if (_usesApiFeed && _selectedTabIndex == 0 && (_feedSearch?.isNotEmpty ?? false))
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: InputChip(
+                    label: Text('Search: $_feedSearch'),
+                    onDeleted: () {
+                      setState(() {
+                        _feedSearch = null;
+                        _realPosts = const [];
+                      });
+                      _loadRealFeed();
+                    },
+                  ),
+                ),
               // 2. Feed Navigation Tabs (For You, Following, Saved)
               _buildFeedTabs(),
 
@@ -935,7 +1014,7 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
                               onComment: () => _onOpenComments(post),
                               onShare: () =>
                                   CommunityShareDialog.show(context, post),
-                              onAuthorTap: () =>
+                              onAuthorTap: _usesApiFeed ? null : () =>
                                   _onOpenAuthorProfile(post.author.id),
                               onMoreOptions: () => _onPostMoreOptions(post),
                               onWorkshopTap: () =>
@@ -1136,7 +1215,7 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
   /// Feed Navigation Tabs: For You, Following, Saved
   /// Selected tab styled as royal blue pill with white text
   Widget _buildFeedTabs() {
-    final tabs = ['For You', 'Following', 'Saved'];
+    final tabs = {0: 'For You', if (!_usesApiFeed) 1: 'Following', 2: 'Saved'};
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16.0),
@@ -1148,7 +1227,7 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
           borderRadius: BorderRadius.circular(22),
         ),
         child: Row(
-          children: List.generate(tabs.length, (index) {
+          children: tabs.keys.map((index) {
             final isSelected = _selectedTabIndex == index;
             final keyName = index == 0
                 ? 'tab_for_you'
@@ -1180,7 +1259,7 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
                   ),
                   child: Center(
                     child: Text(
-                      tabs[index],
+                      tabs[index]!,
                       style: TextStyle(
                         fontFamily: 'Inter',
                         fontSize: 13,
@@ -1196,7 +1275,7 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
                 ),
               ),
             );
-          }),
+          }).toList(),
         ),
       ),
     );
@@ -1204,6 +1283,10 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen>
 
   /// Empty State for Following / Saved when filtered or empty
   Widget _buildEmptyState() {
+    if (_usesApiFeed && _selectedTabIndex == 0 && (_feedSearch?.isNotEmpty ?? false)) {
+      return const Center(child: Text('No posts match this search.'));
+    }
+
     String title = 'No posts found';
     String description = 'Try selecting another hashtag or check back later.';
     IconData icon = Icons.feed_outlined;

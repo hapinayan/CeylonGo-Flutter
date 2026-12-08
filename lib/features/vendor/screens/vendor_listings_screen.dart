@@ -113,7 +113,7 @@ class _VendorListingsScreenState extends State<VendorListingsScreen> {
 
   Future<void> _handleUnauthorized() async {
     try {
-      await _storageService.clear();
+      if (!await _storageService.clearIfTokenMatches(_accessToken)) return;
     } on SecureStorageException catch (_) {}
     VendorDemoService.instance.signOutVendor();
     if (!mounted) return;
@@ -140,7 +140,8 @@ class _VendorListingsScreenState extends State<VendorListingsScreen> {
     if (!_useRealApi || _apiError != null || _providerType == null) {
       return false;
     }
-    if (_providerType == 'activity' ||
+    if (_providerType == 'homestay' ||
+        _providerType == 'activity' ||
         _providerType == 'rental' ||
         _providerType == 'vehicle_rental' ||
         _providerType == 'artisan') {

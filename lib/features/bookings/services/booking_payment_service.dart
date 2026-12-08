@@ -1,3 +1,4 @@
+import '../../auth/models/api_error.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/services/api_client.dart';
 import '../models/booking_models.dart';
@@ -31,7 +32,7 @@ class BookingPaymentService {
       '${ApiConstants.homestaysEndpoint}/$listingId/bookings',
       body: payload,
     );
-    return BookingRecord.fromJson(data as Map<String, dynamic>);
+    return BookingRecord.fromJson(ApiClient.requireObject(data));
   }
 
   /// POST /api/v1/bookings (Adventure, Guide, Bike/Bicycle Rental)
@@ -59,7 +60,7 @@ class BookingPaymentService {
     };
 
     final data = await _api.post(ApiConstants.bookingsEndpoint, body: payload);
-    return BookingRecord.fromJson(data as Map<String, dynamic>);
+    return BookingRecord.fromJson(ApiClient.requireObject(data));
   }
 
   /// GET /api/v1/bookings/my
@@ -78,19 +79,18 @@ class BookingPaymentService {
       ApiConstants.myBookingsEndpoint,
       queryParameters: params,
     );
-    if (data is List) {
-      return data
-          .whereType<Map<String, dynamic>>()
-          .map(BookingRecord.fromJson)
-          .toList();
+    if (data is! List) {
+      throw ApiError.generic(502, 'The server returned invalid bookings.');
     }
-    return [];
+    return data.map((item) => BookingRecord.fromJson(
+      ApiClient.requireObject(item),
+    )).toList();
   }
 
   /// GET /api/v1/bookings/{booking_id}
   Future<BookingRecord> getBookingDetails(int bookingId) async {
     final data = await _api.get('${ApiConstants.bookingsEndpoint}/$bookingId');
-    return BookingRecord.fromJson(data as Map<String, dynamic>);
+    return BookingRecord.fromJson(ApiClient.requireObject(data));
   }
 
   /// PATCH /api/v1/bookings/{booking_id}/status
@@ -106,7 +106,7 @@ class BookingPaymentService {
         if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
       },
     );
-    return BookingRecord.fromJson(data as Map<String, dynamic>);
+    return BookingRecord.fromJson(ApiClient.requireObject(data));
   }
 
   /// POST /api/v1/payments/simulate
@@ -126,7 +126,7 @@ class BookingPaymentService {
         'simulate_outcome': simulateOutcome,
       },
     );
-    return PaymentRecord.fromJson(data as Map<String, dynamic>);
+    return PaymentRecord.fromJson(ApiClient.requireObject(data));
   }
 
   /// POST /api/v1/payments/at-location
@@ -142,6 +142,6 @@ class BookingPaymentService {
         'request_key': requestKey,
       },
     );
-    return PaymentRecord.fromJson(data as Map<String, dynamic>);
+    return PaymentRecord.fromJson(ApiClient.requireObject(data));
   }
 }

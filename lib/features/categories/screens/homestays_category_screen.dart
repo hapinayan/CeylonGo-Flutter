@@ -1,3 +1,6 @@
+import '../models/discovery_models.dart';
+import '../../bookings/services/booking_payment_service.dart';
+import '../services/discovery_service.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -7,23 +10,24 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/ceylongo_network_image.dart';
 import '../../auth/models/api_error.dart';
 import '../../homestays/models/homestay_models.dart';
-import '../../homestays/screens/homestay_booking_screen.dart';
-import '../../homestays/screens/homestay_detail_screen.dart';
+import './homestay_detail_screen.dart';
 import '../../homestays/services/homestay_api_service.dart';
 import '../widgets/category_page_scaffold.dart';
 
 /// Real FastAPI-backed Homestays Discovery Screen (`GET /api/v1/homestays`).
-/// Supports Guest browsing, search, district filter, sort order, pagination,
+/// Supports guest browsing, destination search, and cursor pagination.
 /// and loading/empty/error/retry states without fabricated data.
 class HomestaysCategoryScreen extends StatefulWidget {
   final HomestayApiService? homestayService;
   final SecureStorageService? storageService;
+  final BookingPaymentService? bookingService;
   final String? initialDestination;
 
   const HomestaysCategoryScreen({
     super.key,
     this.homestayService,
     this.storageService,
+    this.bookingService,
     this.initialDestination,
   });
 
@@ -39,21 +43,51 @@ class _HomestaysCategoryScreenState extends State<HomestaysCategoryScreen> {
   Timer? _searchDebounce;
 
   String _selectedDistrict = 'All';
-  String _selectedSort = 'newest';
+  bool _districtFromSearch = false;
+  final _selectedDistrictChipKey = GlobalKey();
 
   bool _isLoading = true;
   bool _isLoadingMore = false;
+  bool _loadMoreFailed = false;
   String? _errorMessage;
   List<HomestayModel> _items = const [];
-  int _page = 1;
+  int? _nextBeforeId;
+  int _requestVersion = 0;
   bool _hasMore = false;
 
-  static const _districts = ['All', 'Kandy', 'Ella', 'Galle', 'Jaffna'];
-  static const List<({String label, String value})> _sortOptions = [
-    (label: 'Newest', value: 'newest'),
-    (label: 'Price: Low-High', value: 'price_asc'),
-    (label: 'Price: High-Low', value: 'price_desc'),
+  static const _districts = [
+    'All',
+    'Ampara',
+    'Anuradhapura',
+    'Badulla',
+    'Batticaloa',
+    'Colombo',
+    'Galle',
+    'Gampaha',
+    'Hambantota',
+    'Jaffna',
+    'Kalutara',
+    'Kandy',
+    'Kegalle',
+    'Kilinochchi',
+    'Kurunegala',
+    'Mannar',
+    'Matale',
+    'Matara',
+    'Monaragala',
+    'Mullaitivu',
+    'Nuwara Eliya',
+    'Polonnaruwa',
+    'Puttalam',
+    'Ratnapura',
+    'Trincomalee',
+    'Vavuniya',
   ];
+  String _sortBy = 'newest';
+  String? _initialLocality;
+
+  bool get _hasFilters => _searchController.text.trim().isNotEmpty ||
+      _initialLocality != null || _selectedDistrict != 'All' || _sortBy != 'newest';
 
   @override
   void initState() {
@@ -63,12 +97,12 @@ class _HomestaysCategoryScreenState extends State<HomestaysCategoryScreen> {
         HomestayApiService(storageService: _storageService);
     final dest = widget.initialDestination?.trim();
     if (dest != null && dest.isNotEmpty) {
-      if (_districts.any((d) => d.toLowerCase() == dest.toLowerCase())) {
-        _selectedDistrict = _districts.firstWhere(
-          (d) => d.toLowerCase() == dest.toLowerCase(),
-        );
+      final district = _matchDistrict(dest);
+      if (district == null) {
+        _initialLocality = dest;
       } else {
-        _searchController.text = dest;
+        _selectedDistrict = district;
+        _revealSelectedDistrict();
       }
     }
     _fetchHomestays(reset: true);
@@ -82,10 +116,15 @@ class _HomestaysCategoryScreenState extends State<HomestaysCategoryScreen> {
   }
 
   Future<void> _fetchHomestays({required bool reset}) async {
-    final nextPage = reset ? 1 : _page + 1;
+    if (!reset && (_isLoading || _isLoadingMore || !_hasMore)) return;
+    final requestVersion = ++_requestVersion;
     setState(() {
       if (reset) {
+        _nextBeforeId = null;
+        _hasMore = false;
         _isLoading = true;
+        _isLoadingMore = false;
+        _loadMoreFailed = false;
         _errorMessage = null;
       } else {
         _isLoadingMore = true;
@@ -93,53 +132,134 @@ class _HomestaysCategoryScreenState extends State<HomestaysCategoryScreen> {
     });
 
     final query = _searchController.text.trim();
+    final requestedCursor = reset ? null : _nextBeforeId;
     try {
       final response = await _service.listHomestays(
-        page: nextPage,
+        beforeId: requestedCursor,
         pageSize: 10,
-        name: query.isNotEmpty ? query : null,
+        location: query.isNotEmpty ? query : _initialLocality,
+        sortBy: _sortBy,
         district: _selectedDistrict != 'All' ? _selectedDistrict : null,
-        sortBy: _selectedSort,
       );
-      if (!mounted) return;
+      if (!mounted || requestVersion != _requestVersion) return;
       setState(() {
-        _items = reset ? response.items : [..._items, ...response.items];
-        _page = response.page;
-        _hasMore = response.hasMore;
+        _items = {
+          if (!reset) for (final item in _items) item.id: item,
+          for (final item in response.items) item.id: item,
+        }.values.toList();
+        _nextBeforeId = response.nextBeforeId == requestedCursor
+            ? null : response.nextBeforeId;
+        _hasMore = _nextBeforeId != null;
         _isLoading = false;
         _isLoadingMore = false;
+        _loadMoreFailed = false;
       });
     } on ApiError catch (e) {
-      if (!mounted) return;
+      if (!mounted || requestVersion != _requestVersion) return;
       setState(() {
         _isLoading = false;
         _isLoadingMore = false;
-        if (reset) _errorMessage = e.message;
+        if (reset) {
+          _errorMessage = e.message;
+        } else {
+          _loadMoreFailed = true;
+        }
       });
+      if (!reset) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || requestVersion != _requestVersion) return;
       setState(() {
         _isLoading = false;
         _isLoadingMore = false;
-        if (reset) _errorMessage = 'Unable to load homestays right now.';
+        if (reset) {
+          _errorMessage = 'Unable to load homestays right now.';
+        } else {
+          _loadMoreFailed = true;
+        }
       });
     }
   }
 
-  void _onSearchChanged(String _) {
+  String? _matchDistrict(String input) {
+    final normalized = input.trim().toLowerCase();
+    return _districts.skip(1)
+        .where((district) => district.toLowerCase() == normalized)
+        .firstOrNull;
+  }
+
+  void _revealSelectedDistrict() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final chip = _selectedDistrictChipKey.currentContext;
+      if (chip == null) return;
+      Scrollable.ensureVisible(
+        chip,
+        alignment: 0.5,
+        duration: const Duration(milliseconds: 200),
+      );
+    });
+  }
+
+  void _onSearchChanged(String value) {
     _searchDebounce?.cancel();
+    _requestVersion++;
+    final district = _matchDistrict(value);
+    final previousDistrict = _selectedDistrict;
+    setState(() {
+      if (district != null) {
+        _selectedDistrict = district;
+        _districtFromSearch = true;
+      } else if (_districtFromSearch) {
+        _selectedDistrict = 'All';
+        _districtFromSearch = false;
+      }
+      _initialLocality = null;
+      _isLoading = true;
+      _isLoadingMore = false;
+    });
+    if (_selectedDistrict != previousDistrict) _revealSelectedDistrict();
     _searchDebounce = Timer(const Duration(milliseconds: 300), () {
       if (mounted) _fetchHomestays(reset: true);
     });
   }
 
+  void _clearSearch() {
+    _searchDebounce?.cancel();
+    _searchController.clear();
+    final resetDistrict = _districtFromSearch;
+    setState(() {
+      _initialLocality = null;
+      if (resetDistrict) {
+        _selectedDistrict = 'All';
+        _districtFromSearch = false;
+      }
+    });
+    if (resetDistrict) _revealSelectedDistrict();
+    _fetchHomestays(reset: true);
+  }
+
   void _clearFilters() {
+    _searchDebounce?.cancel();
     _searchController.clear();
     setState(() {
       _selectedDistrict = 'All';
-      _selectedSort = 'newest';
+      _districtFromSearch = false;
+      _sortBy = 'newest';
+      _initialLocality = null;
     });
+    _revealSelectedDistrict();
     _fetchHomestays(reset: true);
+  }
+
+  void _openListing(int listingId, {bool openBooking = false}) {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => HomestayDetailScreen(
+        listingId: listingId,
+        openBooking: openBooking,
+        discoveryService: DiscoveryService(apiClient: _service.discoveryClient),
+        bookingService: widget.bookingService ?? BookingPaymentService(apiClient: _service.discoveryClient),
+        storageService: _storageService,
+      ),
+    ));
   }
 
   @override
@@ -177,15 +297,16 @@ class _HomestaysCategoryScreenState extends State<HomestaysCategoryScreen> {
               controller: _searchController,
               onChanged: _onSearchChanged,
               decoration: InputDecoration(
-                hintText: 'Search homestays by name...',
+                hintText: 'Search by name, district or town',
                 prefixIcon: const Icon(
                   Icons.search_rounded,
                   color: AppTheme.primaryNavy,
                 ),
-                suffixIcon: _searchController.text.isNotEmpty
+                suffixIcon: _searchController.text.isNotEmpty || _initialLocality != null
                     ? IconButton(
                         icon: const Icon(Icons.clear),
-                        onPressed: _clearFilters,
+                        tooltip: 'Clear search',
+                        onPressed: _clearSearch,
                       )
                     : null,
                 border: OutlineInputBorder(
@@ -198,34 +319,52 @@ class _HomestaysCategoryScreenState extends State<HomestaysCategoryScreen> {
           CategoryChipFilterRow(
             options: _districts,
             selected: _selectedDistrict,
+            selectedChipKey: _selectedDistrictChipKey,
             onSelected: (val) {
-              setState(() => _selectedDistrict = val);
+              _searchDebounce?.cancel();
+              setState(() {
+                final searchedDistrict = _matchDistrict(_searchController.text);
+                if (searchedDistrict != null && searchedDistrict != val) {
+                  _searchController.clear();
+                }
+                _districtFromSearch = false;
+                _initialLocality = null;
+                _selectedDistrict = val;
+              });
               _fetchHomestays(reset: true);
             },
           ),
-          const SizedBox(height: 6),
-          SizedBox(
-            height: 34,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              itemCount: _sortOptions.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (context, idx) {
-                final opt = _sortOptions[idx];
-                final selected = opt.value == _selectedSort;
-                return ChoiceChip(
-                  label: Text(opt.label),
-                  selected: selected,
-                  onSelected: (_) {
-                    setState(() => _selectedSort = opt.value);
-                    _fetchHomestays(reset: true);
-                  },
-                );
-              },
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: Wrap(
+                alignment: WrapAlignment.end,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                children: [
+                  if (_hasFilters &&
+                      (_items.isNotEmpty || _isLoading || _errorMessage != null))
+                    TextButton(onPressed: _clearFilters, child: const Text('Clear Filters')),
+                  DropdownButton<String>(
+                    key: const Key('homestays_sort'),
+                    value: _sortBy,
+                    items: const [
+                      DropdownMenuItem(value: 'newest', child: Text('Newest')),
+                      DropdownMenuItem(value: 'price_asc', child: Text('Price: Low–High')),
+                      DropdownMenuItem(value: 'price_desc', child: Text('Price: High–Low')),
+                    ],
+                    onChanged: (value) {
+                      if (value == null || value == _sortBy) return;
+                      _searchDebounce?.cancel();
+                      setState(() => _sortBy = value);
+                      _fetchHomestays(reset: true);
+                    },
+                  ),
+                ],
+              ),
             ),
           ),
-          const SizedBox(height: 8),
           Expanded(
             child: _isLoading
                 ? const Center(
@@ -316,7 +455,7 @@ class _HomestaysCategoryScreenState extends State<HomestaysCategoryScreen> {
                                               strokeWidth: 2,
                                             ),
                                           )
-                                        : const Text('Load More Homestays'),
+                                        : Text(_loadMoreFailed ? 'Retry loading more' : 'Load More Homestays'),
                                   ),
                                 );
                               }
@@ -324,31 +463,8 @@ class _HomestaysCategoryScreenState extends State<HomestaysCategoryScreen> {
                               final item = _items[index];
                               return _RealHomestayCard(
                                 item: item,
-                                onViewDetails: () {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => HomestayDetailScreen(
-                                        homestayId: item.id,
-                                        initialHomestay: item,
-                                        homestayService: _service,
-                                        storageService: _storageService,
-                                      ),
-                                    ),
-                                  );
-                                },
-                                onBookTap: () {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => HomestayBookingScreen(
-                                        homestay: item,
-                                        homestayService: _service,
-                                        storageService: _storageService,
-                                      ),
-                                    ),
-                                  );
-                                },
+                                onViewDetails: () => _openListing(item.id),
+                                onBookTap: () => _openListing(item.id, openBooking: true),
                               );
                             },
                           ),
@@ -392,19 +508,12 @@ class _RealHomestayCard extends StatelessWidget {
         children: [
           SizedBox(
             height: 150,
-            child: item.primaryImageUrl != null
-                ? CeylonGoNetworkImage(
-                    imageUrl: item.primaryImageUrl!,
-                    fit: BoxFit.cover,
-                  )
-                : Container(
-                    color: AppTheme.primarySubtle,
-                    child: const Icon(
-                      Icons.home_work_outlined,
-                      size: 48,
-                      color: AppTheme.primaryNavy,
-                    ),
-                  ),
+            child: CeylonGoNetworkImage(
+              imageUrl: homestayImageForDisplay(item.primaryImageUrl ?? ''),
+              fallbackIcon: Icons.home_work_outlined,
+              fallbackLabel: 'No image available',
+              fit: BoxFit.cover,
+            ),
           ),
           Padding(
             padding: const EdgeInsets.all(14),
@@ -422,7 +531,10 @@ class _RealHomestayCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '${item.displayLocation} • Max ${item.maxGuests} guests',
+                  [
+                    item.displayLocation.trim(),
+                    if (item.maxGuests > 0) 'Max ${item.maxGuests} ${item.maxGuests == 1 ? 'guest' : 'guests'}',
+                  ].where((part) => part.isNotEmpty).join(' • '),
                   style: const TextStyle(
                     fontFamily: 'Inter',
                     fontSize: 12.5,
@@ -431,7 +543,7 @@ class _RealHomestayCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'LKR ${item.pricePerNight.toStringAsFixed(0)} / night',
+                  '${formatLkrAmount(item.pricePerNight)} / night',
                   style: const TextStyle(
                     fontFamily: 'Inter',
                     fontSize: 15,
@@ -462,7 +574,8 @@ class _RealHomestayCard extends StatelessWidget {
                           backgroundColor: AppTheme.primaryNavy,
                           foregroundColor: Colors.white,
                         ),
-                        child: const Text('Book Stay'),
+                        child: Text(item.units.any((room) => room.isActive)
+                            ? 'Book Stay' : 'Booking unavailable'),
                       ),
                     ),
                   ],

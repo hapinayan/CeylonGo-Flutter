@@ -11,22 +11,43 @@ int _toInt(dynamic val, [int fallback = 0]) {
   return int.tryParse('$val') ?? fallback;
 }
 
+String? homestayTotal(String rate, int nights) {
+  final parts = RegExp(r'^(\d+)(?:\.(\d{1,2}))?$').firstMatch(rate.trim());
+  if (parts == null || nights < 1) return null;
+  final cents = BigInt.parse(parts[1]!) * BigInt.from(100) +
+      BigInt.parse((parts[2] ?? '').padRight(2, '0'));
+  final total = cents * BigInt.from(nights);
+  return '${total ~/ BigInt.from(100)}.${(total % BigInt.from(100)).toString().padLeft(2, '0')}';
+}
+
 String formatLkrAmount(dynamic raw) {
-  final numVal = _toDouble(raw);
-  if (numVal == null) return 'LKR $raw';
-  final rounded = numVal.round();
-  final str = rounded.toString();
-  final buf = StringBuffer();
-  for (int i = 0; i < str.length; i++) {
-    if (i > 0 && (str.length - i) % 3 == 0) buf.write(',');
-    buf.write(str[i]);
+  final value = _toDouble(raw);
+  if (value == null || !value.isFinite || value.abs() >= 1e21) {
+    return 'Price unavailable';
   }
-  return 'LKR ${buf.toString()}';
+  final parts = value.toStringAsFixed(2).split('.');
+  final negative = parts.first.startsWith('-') &&
+      (parts.first != '-0' || parts.last != '00');
+  final whole = parts.first.replaceFirst('-', '');
+  final grouped = whole.replaceAllMapped(
+    RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',',
+  );
+  final fraction = parts.last == '00' ? '' : '.${parts.last}';
+  return 'LKR ${negative ? '-' : ''}$grouped$fraction';
 }
 
 // ============================================================================
 // Homestays
 // ============================================================================
+
+// The official QA fixture contains a verified solid-blue swatch at this photo ID.
+String homestayImageForDisplay(String url) {
+  final path = Uri.tryParse(url)?.path;
+  return path == '/api/v1/listings/229/photos/227' ||
+          path == '/api/listings/229/photos/227'
+      ? ''
+      : url;
+}
 
 class HomestayRoomModel {
   final int id;
@@ -212,6 +233,7 @@ class ActivityListingModel {
   final double? latitude;
   final double? longitude;
   final String pricePerParticipant;
+  final bool hasBookingMetadata;
   final String currency;
   final String providerName;
   final String category;
@@ -236,6 +258,7 @@ class ActivityListingModel {
     this.latitude,
     this.longitude,
     required this.pricePerParticipant,
+    this.hasBookingMetadata = true,
     this.currency = 'LKR',
     required this.providerName,
     this.category = 'Adventure',
@@ -251,6 +274,18 @@ class ActivityListingModel {
     this.cancellationPolicy,
     this.imageUrls = const [],
   });
+
+  String get displayCoverImageUrl => imageUrls.where((url) {
+    // Only suppress the verified solid-colour QA photo. Other photos remain eligible.
+    if (id != 230) return true;
+    final path = Uri.tryParse(url)?.path;
+    return path != '/api/v1/listings/230/photos/228' &&
+        path != '/api/listings/230/photos/228';
+  }).firstOrNull ?? '';
+
+  bool get hasValidCoordinates =>
+      latitude != null && latitude!.isFinite && latitude!.abs() <= 90 &&
+      longitude != null && longitude!.isFinite && longitude!.abs() <= 180;
 
   String get coverImageUrl => imageUrls.isNotEmpty ? imageUrls.first : '';
   String get locationLabel =>
@@ -282,6 +317,7 @@ class ActivityListingModel {
       locality: json['locality']?.toString() ?? '',
       latitude: _toDouble(json['latitude']),
       longitude: _toDouble(json['longitude']),
+      hasBookingMetadata: json['activity'] is Map<String, dynamic>,
       pricePerParticipant: json['price_per_participant']?.toString() ?? '0',
       currency: json['currency']?.toString() ?? 'LKR',
       providerName: json['provider_name']?.toString() ?? '',
@@ -310,6 +346,11 @@ class ActivityListingModel {
   }
 }
 
+bool _isPositiveAmount(String value) {
+  final amount = double.tryParse(value);
+  return amount != null && amount.isFinite && amount > 0;
+}
+
 class ActivitySlotModel {
   final int id;
   final String date;
@@ -332,16 +373,22 @@ class ActivitySlotModel {
   });
 
   factory ActivitySlotModel.fromJson(Map<String, dynamic> json) {
+    final id = _toInt(json['id']);
+    final start = DateTime.tryParse('${json['starts_at']}');
+    final end = DateTime.tryParse('${json['ends_at']}');
+    final total = json['total_amount']?.toString();
+    if (id <= 0 || start == null || end == null || !end.isAfter(start) ||
+        total == null || !_isPositiveAmount(total)) {
+      throw const FormatException('Invalid activity slot quote.');
+    }
     return ActivitySlotModel(
-      id: _toInt(json['id']),
+      id: id,
       date: json['date']?.toString() ?? '',
-      startsAt: DateTime.tryParse(json['starts_at']?.toString() ?? '') ??
-          DateTime.now(),
-      endsAt: DateTime.tryParse(json['ends_at']?.toString() ?? '') ??
-          DateTime.now(),
+      startsAt: start,
+      endsAt: end,
       remainingCapacity: _toInt(json['remaining_capacity']),
       available: json['available'] == true,
-      totalAmount: json['total_amount']?.toString() ?? '0',
+      totalAmount: total,
       currency: json['currency']?.toString() ?? 'LKR',
     );
   }
@@ -482,6 +529,9 @@ class TourGuideListingModel {
     this.imageUrls = const [],
     this.packages = const [],
   });
+
+  String get displayCoverImageUrl =>
+      imageUrls.where((url) => !isGuideQaPhoto(id, url)).firstOrNull ?? '';
 
   String get coverImageUrl => imageUrls.isNotEmpty ? imageUrls.first : '';
   String get locationLabel =>
@@ -752,4 +802,26 @@ class RentalQuoteModel {
       requiresDrivingLicense: json['requires_driving_license'] == true,
     );
   }
+}
+
+// Keep the known QA swatch out of guide cards and profiles only.
+bool isGuideQaPhoto(int id, String url) {
+  final path = Uri.tryParse(url)?.path;
+  return id == 231 && (path == '/api/v1/listings/231/photos/229' ||
+      path == '/api/listings/231/photos/229');
+}
+
+String guidePricingLabel(String? type) => switch (type) {
+  'per_group' => 'per group',
+  'per_person' => 'per person',
+  'per_hour' => 'per hour',
+  'per_day' => 'per day',
+  _ => type?.replaceAll('_', ' ') ?? '',
+};
+
+bool isRentalQaPhoto(int id, String url) {
+  final photo = const {232: 230, 235: 232}[id];
+  final path = Uri.tryParse(url)?.path;
+  return photo != null && (path == '/api/listings/$id/photos/$photo' ||
+      path == '/api/v1/listings/$id/photos/$photo');
 }

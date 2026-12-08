@@ -428,7 +428,7 @@ void main() {
         // Pick 2 gallery photos
         await tester.tap(find.byKey(const Key('community_gallery_pick_btn')));
         await tester.pumpAndSettle();
-        expect(find.text('2/10 photos'), findsOneWidget);
+        expect(find.text('2/6 photos'), findsOneWidget);
 
         // Preview first photo
         await tester.tap(find.byKey(const Key('community_photo_preview_0')));
@@ -445,7 +445,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('community_photo_remove_1')));
         await tester.pumpAndSettle();
-        expect(find.text('1/10 photos'), findsOneWidget);
+        expect(find.text('1/6 photos'), findsOneWidget);
 
         // Enter caption and publish -> Post succeeds, upload fails (partial success)
         await tester.enterText(

@@ -1,3 +1,4 @@
+import '../../provider/screens/provider_listings_screen.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/services/secure_storage_service.dart';
@@ -77,7 +78,7 @@ class _VendorAvailabilityScreenState extends State<VendorAvailabilityScreen> {
     super.initState();
     _apiService = widget.providerService ?? ProviderApiService();
     _storageService = widget.storageService ?? SecureStorageService();
-    final now = DateTime.now();
+    final now = _today;
     _selectedDate = DateTime(now.year, now.month, now.day);
     _displayedMonth = DateTime(now.year, now.month, 1);
     final listings = _service.listings;
@@ -109,7 +110,7 @@ class _VendorAvailabilityScreenState extends State<VendorAvailabilityScreen> {
 
   Future<void> _handleUnauthorized() async {
     try {
-      await _storageService.clear();
+      if (!await _storageService.clearIfTokenMatches(_accessToken)) return;
     } on SecureStorageException catch (_) {}
     VendorDemoService.instance.signOutVendor();
     if (!mounted) return;
@@ -127,7 +128,8 @@ class _VendorAvailabilityScreenState extends State<VendorAvailabilityScreen> {
       _providerType == 'rental' || _providerType == 'vehicle_rental';
 
   bool get _isSupportedRealCategory =>
-      _providerType == 'tour_guide' || _isRental;
+      _providerType == 'tour_guide' || _providerType == 'homestay' ||
+      _providerType == 'activity' || _isRental;
 
   Future<void> _loadRealAvailability() async {
     final token = _accessToken;
@@ -209,13 +211,27 @@ class _VendorAvailabilityScreenState extends State<VendorAvailabilityScreen> {
               !day.isAfter(entry.endDate ?? entry.date),
         )
         .toList();
-    if (slots.length != 1) {
-      setState(
-        () => _apiError =
-            'Select a date with exactly one matching availability slot.',
-      );
+    if (slots.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+        'No matching slot on this date. Add a slot from inventory management.',
+      )));
       return;
     }
+    final slot = slots.length == 1 ? slots.single :
+        await showDialog<ProviderRealAvailabilityItemModel>(
+          context: context,
+          builder: (dialogContext) => SimpleDialog(
+            title: const Text('Select an availability slot'),
+            children: [
+              for (final item in slots)
+                SimpleDialogOption(
+                  onPressed: () => Navigator.pop(dialogContext, item),
+                  child: Text('${item.slotPayload?['starts_at']} to ${item.slotPayload?['ends_at']}'),
+                ),
+            ],
+          ),
+        );
+    if (!mounted || slot == null || _isMutatingApi || _selectedVehicleId != listingId) return;
     setState(() {
       _isMutatingApi = true;
       _apiError = null;
@@ -224,11 +240,10 @@ class _VendorAvailabilityScreenState extends State<VendorAvailabilityScreen> {
       await _apiService.updateListingSlot(
         token,
         listingId,
-        slots.single,
+        slot,
         makeAvailable,
       );
       if (!mounted) return;
-      setState(() => _isMutatingApi = false);
       await _loadRealAvailability();
     } on ApiError catch (e) {
       if (!mounted) return;
@@ -236,14 +251,21 @@ class _VendorAvailabilityScreenState extends State<VendorAvailabilityScreen> {
         await _handleUnauthorized();
         return;
       }
-      setState(() => _isMutatingApi = false);
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not update availability. Try again.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isMutatingApi = false);
     }
   }
 
   DateTime get _today {
-    final now = DateTime.now();
+    final now = DateTime.now().toUtc().add(const Duration(hours: 5, minutes: 30));
     return DateTime(now.year, now.month, now.day);
   }
 
@@ -657,7 +679,15 @@ class _VendorAvailabilityScreenState extends State<VendorAvailabilityScreen> {
     );
     final firstWeekdayOffset = _displayedMonth.weekday - 1;
     final totalCells = firstWeekdayOffset + daysInMonth;
-    final isSelectedAvailable = _findRealBlockForDate(_selectedDate) == null;
+    final selectedSlots = _realEntries.where(
+      (entry) => !_selectedDate.isBefore(entry.date) &&
+          !_selectedDate.isAfter(entry.endDate ?? entry.date),
+    );
+    final hasOpenSlots = selectedSlots.any((entry) => entry.isAvailable);
+    final hasClosedSlots = selectedSlots.any((entry) => !entry.isAvailable);
+    final availabilityLabel = hasOpenSlots && hasClosedSlots
+        ? 'Mixed'
+        : hasClosedSlots ? 'Blocked' : 'Available';
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -726,7 +756,7 @@ class _VendorAvailabilityScreenState extends State<VendorAvailabilityScreen> {
                 child: Padding(
                   padding: EdgeInsets.all(24),
                   child: Text(
-                    'Add a rental vehicle first to manage its availability blocks.',
+                    'Add a listing first to manage its availability.',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: Color(0xFF64748B)),
                   ),
@@ -738,6 +768,18 @@ class _VendorAvailabilityScreenState extends State<VendorAvailabilityScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     if (_isSupportedRealCategory) ...[
+                      OutlinedButton(
+                        onPressed: _isMutatingApi ? null : () async {
+                          await Navigator.of(context).push(MaterialPageRoute(
+                            builder: (_) => ProviderListingsScreen(
+                              focusAvailability: true,
+                              storageService: _storageService,
+                            ),
+                          ));
+                          if (mounted) await _loadRealAvailability();
+                        },
+                        child: const Text('Manage inventory and slots'),
+                      ),
                       DropdownButtonFormField<int>(
                         key: const Key('availability_vehicle_dropdown'),
                         initialValue: _selectedVehicleId,
@@ -877,7 +919,7 @@ class _VendorAvailabilityScreenState extends State<VendorAvailabilityScreen> {
                     ),
                     const SizedBox(height: 16),
                     Text(
-                      'Selected: ${_formatDateIso(_selectedDate)} (${isSelectedAvailable ? 'Available' : 'Blocked'})',
+                      'Selected: ${_formatDateIso(_selectedDate)} ($availabilityLabel)',
                       style: const TextStyle(
                         fontFamily: 'Inter',
                         fontWeight: FontWeight.w700,
@@ -890,7 +932,7 @@ class _VendorAvailabilityScreenState extends State<VendorAvailabilityScreen> {
                         Expanded(
                           child: ElevatedButton(
                             key: const Key('real_mark_available_btn'),
-                            onPressed: (_isMutatingApi || isSelectedAvailable)
+                            onPressed: (_isMutatingApi || !hasClosedSlots)
                                 ? null
                                 : () => _setRealDateAvailable(true),
                             style: ElevatedButton.styleFrom(
@@ -904,7 +946,7 @@ class _VendorAvailabilityScreenState extends State<VendorAvailabilityScreen> {
                         Expanded(
                           child: ElevatedButton(
                             key: const Key('real_mark_unavailable_btn'),
-                            onPressed: (_isMutatingApi || !isSelectedAvailable)
+                            onPressed: (_isMutatingApi || selectedSlots.isNotEmpty && !hasOpenSlots)
                                 ? null
                                 : () => _setRealDateAvailable(false),
                             style: ElevatedButton.styleFrom(

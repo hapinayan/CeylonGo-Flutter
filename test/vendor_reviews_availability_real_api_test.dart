@@ -290,10 +290,11 @@ void main() {
   });
 
   group('VendorAvailabilityScreen Real API & Demo Mode Widget Tests', () {
-    testWidgets('Tour Guide Real API Mode blocks and unblocks selected date', (
+    for (final multipleSlots in [false, true]) {
+    testWidgets('Guide slot controls recover and toggle with multiple=$multipleSlots', (
       tester,
     ) async {
-      final today = DateTime.now();
+      final today = DateTime.now().toUtc().add(const Duration(hours: 5, minutes: 30));
       final isoToday =
           '${today.year.toString().padLeft(4, '0')}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}';
       final slot = <String, dynamic>{
@@ -306,6 +307,8 @@ void main() {
         'is_open': true,
       };
 
+      final second = {...slot, 'id': 92, 'starts_at': '${isoToday}T12:00:00'};
+      var writes = 0;
       final service = ProviderApiService(
         client: MockClient((req) async {
           if (req.url.path == '/api/v1/providers/me') {
@@ -333,10 +336,14 @@ void main() {
             );
           }
           if (req.url.path == '/api/v1/provider/listings/7/availability') {
-            return http.Response(jsonEncode([slot]), 200);
+            return http.Response(jsonEncode([slot, if (multipleSlots) second]), 200);
           }
           if (req.method == 'PUT' &&
               req.url.path == '/api/v1/provider/listings/7/availability/91') {
+            writes++;
+            if (multipleSlots && writes == 1) {
+              throw http.ClientException('Unavailable');
+            }
             slot['is_open'] = jsonDecode(req.body)['is_open'];
             return http.Response(jsonEncode(slot), 200);
           }
@@ -362,7 +369,25 @@ void main() {
       await tester.tap(blockBtn);
       await tester.pumpAndSettle();
 
-      expect(find.text('Selected: $isoToday (Blocked)'), findsOneWidget);
+      if (multipleSlots) {
+        expect(find.text('Select an availability slot'), findsOneWidget);
+        await tester.tap(find.byType(SimpleDialogOption).first);
+        await tester.pumpAndSettle();
+        expect(writes, 1);
+        expect(find.text('Selected: $isoToday (Available)'), findsOneWidget);
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(blockBtn);
+        await tester.tap(blockBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byType(SimpleDialogOption).first);
+        await tester.pumpAndSettle();
+        expect(writes, 2);
+      }
+      expect(
+        find.text('Selected: $isoToday (${multipleSlots ? 'Mixed' : 'Blocked'})'),
+        findsOneWidget,
+      );
 
       final availBtn = find.byKey(const Key('real_mark_available_btn'));
       await tester.ensureVisible(availBtn);
@@ -371,9 +396,10 @@ void main() {
 
       expect(find.text('Selected: $isoToday (Available)'), findsOneWidget);
     });
+    }
 
     testWidgets(
-      'Unsupported category (homestay) shows clear unsupported banner without demo fallback',
+      'Homestay availability supports an empty live listing catalog',
       (tester) async {
         final service = ProviderApiService(
           client: MockClient((req) async {
@@ -410,8 +436,9 @@ void main() {
 
         expect(
           find.byKey(const Key('vendor_availability_unsupported_banner')),
-          findsOneWidget,
+          findsNothing,
         );
+        expect(find.text('Add a listing first to manage its availability.'), findsOneWidget);
         expect(find.textContaining('Demo Mode'), findsNothing);
       },
     );

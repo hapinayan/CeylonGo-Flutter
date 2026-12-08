@@ -1,3 +1,4 @@
+import '../../../core/services/api_client.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -20,6 +21,8 @@ import '../models/rental_vehicle_models.dart';
 /// - `GET /api/v1/rental-bookings/me` (authenticated Traveler)
 /// - `PATCH /api/v1/rental-bookings/{booking_id}/cancel` (authenticated Traveler)
 class RentalVehicleApiService {
+  ApiClient get discoveryClient => ApiClient(client: _client, storageService: _storageService, timeoutDuration: timeoutDuration);
+
   final http.Client _client;
   final SecureStorageService _storageService;
   final Duration timeoutDuration;
@@ -30,6 +33,21 @@ class RentalVehicleApiService {
     this.timeoutDuration = const Duration(seconds: 20),
   })  : _client = client ?? http.Client(),
         _storageService = storageService ?? SecureStorageService();
+
+  Future<Set<String>> listVehicleCategories() async {
+    final decoded = await _send(
+      () => _client.get(
+        Uri.parse(ApiConstants.rentalVehicleCategoriesEndpoint),
+        headers: ApiConstants.defaultHeaders,
+      ).timeout(timeoutDuration),
+      expectedStatuses: const {200},
+    );
+    if (decoded is! List) throw _invalidResponseError();
+    return decoded.whereType<Map>()
+        .map((entry) => entry['category'])
+        .whereType<String>()
+        .toSet();
+  }
 
   Future<RentalVehicleListResponseModel> listVehicles({
     int page = 1,
@@ -333,7 +351,7 @@ class RentalVehicleApiService {
   }) async {
     try {
       final response = await requestFn();
-      final decoded = _decodeBody(response.body);
+      final decoded = _decodeBody(utf8.decode(response.bodyBytes));
       if (expectedStatuses.contains(response.statusCode)) {
         return decoded;
       }

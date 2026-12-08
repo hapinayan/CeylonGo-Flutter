@@ -59,6 +59,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   }
 
   Future<void> _onSendResetLink() async {
+    if (_isLoading) return;
     setState(() {
       _statusMessage = null;
       _isError = false;
@@ -94,7 +95,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         setState(() {
           _isLoading = false;
           _isError = true;
-          _statusMessage = e.code == 'BACKEND_NOT_CONFIGURED'
+          _statusMessage = e.statusCode == 429
+              ? 'Please wait ${e.retryAfterSeconds ?? 60}s before requesting another reset email.'
+              : e.code == 'BACKEND_NOT_CONFIGURED'
               ? 'Password reset is not yet supported by the CeylonGo backend server. Please contact support@ceylongo.com for assistance.'
               : e.message;
         });

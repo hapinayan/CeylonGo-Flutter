@@ -263,9 +263,9 @@ class RentalVehicleSummaryModel {
       currency: (json['currency'] ?? 'LKR').toString(),
       status: (json['status'] ?? 'available').toString(),
       modelYear: _parseNullableInt(json['model_year']),
-      seatingCapacity: _parseInt(json['seating_capacity'], fallback: 2),
-      transmission: (json['transmission'] ?? 'manual').toString(),
-      fuelType: (json['fuel_type'] ?? 'petrol').toString(),
+      seatingCapacity: _parseInt(json['seating_capacity'], fallback: 0),
+      transmission: (json['transmission'] ?? '').toString(),
+      fuelType: (json['fuel_type'] ?? '').toString(),
       district: json['district']?.toString(),
       city: json['city']?.toString(),
       locationId: _parseNullableInt(json['location_id']),
@@ -277,7 +277,7 @@ class RentalVehicleSummaryModel {
       securityDeposit: _parseNullableDouble(json['security_deposit']),
       isInsured: _parseBool(json['is_insured']),
       insuranceStatus: json['insurance_status']?.toString(),
-      fuelPolicy: (json['fuel_policy'] ?? 'same_to_same').toString(),
+      fuelPolicy: (json['fuel_policy'] ?? '').toString(),
     );
   }
 
@@ -435,9 +435,9 @@ class RentalVehicleDetailModel {
       currency: (json['currency'] ?? 'LKR').toString(),
       status: (json['status'] ?? 'available').toString(),
       modelYear: _parseNullableInt(json['model_year']),
-      seatingCapacity: _parseInt(json['seating_capacity'], fallback: 2),
-      transmission: (json['transmission'] ?? 'manual').toString(),
-      fuelType: (json['fuel_type'] ?? 'petrol').toString(),
+      seatingCapacity: _parseInt(json['seating_capacity'], fallback: 0),
+      transmission: (json['transmission'] ?? '').toString(),
+      fuelType: (json['fuel_type'] ?? '').toString(),
       district: json['district']?.toString(),
       city: json['city']?.toString(),
       locationId: _parseNullableInt(json['location_id']),
@@ -456,7 +456,7 @@ class RentalVehicleDetailModel {
               Map<String, dynamic>.from(rawIns),
             )
           : null,
-      fuelPolicy: (json['fuel_policy'] ?? 'same_to_same').toString(),
+      fuelPolicy: (json['fuel_policy'] ?? '').toString(),
       helmets: rawHelmets is Map
           ? RentalHelmetInfoModel.fromJson(
               Map<String, dynamic>.from(rawHelmets),
@@ -614,7 +614,7 @@ class RentalQuoteModel {
           _parseInt(json['free_cancellation_hours'], fallback: 24),
       isInsured: _parseBool(json['is_insured']),
       insuranceStatus: json['insurance_status']?.toString(),
-      fuelPolicy: (json['fuel_policy'] ?? 'same_to_same').toString(),
+      fuelPolicy: (json['fuel_policy'] ?? '').toString(),
     );
   }
 }

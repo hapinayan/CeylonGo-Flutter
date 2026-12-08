@@ -101,7 +101,7 @@ class _VendorEarningsScreenState extends State<VendorEarningsScreen> {
   Future<void> _handleUnauthorized() async {
     final storage = widget.storageService ?? SecureStorageService();
     try {
-      await storage.clear();
+      if (!await storage.clearIfTokenMatches(_activeRealToken)) return;
     } on SecureStorageException catch (_) {}
     VendorDemoService.instance.signOutVendor();
     if (!mounted) return;
