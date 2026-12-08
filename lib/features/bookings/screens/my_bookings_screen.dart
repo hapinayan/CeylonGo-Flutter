@@ -6,6 +6,9 @@ import '../../categories/models/discovery_models.dart';
 import '../models/booking_models.dart';
 import '../services/booking_payment_service.dart';
 import '../widgets/booking_payment_sheet.dart';
+import '../../reviews/models/review_models.dart';
+import '../../reviews/services/reviews_service.dart';
+import '../../reviews/widgets/review_form_sheet.dart';
 
 /// Academic MVP Traveler My Bookings Screen (GET /api/v1/bookings/my).
 class MyBookingsScreen extends StatefulWidget {
@@ -188,6 +191,54 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
                     ),
                   ),
                 ),
+              if (full.status == 'completed') ...[
+                const SizedBox(height: 10),
+                ElevatedButton.icon(
+                  onPressed: () async {
+                    Navigator.pop(ctx);
+                    TravelerReviewItem? existing;
+                    try {
+                      existing = await ReviewsService().getBookingReview(full.id);
+                    } catch (_) {}
+                    if (!mounted) return;
+                    final saved = await showModalBottomSheet<TravelerReviewItem>(
+                      context: context,
+                      isScrollControlled: true,
+                      backgroundColor: Colors.white,
+                      shape: const RoundedRectangleBorder(
+                        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+                      ),
+                      builder: (_) => ReviewFormSheet(
+                        bookingId: full.id,
+                        serviceName: full.bookingReference ?? 'Booking #${full.id}',
+                        bookingReference: full.bookingReference,
+                        existingReview: existing,
+                      ),
+                    );
+                    if (saved != null && mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            saved.status == 'withdrawn'
+                                ? 'Your review has been withdrawn.'
+                                : 'Thank you! Your review has been saved.',
+                          ),
+                        ),
+                      );
+                    }
+                  },
+                  icon: const Icon(Icons.star_outline, size: 18),
+                  label: const Text('Rate & Review / View My Review'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.primaryNavy,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+              ],
               if (canCancel) ...[
                 const SizedBox(height: 10),
                 OutlinedButton.icon(
