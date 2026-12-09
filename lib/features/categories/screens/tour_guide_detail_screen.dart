@@ -1,4 +1,5 @@
 import '../../../core/constants/api_constants.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -252,8 +253,12 @@ class _TourGuideDetailScreenState extends State<TourGuideDetailScreen> {
     if (foundPackage || cancelled()) return;
     await for (final candidate in service.candidates(
       (cursor) => _discoveryService.alternativeCatalog(
-        endpoint: ApiConstants.tourGuidesEndpoint, parse: TourGuideListingModel.fromJson,
-        district: item.district, cursor: cursor, nestedListingId: true),
+        endpoint: ApiConstants.tourGuidesEndpoint,
+        parse: TourGuideListingModel.fromJson,
+        district: item.district,
+        cursor: cursor,
+        nestedListingId: true,
+      ),
       (candidate) => candidate.id,
       cancelled,
     )) {
@@ -452,8 +457,7 @@ class _TourGuideDetailScreenState extends State<TourGuideDetailScreen> {
             booking: booking,
             service: _bookingService,
             serviceTitle: _guide?.title ?? 'Tour Guide Booking',
-            summarySubtitle:
-                '${_formatDate(_colombo(slot.startsAt))} • $participants participant(s)',
+            summarySubtitle: '$participants participant(s)',
           ),
         ),
       );
@@ -495,7 +499,11 @@ class _TourGuideDetailScreenState extends State<TourGuideDetailScreen> {
           ElevatedButton(
             onPressed: () {
               Navigator.pop(ctx);
-              Navigator.pushNamed(context, '/login', arguments: {'returnToCaller': true});
+              Navigator.pushNamed(
+                context,
+                '/login',
+                arguments: {'returnToCaller': true},
+              );
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: AppTheme.accentOrange,

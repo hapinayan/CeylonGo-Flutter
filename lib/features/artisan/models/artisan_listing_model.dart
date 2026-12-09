@@ -6,6 +6,13 @@ import '../../../core/constants/api_constants.dart';
 String resolveImageUrl(String? path) {
   if (path == null || path.trim().isEmpty) return '';
   final trimmed = path.trim();
+  final parsedUri = Uri.tryParse(trimmed);
+  final imagePath = parsedUri?.hasAuthority == true
+      ? parsedUri!.path
+      : (trimmed.startsWith('/') ? trimmed : '/$trimmed');
+  if (RegExp(r'^/api(?:/v1)?/listings/233/photos/231/?$').hasMatch(imagePath)) {
+    return '';
+  }
   if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
     return trimmed;
   }
@@ -59,7 +66,9 @@ class ArtisanBusinessImageModel {
 
   factory ArtisanBusinessImageModel.fromJson(Map<String, dynamic> json) {
     return ArtisanBusinessImageModel(
-      id: json['id'] is int ? json['id'] as int : int.tryParse('${json['id']}') ?? 0,
+      id: json['id'] is int
+          ? json['id'] as int
+          : int.tryParse('${json['id']}') ?? 0,
       artisanListingId: json['artisan_listing_id'] is int
           ? json['artisan_listing_id'] as int
           : int.tryParse('${json['artisan_listing_id']}') ?? 0,
@@ -68,7 +77,7 @@ class ArtisanBusinessImageModel {
       displayOrder: json['display_order'] is int
           ? json['display_order'] as int
           : int.tryParse('${json['display_order']}') ?? 0,
-      isPrimary: json['is_primary'] == true,
+      isPrimary: json['is_cover'] == true || json['is_primary'] == true,
     );
   }
 
@@ -111,7 +120,9 @@ class ArtisanBusinessHourModel {
 
   factory ArtisanBusinessHourModel.fromJson(Map<String, dynamic> json) {
     return ArtisanBusinessHourModel(
-      id: json['id'] is int ? json['id'] as int : int.tryParse('${json['id']}') ?? 0,
+      id: json['id'] is int
+          ? json['id'] as int
+          : int.tryParse('${json['id']}') ?? 0,
       artisanListingId: json['artisan_listing_id'] is int
           ? json['artisan_listing_id'] as int
           : int.tryParse('${json['artisan_listing_id']}') ?? 0,
@@ -177,7 +188,9 @@ class ArtisanListingSummary {
 
   factory ArtisanListingSummary.fromJson(Map<String, dynamic> json) {
     return ArtisanListingSummary(
-      id: json['id'] is int ? json['id'] as int : int.tryParse('${json['id']}') ?? 0,
+      id: json['id'] is int
+          ? json['id'] as int
+          : int.tryParse('${json['id']}') ?? 0,
       providerProfileId: json['provider_profile_id'] is int
           ? json['provider_profile_id'] as int
           : int.tryParse('${json['provider_profile_id']}') ?? 0,
@@ -185,18 +198,26 @@ class ArtisanListingSummary {
       craftCategory: (json['craft_category'] ?? '').toString(),
       district: (json['district'] ?? '').toString(),
       city: (json['city'] ?? '').toString(),
-      latitude: json['latitude'] != null ? double.tryParse('${json['latitude']}') : null,
-      longitude: json['longitude'] != null ? double.tryParse('${json['longitude']}') : null,
+      latitude: json['latitude'] != null
+          ? double.tryParse('${json['latitude']}')
+          : null,
+      longitude: json['longitude'] != null
+          ? double.tryParse('${json['longitude']}')
+          : null,
       coverImageUrl: json['cover_image_url'] as String?,
       isActive: json['is_active'] == true,
       isVerified: json['is_verified'] == true,
       isFeatured: json['is_featured'] == true,
       approvalStatus: (json['approval_status'] ?? 'approved').toString(),
-      averageRating: json['average_rating'] != null ? double.tryParse('${json['average_rating']}') : null,
+      averageRating: json['average_rating'] != null
+          ? double.tryParse('${json['average_rating']}')
+          : null,
       totalReviews: json['total_reviews'] is int
           ? json['total_reviews'] as int
           : int.tryParse('${json['total_reviews']}') ?? 0,
-      distanceKm: json['distance_km'] != null ? double.tryParse('${json['distance_km']}') : null,
+      distanceKm: json['distance_km'] != null
+          ? double.tryParse('${json['distance_km']}')
+          : null,
     );
   }
 
@@ -231,6 +252,10 @@ class ArtisanListingResponse extends ArtisanListingSummary {
   final String? openingHours;
   final String verificationStatus;
   final String? providerBusinessName;
+  final String? businessType;
+  final String? businessBackground;
+  final String? artisanInformation;
+  final Map<String, String> socialLinks;
   final List<ArtisanBusinessImageModel> images;
   final List<ArtisanBusinessHourModel> businessHours;
   final DateTime? createdAt;
@@ -263,6 +288,10 @@ class ArtisanListingResponse extends ArtisanListingSummary {
     this.openingHours,
     this.verificationStatus = 'unverified',
     this.providerBusinessName,
+    this.businessType,
+    this.businessBackground,
+    this.artisanInformation,
+    this.socialLinks = const {},
     this.images = const [],
     this.businessHours = const [],
     this.createdAt,
@@ -270,13 +299,16 @@ class ArtisanListingResponse extends ArtisanListingSummary {
   });
 
   factory ArtisanListingResponse.fromJson(Map<String, dynamic> json) {
-    final rawImages = json['images'] ?? json['business_images'];
+    final rawImages = [
+      if (json['images'] case final List images) ...images,
+      if (json['business_images'] case final List images) ...images,
+    ];
     final imageList = <ArtisanBusinessImageModel>[];
-    if (rawImages is List) {
-      for (final img in rawImages) {
-        if (img is Map<String, dynamic>) {
-          imageList.add(ArtisanBusinessImageModel.fromJson(img));
-        }
+    final seenImageUrls = <String>{};
+    for (final img in rawImages.whereType<Map<String, dynamic>>()) {
+      final image = ArtisanBusinessImageModel.fromJson(img);
+      if (seenImageUrls.add(image.fullImageUrl)) {
+        imageList.add(image);
       }
     }
 
@@ -292,7 +324,9 @@ class ArtisanListingResponse extends ArtisanListingSummary {
     }
 
     return ArtisanListingResponse(
-      id: json['id'] is int ? json['id'] as int : int.tryParse('${json['id']}') ?? 0,
+      id: json['id'] is int
+          ? json['id'] as int
+          : int.tryParse('${json['id']}') ?? 0,
       providerProfileId: json['provider_profile_id'] is int
           ? json['provider_profile_id'] as int
           : int.tryParse('${json['provider_profile_id']}') ?? 0,
@@ -300,14 +334,20 @@ class ArtisanListingResponse extends ArtisanListingSummary {
       craftCategory: (json['craft_category'] ?? '').toString(),
       district: (json['district'] ?? '').toString(),
       city: (json['city'] ?? '').toString(),
-      latitude: json['latitude'] != null ? double.tryParse('${json['latitude']}') : null,
-      longitude: json['longitude'] != null ? double.tryParse('${json['longitude']}') : null,
+      latitude: json['latitude'] != null
+          ? double.tryParse('${json['latitude']}')
+          : null,
+      longitude: json['longitude'] != null
+          ? double.tryParse('${json['longitude']}')
+          : null,
       coverImageUrl: json['cover_image_url'] as String?,
       isActive: json['is_active'] == true,
       isVerified: json['is_verified'] == true,
       isFeatured: json['is_featured'] == true,
       approvalStatus: (json['approval_status'] ?? 'approved').toString(),
-      averageRating: json['average_rating'] != null ? double.tryParse('${json['average_rating']}') : null,
+      averageRating: json['average_rating'] != null
+          ? double.tryParse('${json['average_rating']}')
+          : null,
       totalReviews: json['total_reviews'] is int
           ? json['total_reviews'] as int
           : int.tryParse('${json['total_reviews']}') ?? 0,
@@ -319,12 +359,29 @@ class ArtisanListingResponse extends ArtisanListingSummary {
       email: json['email'] as String?,
       websiteUrl: json['website_url'] as String?,
       openingHours: json['opening_hours'] as String?,
-      verificationStatus: (json['verification_status'] ?? 'unverified').toString(),
+      verificationStatus: (json['verification_status'] ?? 'unverified')
+          .toString(),
       providerBusinessName: json['provider_business_name'] as String?,
+      businessType: json['business_type'] as String?,
+      businessBackground: json['business_background'] as String?,
+      artisanInformation: json['artisan_information'] as String?,
+      socialLinks: {
+        if (json['social_links'] case final Map links)
+          for (final entry in links.entries)
+            if (entry.key is String &&
+                entry.value is String &&
+                (entry.key as String).trim().isNotEmpty &&
+                (entry.value as String).trim().isNotEmpty)
+              (entry.key as String).trim(): (entry.value as String).trim(),
+      },
       images: imageList,
       businessHours: hourList,
-      createdAt: json['created_at'] != null ? DateTime.tryParse('${json['created_at']}') : null,
-      updatedAt: json['updated_at'] != null ? DateTime.tryParse('${json['updated_at']}') : null,
+      createdAt: json['created_at'] != null
+          ? DateTime.tryParse('${json['created_at']}')
+          : null,
+      updatedAt: json['updated_at'] != null
+          ? DateTime.tryParse('${json['updated_at']}')
+          : null,
     );
   }
 }
@@ -356,8 +413,12 @@ class ArtisanListingPagination {
     }
     return ArtisanListingPagination(
       items: itemList,
-      total: json['total'] is int ? json['total'] as int : int.tryParse('${json['total']}') ?? 0,
-      page: json['page'] is int ? json['page'] as int : int.tryParse('${json['page']}') ?? 1,
+      total: json['total'] is int
+          ? json['total'] as int
+          : int.tryParse('${json['total']}') ?? 0,
+      page: json['page'] is int
+          ? json['page'] as int
+          : int.tryParse('${json['page']}') ?? 1,
       pageSize: json['page_size'] is int
           ? json['page_size'] as int
           : int.tryParse('${json['page_size']}') ?? 12,
@@ -401,8 +462,12 @@ class ArtisanNearbyListingPagination {
     }
     return ArtisanNearbyListingPagination(
       items: itemList,
-      total: json['total'] is int ? json['total'] as int : int.tryParse('${json['total']}') ?? 0,
-      page: json['page'] is int ? json['page'] as int : int.tryParse('${json['page']}') ?? 1,
+      total: json['total'] is int
+          ? json['total'] as int
+          : int.tryParse('${json['total']}') ?? 0,
+      page: json['page'] is int
+          ? json['page'] as int
+          : int.tryParse('${json['page']}') ?? 1,
       pageSize: json['page_size'] is int
           ? json['page_size'] as int
           : int.tryParse('${json['page_size']}') ?? 12,
@@ -421,4 +486,3 @@ class ArtisanNearbyListingPagination {
     );
   }
 }
-

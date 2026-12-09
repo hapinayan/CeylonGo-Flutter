@@ -1,13 +1,15 @@
 import '../../auth/models/api_error.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/services/api_client.dart';
+import '../models/booking_listing.dart';
 import '../models/booking_models.dart';
 
 /// Service handling Traveler Bookings and Idempotent Payment Selection.
 class BookingPaymentService {
   final ApiClient _api;
 
-  BookingPaymentService({ApiClient? apiClient}) : _api = apiClient ?? ApiClient();
+  BookingPaymentService({ApiClient? apiClient})
+    : _api = apiClient ?? ApiClient();
 
   /// POST /api/v1/homestays/{listing_id}/bookings
   Future<BookingRecord> createHomestayBooking({
@@ -82,9 +84,27 @@ class BookingPaymentService {
     if (data is! List) {
       throw ApiError.generic(502, 'The server returned invalid bookings.');
     }
-    return data.map((item) => BookingRecord.fromJson(
-      ApiClient.requireObject(item),
-    )).toList();
+    return data
+        .map((item) => BookingRecord.fromJson(ApiClient.requireObject(item)))
+        .toList();
+  }
+
+  Future<BookingListing> getPublicBookingListing(int listingId) async {
+    final data = await _api.get(
+      '${ApiConstants.apiV1}/listings/$listingId',
+      auth: false,
+    );
+    return BookingListing.fromJson(ApiClient.requireObject(data));
+  }
+
+  Future<BookingRecord> getHomestayBookingDetails(
+    int listingId,
+    int bookingId,
+  ) async {
+    final data = await _api.get(
+      '${ApiConstants.homestaysEndpoint}/$listingId/bookings/$bookingId',
+    );
+    return BookingRecord.fromJson(ApiClient.requireObject(data));
   }
 
   /// GET /api/v1/bookings/{booking_id}
@@ -137,10 +157,7 @@ class BookingPaymentService {
   }) async {
     final data = await _api.post(
       ApiConstants.atLocationPaymentEndpoint,
-      body: {
-        'booking_id': bookingId,
-        'request_key': requestKey,
-      },
+      body: {'booking_id': bookingId, 'request_key': requestKey},
     );
     return PaymentRecord.fromJson(ApiClient.requireObject(data));
   }

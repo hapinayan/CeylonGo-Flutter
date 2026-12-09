@@ -1,4 +1,5 @@
 import '../../../core/constants/api_constants.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -154,9 +155,12 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
     );
     await for (final candidate in suggestions.candidates(
       (cursor) => _discoveryService.alternativeCatalog(
-        endpoint: ApiConstants.activitiesEndpoint, parse: ActivityListingModel.fromJson,
-        district: item.district, cursor: cursor,
-        category: item.hasBookingMetadata ? item.category : null),
+        endpoint: ApiConstants.activitiesEndpoint,
+        parse: ActivityListingModel.fromJson,
+        district: item.district,
+        cursor: cursor,
+        category: item.hasBookingMetadata ? item.category : null,
+      ),
       (candidate) => candidate.id,
       cancelled,
     )) {
@@ -365,7 +369,7 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
             booking: booking,
             service: _bookingService,
             serviceTitle: _listing?.title ?? 'Activity Booking',
-            summarySubtitle: '${slot.date} • $participants participant(s)',
+            summarySubtitle: '$participants participant(s)',
           ),
         ),
       );
@@ -407,7 +411,11 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
           ElevatedButton(
             onPressed: () {
               Navigator.pop(ctx);
-              Navigator.pushNamed(context, '/login', arguments: {'returnToCaller': true});
+              Navigator.pushNamed(
+                context,
+                '/login',
+                arguments: {'returnToCaller': true},
+              );
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: AppTheme.accentOrange,

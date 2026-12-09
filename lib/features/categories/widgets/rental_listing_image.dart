@@ -17,15 +17,8 @@ class RentalListingImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final path = urls.where((url) {
-      if (url.trim().isEmpty || isRentalQaPhoto(listingId, url)) return false;
-      final path = Uri.tryParse(url)?.path;
-      return listingId != 182 ||
-          (path != '/api/listings/182/photos/180' &&
-              path != '/api/v1/listings/182/photos/180');
-    }).firstOrNull;
     return CeylonGoNetworkImage(
-      imageUrl: path ?? '',
+      imageUrl: rentalImageForDisplay(listingId, urls),
       fallbackIcon: vehicleType == 'bicycle'
           ? Icons.directions_bike_rounded
           : Icons.two_wheeler_rounded,

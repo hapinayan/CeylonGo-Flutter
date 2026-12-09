@@ -644,6 +644,16 @@ class _ProfileScreenState extends State<ProfileScreen>
 
                         const SizedBox(height: 20),
 
+                        _buildAnimatedMenuCard(
+                          key: const Key('menu_my_bookings'),
+                          icon: Icons.receipt_long_outlined,
+                          title: 'My Bookings',
+                          subtitle: 'View and manage your bookings',
+                          interval: const Interval(0.20, 0.65, curve: Curves.easeOutCubic),
+                          onTap: () => Navigator.pushNamed(context, '/bookings'),
+                        ),
+                        const SizedBox(height: 10),
+
                         // 4. Five Menu Cards with staggered entrance
                         _buildAnimatedMenuCard(
                           key: const Key('menu_personal_details'),

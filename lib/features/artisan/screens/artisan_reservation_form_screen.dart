@@ -1,4 +1,5 @@
 import '../../../core/constants/api_constants.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/services/secure_storage_service.dart';
@@ -52,7 +53,8 @@ class _ArtisanReservationFormScreenState
   @override
   void initState() {
     super.initState();
-    _artisanService = widget.artisanService ??
+    _artisanService =
+        widget.artisanService ??
         (ArtisanDemoService.isDemoMode
             ? ArtisanDemoService.instance
             : ArtisanService());
@@ -91,7 +93,9 @@ class _ArtisanReservationFormScreenState
     } catch (e) {
       if (mounted) {
         setState(() {
-          _productLoadError = e is ApiError ? e.message : 'Unable to load product';
+          _productLoadError = e is ApiError
+              ? e.message
+              : 'Unable to load product';
           _isLoadingProduct = false;
         });
       }
@@ -130,8 +134,9 @@ class _ArtisanReservationFormScreenState
     if (_product == null) return;
 
     // Check actual Traveler authentication state.
-    final wasAuthenticated =
-        await TravelerAuthGate.isAuthenticatedTraveler(_storageService);
+    final wasAuthenticated = await TravelerAuthGate.isAuthenticatedTraveler(
+      _storageService,
+    );
     if (!wasAuthenticated) {
       if (!mounted) return;
       final signedIn = await TravelerAuthGate.requireLogin(
@@ -191,45 +196,66 @@ class _ArtisanReservationFormScreenState
 
   @override
   Widget build(BuildContext context) {
+    if (!ArtisanDemoService.isDemoMode) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Artisan Reservations')),
+        body: const Center(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: Text(
+              'Artisan reservations are unavailable in the live MVP.',
+              key: Key('artisan_live_reservation_unavailable'),
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ),
+      );
+    }
+
     if (_createdReservation != null) {
       return _buildSuccessScreen();
     }
 
     return Scaffold(
       backgroundColor: AppTheme.backgroundLight,
-      appBar: AppBar(
-        title: const Text('Reserve for Pickup'),
-      ),
+      appBar: AppBar(title: const Text('Reserve for Pickup')),
       body: _isLoadingProduct
           ? const Center(
               child: CircularProgressIndicator(color: AppTheme.accentOrange),
             )
           : _productLoadError != null
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24.0),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.error_outline, size: 48, color: AppTheme.errorRed),
-                        const SizedBox(height: 12),
-                        Text(
-                          _productLoadError!,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(fontSize: 14, color: AppTheme.textSecondary),
-                        ),
-                        const SizedBox(height: 16),
-                        ElevatedButton(
-                          onPressed: () => Navigator.pop(context),
-                          child: const Text('Go Back'),
-                        ),
-                      ],
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24.0),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.error_outline,
+                      size: 48,
+                      color: AppTheme.errorRed,
                     ),
-                  ),
-                )
-              : _product == null
-                  ? const Center(child: Text('No product found'))
-                  : _buildFormContent(),
+                    const SizedBox(height: 12),
+                    Text(
+                      _productLoadError!,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        color: AppTheme.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    ElevatedButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('Go Back'),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          : _product == null
+          ? const Center(child: Text('No product found'))
+          : _buildFormContent(),
     );
   }
 
@@ -262,7 +288,9 @@ class _ArtisanReservationFormScreenState
                   child: SizedBox(
                     width: 72,
                     height: 72,
-                    child: ApiConstants.resolveMediaUrl(product.fullImageUrl).isNotEmpty
+                    child:
+                        ApiConstants.resolveMediaUrl(product.fullImageUrl)
+                            .isNotEmpty
                         ? Image.network(
                             ApiConstants.resolveMediaUrl(product.fullImageUrl),
                             fit: BoxFit.cover,
@@ -271,8 +299,10 @@ class _ArtisanReservationFormScreenState
                           )
                         : Container(
                             color: AppTheme.primarySubtle,
-                            child: const Icon(Icons.palette_outlined,
-                                color: AppTheme.primaryNavy),
+                            child: const Icon(
+                              Icons.palette_outlined,
+                              color: AppTheme.primaryNavy,
+                            ),
                           ),
                   ),
                 ),
@@ -365,7 +395,10 @@ class _ArtisanReservationFormScreenState
                         ),
                         Text(
                           'Reserve items for your visit',
-                          style: TextStyle(fontSize: 11, color: AppTheme.textMuted),
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: AppTheme.textMuted,
+                          ),
                         ),
                       ],
                     ),
@@ -373,13 +406,18 @@ class _ArtisanReservationFormScreenState
                       children: [
                         IconButton(
                           icon: const Icon(Icons.remove_circle_outline),
-                          color: _quantity > 1 ? AppTheme.primaryNavy : AppTheme.borderSlate,
+                          color: _quantity > 1
+                              ? AppTheme.primaryNavy
+                              : AppTheme.borderSlate,
                           onPressed: _quantity > 1
                               ? () => setState(() => _quantity--)
                               : null,
                         ),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
                           decoration: BoxDecoration(
                             border: Border.all(color: AppTheme.borderSlate),
                             borderRadius: BorderRadius.circular(6),
@@ -422,7 +460,10 @@ class _ArtisanReservationFormScreenState
                   onTap: _pickDate,
                   borderRadius: BorderRadius.circular(8),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
                     decoration: BoxDecoration(
                       border: Border.all(color: AppTheme.borderSlate),
                       borderRadius: BorderRadius.circular(8),
@@ -432,8 +473,11 @@ class _ArtisanReservationFormScreenState
                       children: [
                         Row(
                           children: [
-                            const Icon(Icons.calendar_today,
-                                size: 18, color: AppTheme.accentOrange),
+                            const Icon(
+                              Icons.calendar_today,
+                              size: 18,
+                              color: AppTheme.accentOrange,
+                            ),
                             const SizedBox(width: 10),
                             Text(
                               dateStr,
@@ -518,7 +562,11 @@ class _ArtisanReservationFormScreenState
                 const Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(Icons.info_outline, size: 16, color: AppTheme.accentOrange),
+                    Icon(
+                      Icons.info_outline,
+                      size: 16,
+                      color: AppTheme.accentOrange,
+                    ),
                     SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -546,12 +594,19 @@ class _ArtisanReservationFormScreenState
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.error_outline, size: 18, color: AppTheme.errorRed),
+                  const Icon(
+                    Icons.error_outline,
+                    size: 18,
+                    color: AppTheme.errorRed,
+                  ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       _submitError!,
-                      style: const TextStyle(fontSize: 12, color: AppTheme.errorRed),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppTheme.errorRed,
+                      ),
                     ),
                   ),
                 ],
@@ -566,11 +621,15 @@ class _ArtisanReservationFormScreenState
             height: 48,
             child: ElevatedButton(
               key: const Key('submit_reservation_btn'),
-              onPressed: _isSubmitting || maxAvailable == 0 ? null : _submitReservation,
+              onPressed: _isSubmitting || maxAvailable == 0
+                  ? null
+                  : _submitReservation,
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppTheme.accentOrange,
                 foregroundColor: AppTheme.backgroundWhite,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
               ),
               child: _isSubmitting
                   ? const SizedBox(
@@ -583,7 +642,10 @@ class _ArtisanReservationFormScreenState
                     )
                   : const Text(
                       'Confirm In-Store Reservation',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
             ),
           ),
@@ -649,13 +711,22 @@ class _ArtisanReservationFormScreenState
                 ),
                 child: Column(
                   children: [
-                    _buildReceiptRow('Product', r.itemTitle ?? _product?.title ?? 'Item'),
+                    _buildReceiptRow(
+                      'Product',
+                      r.itemTitle ?? _product?.title ?? 'Item',
+                    ),
                     const Divider(height: 16, color: AppTheme.borderSlate),
-                    _buildReceiptRow('Workshop', r.listingTitle ?? _product?.listingTitle ?? 'Workshop'),
+                    _buildReceiptRow(
+                      'Workshop',
+                      r.listingTitle ?? _product?.listingTitle ?? 'Workshop',
+                    ),
                     const Divider(height: 16, color: AppTheme.borderSlate),
                     _buildReceiptRow('Quantity', '${r.quantity}'),
                     const Divider(height: 16, color: AppTheme.borderSlate),
-                    _buildReceiptRow('Estimated Total', '${r.currency} ${r.totalPrice.toStringAsFixed(0)}'),
+                    _buildReceiptRow(
+                      'Estimated Total',
+                      '${r.currency} ${r.totalPrice.toStringAsFixed(0)}',
+                    ),
                     const Divider(height: 16, color: AppTheme.borderSlate),
                     _buildReceiptRow('Pickup Date', r.pickupDate ?? 'Pending'),
                   ],
