@@ -1,21 +1,9 @@
-import '../../../core/constants/api_constants.dart';
 import 'package:flutter/material.dart';
 
-import '../../categories/screens/homestays_category_screen.dart';
-
-class DestinationItem {
-  final String name;
-  final String imageUrl;
-  final String province;
-  final String subtitle;
-
-  const DestinationItem({
-    required this.name,
-    required this.imageUrl,
-    required this.province,
-    required this.subtitle,
-  });
-}
+import '../../destinations/destination.dart';
+import '../../destinations/destination_cover.dart';
+import '../../destinations/destination_services_screen.dart';
+import '../../destinations/destinations_screen.dart';
 
 /// Section F: Popular Destinations
 /// Displays horizontal destination cards (Jaffna, Ella, Kandy)
@@ -23,7 +11,7 @@ class DestinationItem {
 class HomePopularDestinations extends StatelessWidget {
   final Animation<double> animation;
   final VoidCallback? onViewAllTap;
-  final ValueChanged<DestinationItem>? onDestinationTap;
+  final ValueChanged<Destination>? onDestinationTap;
 
   const HomePopularDestinations({
     super.key,
@@ -32,38 +20,17 @@ class HomePopularDestinations extends StatelessWidget {
     this.onDestinationTap,
   });
 
-  static const List<DestinationItem> destinations = [
-    DestinationItem(
-      name: 'Jaffna',
-      province: 'Northern Province',
-      subtitle: 'Nallur Kovil & Heritage',
-      imageUrl: 'https://images.unsplash.com/photo-1578749556568-bc2c40e68b61?w=600',
-    ),
-    DestinationItem(
-      name: 'Ella',
-      province: 'Uva Province',
-      subtitle: 'Nine Arch Bridge & Tea',
-      imageUrl: 'https://images.unsplash.com/photo-1546708973-b339540b5162?w=600',
-    ),
-    DestinationItem(
-      name: 'Kandy',
-      province: 'Central Province',
-      subtitle: 'Temple of the Tooth & Lake',
-      imageUrl: 'https://images.unsplash.com/photo-1586861635167-e5223aadc9fe?w=600',
-    ),
-  ];
+  static const destinations = popularDestinations;
 
   @override
   Widget build(BuildContext context) {
-    final slideAnimation = Tween<Offset>(
-      begin: const Offset(0.2, 0),
-      end: Offset.zero,
-    ).animate(
-      CurvedAnimation(
-        parent: animation,
-        curve: const Interval(0.45, 0.95, curve: Curves.easeOutCubic),
-      ),
-    );
+    final slideAnimation =
+        Tween<Offset>(begin: const Offset(0.2, 0), end: Offset.zero).animate(
+          CurvedAnimation(
+            parent: animation,
+            curve: const Interval(0.45, 0.95, curve: Curves.easeOutCubic),
+          ),
+        );
 
     final fadeAnimation = CurvedAnimation(
       parent: animation,
@@ -99,8 +66,14 @@ class HomePopularDestinations extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   InkWell(
-                    onTap: onViewAllTap ??
-                        () => Navigator.pushNamed(context, '/category/homestays'),
+                    onTap:
+                        onViewAllTap ??
+                        () => Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) => const DestinationsScreen(),
+                          ),
+                        ),
                     child: const Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -144,8 +117,8 @@ class HomePopularDestinations extends StatelessWidget {
                         : Navigator.push(
                             context,
                             MaterialPageRoute(
-                              builder: (_) => HomestaysCategoryScreen(
-                                initialDestination: destination.name,
+                              builder: (_) => DestinationServicesScreen(
+                                destination: destination,
                               ),
                             ),
                           ),
@@ -161,13 +134,10 @@ class HomePopularDestinations extends StatelessWidget {
 }
 
 class _DestinationCard extends StatefulWidget {
-  final DestinationItem destination;
+  final Destination destination;
   final VoidCallback onTap;
 
-  const _DestinationCard({
-    required this.destination,
-    required this.onTap,
-  });
+  const _DestinationCard({required this.destination, required this.onTap});
 
   @override
   State<_DestinationCard> createState() => _DestinationCardState();
@@ -175,26 +145,6 @@ class _DestinationCard extends StatefulWidget {
 
 class _DestinationCardState extends State<_DestinationCard> {
   double _scale = 1.0;
-
-  Widget _buildPlaceholder() {
-    return Container(
-      width: 122,
-      height: 108,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            const Color(0xFF082B5C).withAlpha(160),
-            const Color(0xFF2563EB).withAlpha(180),
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-      ),
-      child: const Center(
-        child: Icon(Icons.location_city_rounded, color: Colors.white, size: 28),
-      ),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -225,15 +175,7 @@ class _DestinationCardState extends State<_DestinationCard> {
                 ],
               ),
               clipBehavior: Clip.antiAlias,
-              child: Image.network(
-                ApiConstants.resolveMediaUrl(widget.destination.imageUrl),
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) => _buildPlaceholder(),
-                loadingBuilder: (context, child, progress) {
-                  if (progress == null) return child;
-                  return _buildPlaceholder();
-                },
-              ),
+              child: DestinationCover(destination: widget.destination),
             ),
             const SizedBox(height: 8),
             Text(
@@ -252,4 +194,3 @@ class _DestinationCardState extends State<_DestinationCard> {
     );
   }
 }
-

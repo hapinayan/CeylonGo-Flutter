@@ -56,6 +56,7 @@ import 'features/weather/screens/live_weather_screen.dart';
 import 'features/weather/services/weather_api_service.dart';
 import 'features/auth/screens/verify_email_otp_screen.dart';
 import 'features/bookings/screens/my_bookings_screen.dart';
+import 'features/bookings/screens/my_bookings_entry.dart';
 import 'features/profile/screens/traveler_wishlist_screen.dart';
 import 'features/provider/screens/provider_login_screen.dart';
 import 'features/provider/screens/provider_onboarding_screen.dart'
@@ -304,7 +305,7 @@ class CeylonGoApp extends StatefulWidget {
         recommendationService: recommendationService,
         preferencesStore: preferencesStore,
       ),
-      '/bookings': (context) => const MyBookingsScreen(),
+      '/bookings': (context) => MyBookingsEntry(storageService: storageService),
       '/wishlist': (context) => const TravelerWishlistScreen(),
       '/provider/login': (context) => const ProviderLoginScreen(),
       '/provider/register': (context) =>

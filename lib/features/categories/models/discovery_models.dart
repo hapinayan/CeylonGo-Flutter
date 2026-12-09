@@ -120,6 +120,10 @@ class HomestayListingModel {
   });
 
   String get coverImageUrl => imageUrls.isNotEmpty ? imageUrls.first : '';
+  String get displayCoverImageUrl => imageUrls
+      .map(homestayImageForDisplay)
+      .firstWhere((url) => url.isNotEmpty, orElse: () => '');
+
   String get locationLabel =>
       locality.isNotEmpty && locality.toLowerCase() != district.toLowerCase()
           ? '$locality, $district'
@@ -680,6 +684,9 @@ class RentalVehicleModel {
     this.requiresDrivingLicense = false,
   });
 
+  String get displayCoverImageUrl =>
+      rentalImageForDisplay(id, [primaryImageUrl, ...imageUrls]);
+
   String get locationLabel {
     final parts = [
       if (city != null && city!.isNotEmpty) city!,
@@ -824,4 +831,15 @@ bool isRentalQaPhoto(int id, String url) {
   final path = Uri.tryParse(url)?.path;
   return photo != null && (path == '/api/listings/$id/photos/$photo' ||
       path == '/api/v1/listings/$id/photos/$photo');
+}
+
+
+String rentalImageForDisplay(int id, Iterable<String> urls) {
+  return urls.firstWhere((url) {
+    if (url.trim().isEmpty || isRentalQaPhoto(id, url)) return false;
+    final path = Uri.tryParse(url)?.path;
+    return id != 182 ||
+        (path != '/api/listings/182/photos/180' &&
+            path != '/api/v1/listings/182/photos/180');
+  }, orElse: () => '');
 }

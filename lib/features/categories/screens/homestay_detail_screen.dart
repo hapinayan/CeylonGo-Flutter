@@ -1,3 +1,4 @@
+import '../../reviews/widgets/listing_reviews_section.dart';
 import '../../../core/constants/api_constants.dart';
 
 import 'package:url_launcher/url_launcher.dart';
@@ -548,8 +549,9 @@ class _HomestayDetailScreenState extends State<HomestayDetailScreen> {
             booking: booking,
             service: _bookingService,
             serviceTitle: _listing?.title ?? 'Homestay Booking',
+            dateOnly: true,
             summarySubtitle:
-                '${_formatDateParam(_checkIn)} to ${_formatDateParam(_checkOut)} • ${_count(quote.nights, 'night')} • ${_count(guests, 'guest')}',
+                '${_count(quote.nights, 'night')} • ${_count(guests, 'guest')}',
           ),
         ),
       );
@@ -692,7 +694,7 @@ class _HomestayDetailScreenState extends State<HomestayDetailScreen> {
             SizedBox(
               height: 220,
               child: CeylonGoNetworkImage(
-                imageUrl: homestayImageForDisplay(item.coverImageUrl),
+                imageUrl: item.displayCoverImageUrl,
                 fallbackIcon: Icons.home_outlined,
                 fallbackLabel: 'No image available',
                 iconSize: 48,
@@ -1164,6 +1166,7 @@ class _HomestayDetailScreenState extends State<HomestayDetailScreen> {
                       ],
                     ),
                   ),
+                  ListingReviewsSection(listingId: item.id),
                 ],
               ),
             ),

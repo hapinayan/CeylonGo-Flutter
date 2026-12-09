@@ -293,7 +293,7 @@ class _HomeFeaturedHomestaysState extends State<HomeFeaturedHomestays> {
             priceAmount: parsedPrice > 0
                 ? _formatPrice(parsedPrice)
                 : formatLkrAmount(item.price).replaceFirst('LKR ', ''),
-            imageUrl: item.coverImageUrl,
+            imageUrl: item.displayCoverImageUrl,
             isFav: isFav,
             onTap: () {
               Navigator.push(

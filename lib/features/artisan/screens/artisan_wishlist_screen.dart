@@ -1,8 +1,8 @@
-import '../../../core/constants/api_constants.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/services/secure_storage_service.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/ceylongo_network_image.dart';
 import '../../auth/models/api_error.dart';
 import '../models/artisan_wishlist_model.dart';
 import '../services/artisan_demo_service.dart';
@@ -35,7 +35,8 @@ class _ArtisanWishlistScreenState extends State<ArtisanWishlistScreen> {
   @override
   void initState() {
     super.initState();
-    _artisanService = widget.artisanService ??
+    _artisanService =
+        widget.artisanService ??
         (ArtisanDemoService.isDemoMode
             ? ArtisanDemoService.instance
             : ArtisanService());
@@ -71,7 +72,9 @@ class _ArtisanWishlistScreenState extends State<ArtisanWishlistScreen> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _errorMessage = e is ApiError ? e.message : 'Unable to load saved workshops';
+          _errorMessage = e is ApiError
+              ? e.message
+              : 'Unable to load saved workshops';
           _isLoading = false;
         });
       }
@@ -110,9 +113,7 @@ class _ArtisanWishlistScreenState extends State<ArtisanWishlistScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppTheme.backgroundLight,
-      appBar: AppBar(
-        title: const Text('Saved Artisan Workshops'),
-      ),
+      appBar: AppBar(title: const Text('Saved Artisan Workshops')),
       body: Column(
         children: [
           // Informational Notice on Schema Constraints
@@ -142,80 +143,92 @@ class _ArtisanWishlistScreenState extends State<ArtisanWishlistScreen> {
           Expanded(
             child: _isLoading
                 ? const Center(
-                    child: CircularProgressIndicator(color: AppTheme.accentOrange),
+                    child: CircularProgressIndicator(
+                      color: AppTheme.accentOrange,
+                    ),
                   )
                 : _errorMessage != null
-                    ? Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(24.0),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(Icons.error_outline,
-                                  size: 48, color: AppTheme.errorRed),
-                              const SizedBox(height: 12),
-                              Text(
-                                _errorMessage!,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                    fontSize: 14, color: AppTheme.textSecondary),
-                              ),
-                              const SizedBox(height: 14),
-                              ElevatedButton(
-                                onPressed: _loadWishlist,
-                                child: const Text('Retry'),
-                              ),
-                            ],
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24.0),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.error_outline,
+                            size: 48,
+                            color: AppTheme.errorRed,
                           ),
-                        ),
-                      )
-                    : _wishlistItems.isEmpty
-                        ? Center(
-                            child: Padding(
-                              padding: const EdgeInsets.all(24.0),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(Icons.favorite_border,
-                                      size: 54, color: AppTheme.textMuted),
-                                  const SizedBox(height: 12),
-                                  const Text(
-                                    'No Saved Workshops Yet',
-                                    style: TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.bold,
-                                      color: AppTheme.primaryNavy,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  const Text(
-                                    'Save traditional artisan studios, woodcarvers, and potters to plan your visits across Sri Lanka.',
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                        fontSize: 13, color: AppTheme.textSecondary),
-                                  ),
-                                  const SizedBox(height: 16),
-                                  ElevatedButton(
-                                    onPressed: () {
-                                      Navigator.pushNamed(context, '/artisan');
-                                    },
-                                    child: const Text('Discover Workshops'),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          )
-                        : RefreshIndicator(
-                            onRefresh: _loadWishlist,
-                            color: AppTheme.accentOrange,
-                            child: ListView.builder(
-                              padding: const EdgeInsets.all(16),
-                              itemCount: _wishlistItems.length,
-                              itemBuilder: (context, index) {
-                                return _buildWishlistCard(_wishlistItems[index]);
-                              },
+                          const SizedBox(height: 12),
+                          Text(
+                            _errorMessage!,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              color: AppTheme.textSecondary,
                             ),
                           ),
+                          const SizedBox(height: 14),
+                          ElevatedButton(
+                            onPressed: _loadWishlist,
+                            child: const Text('Retry'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : _wishlistItems.isEmpty
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24.0),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.favorite_border,
+                            size: 54,
+                            color: AppTheme.textMuted,
+                          ),
+                          const SizedBox(height: 12),
+                          const Text(
+                            'No Saved Workshops Yet',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              color: AppTheme.primaryNavy,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          const Text(
+                            'Save traditional artisan studios, woodcarvers, and potters to plan your visits across Sri Lanka.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: AppTheme.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          ElevatedButton(
+                            onPressed: () {
+                              Navigator.pushNamed(context, '/artisan');
+                            },
+                            child: const Text('Discover Workshops'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : RefreshIndicator(
+                    onRefresh: _loadWishlist,
+                    color: AppTheme.accentOrange,
+                    child: ListView.builder(
+                      padding: const EdgeInsets.all(16),
+                      itemCount: _wishlistItems.length,
+                      itemBuilder: (context, index) {
+                        return _buildWishlistCard(_wishlistItems[index]);
+                      },
+                    ),
+                  ),
           ),
         ],
       ),
@@ -244,18 +257,14 @@ class _ArtisanWishlistScreenState extends State<ArtisanWishlistScreen> {
               child: SizedBox(
                 width: 76,
                 height: 76,
-                child: listing != null && ApiConstants.resolveMediaUrl(listing.fullCoverImageUrl).isNotEmpty
-                    ? Image.network(
-                        ApiConstants.resolveMediaUrl(listing.fullCoverImageUrl),
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) =>
-                            Container(color: AppTheme.primarySubtle),
-                      )
-                    : Container(
-                        color: AppTheme.primarySubtle,
-                        child: const Icon(Icons.palette_outlined,
-                            color: AppTheme.primaryNavy),
-                      ),
+                child: CeylonGoNetworkImage(
+                  imageUrl: listing?.fullCoverImageUrl ?? '',
+                  fit: BoxFit.cover,
+                  fallbackIcon: Icons.palette_outlined,
+                  accentColor: AppTheme.primaryNavy,
+                  iconSize: 16,
+                  fallbackLabel: 'No image available',
+                ),
               ),
             ),
             const SizedBox(width: 12),
@@ -270,7 +279,8 @@ class _ArtisanWishlistScreenState extends State<ArtisanWishlistScreen> {
                     children: [
                       Expanded(
                         child: Text(
-                          listing?.title ?? 'Artisan Workshop #${item.artisanListingId}',
+                          listing?.title ??
+                              'Artisan Workshop #${item.artisanListingId}',
                           style: const TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.bold,
@@ -281,7 +291,11 @@ class _ArtisanWishlistScreenState extends State<ArtisanWishlistScreen> {
                         ),
                       ),
                       IconButton(
-                        icon: const Icon(Icons.favorite, color: AppTheme.errorRed, size: 20),
+                        icon: const Icon(
+                          Icons.favorite,
+                          color: AppTheme.errorRed,
+                          size: 20,
+                        ),
                         tooltip: 'Remove from wishlist',
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(),
@@ -302,7 +316,11 @@ class _ArtisanWishlistScreenState extends State<ArtisanWishlistScreen> {
                     const SizedBox(height: 3),
                     Row(
                       children: [
-                        const Icon(Icons.location_on, size: 12, color: AppTheme.textMuted),
+                        const Icon(
+                          Icons.location_on,
+                          size: 12,
+                          color: AppTheme.textMuted,
+                        ),
                         const SizedBox(width: 2),
                         Expanded(
                           child: Text(
@@ -332,7 +350,10 @@ class _ArtisanWishlistScreenState extends State<ArtisanWishlistScreen> {
                       icon: const Icon(Icons.arrow_forward, size: 14),
                       label: const Text('View Workshop'),
                       style: TextButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
                         visualDensity: VisualDensity.compact,
                       ),
                     ),

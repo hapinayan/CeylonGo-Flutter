@@ -14,6 +14,7 @@ void main() {
         expect(request.url.queryParameters['district'], 'Kandy');
         expect(request.url.queryParameters['category'], 'Woodcarving & Masks');
         expect(request.url.queryParameters['search'], 'mask');
+        expect(request.url.queryParameters['sort_by'], 'title');
         expect(request.url.queryParameters['page'], '1');
         expect(request.url.queryParameters['page_size'], '12');
 
@@ -48,6 +49,7 @@ void main() {
         search: 'mask',
         district: 'Kandy',
         category: 'Woodcarving & Masks',
+        sortBy: 'title',
       );
 
       expect(res.items.length, equals(1));
