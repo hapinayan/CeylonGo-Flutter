@@ -32,9 +32,19 @@ class CeylonGoNetworkImage extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(fallbackIcon, size: iconSize, color: const Color(0xFF475569)),
+              Icon(
+                fallbackIcon,
+                size: iconSize,
+                color: const Color(0xFF475569),
+              ),
               const SizedBox(height: 8),
-              Text(fallbackLabel!, style: const TextStyle(color: Color(0xFF475569))),
+              Text(
+                fallbackLabel!,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Color(0xFF475569), fontSize: 11),
+              ),
             ],
           ),
         ),
@@ -45,10 +55,7 @@ class CeylonGoNetworkImage extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            accentColor.withAlpha(24),
-            accentColor.withAlpha(48),
-          ],
+          colors: [accentColor.withAlpha(24), accentColor.withAlpha(48)],
         ),
       ),
       child: Center(
@@ -61,11 +68,7 @@ class CeylonGoNetworkImage extends StatelessWidget {
                   color: accentColor,
                 ),
               )
-            : Icon(
-                fallbackIcon,
-                color: accentColor,
-                size: iconSize,
-              ),
+            : Icon(fallbackIcon, color: accentColor, size: iconSize),
       ),
     );
   }
@@ -88,4 +91,3 @@ class CeylonGoNetworkImage extends StatelessWidget {
     );
   }
 }
-

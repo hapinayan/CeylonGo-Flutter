@@ -465,6 +465,7 @@ class ArtisanDemoService extends ArtisanService {
   Future<ArtisanListingPagination> getListings({
     String? category,
     String? district,
+    String sortBy = 'newest',
     bool? isFeatured,
     int page = 1,
     int pageSize = 10,
@@ -491,8 +492,12 @@ class ArtisanDemoService extends ArtisanService {
           .toList();
     }
 
+    if (sortBy == 'title') {
+      items.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+    }
+
     return ArtisanListingPagination(
-      items: items,
+      items: items.skip((page - 1) * pageSize).take(pageSize).toList(),
       total: items.length,
       page: page,
       pageSize: pageSize,

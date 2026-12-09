@@ -1,5 +1,6 @@
 import '../../../core/widgets/ceylongo_network_image.dart';
 import '../../../core/constants/api_constants.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/services/secure_storage_service.dart';
@@ -46,7 +47,8 @@ class _ArtisanProductDetailScreenState
   void initState() {
     super.initState();
     _storageService = widget.storageService ?? SecureStorageService();
-    _artisanService = widget.artisanService ??
+    _artisanService =
+        widget.artisanService ??
         (ArtisanDemoService.isDemoMode
             ? ArtisanDemoService.instance
             : ArtisanService(storageService: _storageService));
@@ -60,7 +62,9 @@ class _ArtisanProductDetailScreenState
     });
 
     try {
-      final res = await _artisanService.getShowcaseItemDetails(widget.productId);
+      final res = await _artisanService.getShowcaseItemDetails(
+        widget.productId,
+      );
       ArtisanListingResponse? parent;
       bool saved = false;
       try {
@@ -68,8 +72,9 @@ class _ArtisanProductDetailScreenState
       } catch (_) {}
       try {
         if (await _storageService.hasToken()) {
-          final check =
-              await _artisanService.checkWishlistStatus(res.artisanListingId);
+          final check = await _artisanService.checkWishlistStatus(
+            res.artisanListingId,
+          );
           saved = check.isSaved;
         }
       } catch (_) {}
@@ -103,7 +108,9 @@ class _ArtisanProductDetailScreenState
     if (!hasToken) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please sign in to save this artisan workshop.')),
+        const SnackBar(
+          content: Text('Please sign in to save this artisan workshop.'),
+        ),
       );
       return;
     }
@@ -126,9 +133,9 @@ class _ArtisanProductDetailScreenState
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to update wishlist: $e')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Failed to update wishlist: $e')));
     }
   }
 
@@ -154,7 +161,11 @@ class _ArtisanProductDetailScreenState
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.error_outline, size: 48, color: AppTheme.errorRed),
+                const Icon(
+                  Icons.error_outline,
+                  size: 48,
+                  color: AppTheme.errorRed,
+                ),
                 const SizedBox(height: 12),
                 const Text(
                   'Item Not Found',
@@ -168,7 +179,10 @@ class _ArtisanProductDetailScreenState
                 Text(
                   _errorMessage ?? 'Unable to retrieve showcase product.',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 13, color: AppTheme.textSecondary),
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: AppTheme.textSecondary,
+                  ),
                 ),
                 const SizedBox(height: 16),
                 ElevatedButton(
@@ -184,7 +198,8 @@ class _ArtisanProductDetailScreenState
 
     final product = _product!;
     final images = product.images;
-    final currentImageUrl = images.isNotEmpty && _selectedImageIndex < images.length
+    final currentImageUrl =
+        images.isNotEmpty && _selectedImageIndex < images.length
         ? images[_selectedImageIndex].fullImageUrl
         : product.fullImageUrl;
 
@@ -249,7 +264,8 @@ class _ArtisanProductDetailScreenState
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   scrollDirection: Axis.horizontal,
                   itemCount: images.length,
-                  separatorBuilder: (context, index) => const SizedBox(width: 8),
+                  separatorBuilder: (context, index) =>
+                      const SizedBox(width: 8),
                   itemBuilder: (context, index) {
                     final isSelected = index == _selectedImageIndex;
                     return GestureDetector(
@@ -293,7 +309,10 @@ class _ArtisanProductDetailScreenState
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
                           color: product.isProduct
                               ? const Color(0xFFE0E7FF)
@@ -301,7 +320,9 @@ class _ArtisanProductDetailScreenState
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
-                          product.isProduct ? 'Handcrafted Product' : 'Artisan Workshop / Experience',
+                          product.isProduct
+                              ? 'Handcrafted Product'
+                              : 'Artisan Workshop / Experience',
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
@@ -355,7 +376,8 @@ class _ArtisanProductDetailScreenState
                   const SizedBox(height: 16),
 
                   // Materials / Duration Attributes Card
-                  if ((product.materials != null && product.materials!.isNotEmpty) ||
+                  if ((product.materials != null &&
+                          product.materials!.isNotEmpty) ||
                       product.durationMinutes != null ||
                       product.isCustomOrderAvailable) ...[
                     Card(
@@ -369,13 +391,15 @@ class _ArtisanProductDetailScreenState
                         padding: const EdgeInsets.all(14.0),
                         child: Column(
                           children: [
-                            if (product.materials != null && product.materials!.isNotEmpty)
+                            if (product.materials != null &&
+                                product.materials!.isNotEmpty)
                               _buildAttributeRow(
                                 Icons.texture,
                                 'Materials & Crafting Tools',
                                 product.materials!,
                               ),
-                            if (product.durationMinutes != null && product.durationMinutes! > 0)
+                            if (product.durationMinutes != null &&
+                                product.durationMinutes! > 0)
                               _buildAttributeRow(
                                 Icons.schedule,
                                 'Workshop Duration',
@@ -395,7 +419,8 @@ class _ArtisanProductDetailScreenState
                   ],
 
                   // Description
-                  if (product.description != null && product.description!.isNotEmpty) ...[
+                  if (product.description != null &&
+                      product.description!.isNotEmpty) ...[
                     const Text(
                       'About This Craft',
                       style: TextStyle(
@@ -454,7 +479,8 @@ class _ArtisanProductDetailScreenState
                                   ),
                                 ),
                                 Text(
-                                  product.listingTitle ?? 'Artisan Workshop #${product.artisanListingId}',
+                                  product.listingTitle ??
+                                      'Artisan Workshop #${product.artisanListingId}',
                                   style: const TextStyle(
                                     fontSize: 15,
                                     fontWeight: FontWeight.bold,
@@ -523,9 +549,11 @@ class _ArtisanProductDetailScreenState
                         key: const Key('reserve_out_of_stock_btn'),
                         onPressed: null,
                         icon: const Icon(Icons.inventory_2_outlined, size: 18),
-                        label: Text(!product.isAvailable
-                            ? 'Item Currently Unavailable'
-                            : 'Out of Stock - Reservations Paused'),
+                        label: Text(
+                          !product.isAvailable
+                              ? 'Item Currently Unavailable'
+                              : 'Out of Stock - Reservations Paused',
+                        ),
                         style: ElevatedButton.styleFrom(
                           disabledBackgroundColor: const Color(0xFFF1F5F9),
                           disabledForegroundColor: AppTheme.textMuted,
@@ -536,27 +564,36 @@ class _ArtisanProductDetailScreenState
                   ],
 
                   // Inquiry and Contact Button
-                  SizedBox(
-                    width: double.infinity,
-                    height: 48,
-                    child: ElevatedButton.icon(
-                      onPressed: () {
-                        ArtisanLauncherService.showContactModal(
-                          context,
-                          title: product.title,
-                          phone: _parentListing?.whatsappNumber ??
-                              _parentListing?.phone,
-                          email: _parentListing?.email,
-                        );
-                      },
-                      icon: const Icon(Icons.chat_bubble_outline, size: 18),
-                      label: const Text('Inquire with Artisan'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppTheme.primaryNavy,
-                        foregroundColor: Colors.white,
+                  if (_parentListing != null &&
+                      _hasContactDetails(_parentListing!))
+                    SizedBox(
+                      width: double.infinity,
+                      height: 48,
+                      child: ElevatedButton.icon(
+                        onPressed: () {
+                          ArtisanLauncherService.showContactModal(
+                            context,
+                            title: product.title,
+                            phone: _parentListing?.phone,
+                            whatsappNumber: _parentListing?.whatsappNumber,
+                            whatsappLink: _parentListing?.whatsappLink,
+                            email: _parentListing?.email,
+                            websiteUrl: _parentListing?.websiteUrl,
+                          );
+                        },
+                        icon: const Icon(Icons.chat_bubble_outline, size: 18),
+                        label: const Text('Inquire with Artisan'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppTheme.primaryNavy,
+                          foregroundColor: Colors.white,
+                        ),
                       ),
+                    )
+                  else
+                    const Text(
+                      'Contact details unavailable',
+                      style: TextStyle(color: AppTheme.textMuted),
                     ),
-                  ),
                   const SizedBox(height: 12),
                   const Center(
                     child: Text(
@@ -573,6 +610,14 @@ class _ArtisanProductDetailScreenState
       ),
     );
   }
+
+  bool _hasContactDetails(ArtisanListingResponse listing) => [
+    listing.phone,
+    listing.whatsappNumber,
+    listing.whatsappLink,
+    listing.email,
+    ArtisanLauncherService.normalizeWebsiteUrl(listing.websiteUrl),
+  ].any((value) => value != null && value.trim().isNotEmpty);
 
   Widget _buildAttributeRow(IconData icon, String label, String value) {
     return Padding(

@@ -181,7 +181,7 @@ void main() {
         expect(find.byType(HomeAiPlannerBanner), findsNothing);
         expect(find.byType(HomeQuickActions), findsNothing);
         expect(find.text('Plan My Trip'), findsNothing);
-        expect(find.text('My Bookings'), findsNothing);
+        expect(find.byKey(const Key('home_shortcut_my_bookings')), findsOneWidget);
         expect(find.text('Promotions'), findsNothing);
       },
     );

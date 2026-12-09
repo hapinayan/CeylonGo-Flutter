@@ -1,3 +1,5 @@
+import '../../../core/utils/booking_dates.dart';
+
 /// Booking and Payment domain models matching CeylonGo Academic MVP OpenAPI v1.1.0.
 class PaymentRecord {
   final int id;
@@ -26,7 +28,9 @@ class PaymentRecord {
 
   factory PaymentRecord.fromJson(Map<String, dynamic> json) {
     return PaymentRecord(
-      id: json['id'] is int ? json['id'] as int : int.tryParse('${json['id']}') ?? 0,
+      id: json['id'] is int
+          ? json['id'] as int
+          : int.tryParse('${json['id']}') ?? 0,
       bookingId: json['booking_id'] is int
           ? json['booking_id'] as int
           : int.tryParse('${json['booking_id']}') ?? 0,
@@ -87,12 +91,15 @@ class BookingRecord {
   final int listingId;
   final int travelerId;
   final String requestKey;
-  final DateTime startsAt;
-  final DateTime endsAt;
+  final DateTime? startsAt;
+  final DateTime? endsAt;
+  final bool startsOnCalendarDate;
+  final bool endsOnCalendarDate;
   final int quantity;
   final String totalAmount;
   final String currency;
-  final String status; // 'pending' | 'confirmed' | 'rejected' | 'cancelled' | 'completed'
+  final String
+  status; // 'pending' | 'confirmed' | 'rejected' | 'cancelled' | 'completed'
   final DateTime createdAt;
   final String? bookingReference;
   final int? slotId;
@@ -109,6 +116,8 @@ class BookingRecord {
     required this.requestKey,
     required this.startsAt,
     required this.endsAt,
+    this.startsOnCalendarDate = false,
+    this.endsOnCalendarDate = false,
     required this.quantity,
     required this.totalAmount,
     this.currency = 'LKR',
@@ -143,7 +152,9 @@ class BookingRecord {
     }
 
     return BookingRecord(
-      id: json['id'] is int ? json['id'] as int : int.tryParse('${json['id']}') ?? 0,
+      id: json['id'] is int
+          ? json['id'] as int
+          : int.tryParse('${json['id']}') ?? 0,
       listingId: json['listing_id'] is int
           ? json['listing_id'] as int
           : int.tryParse('${json['listing_id']}') ?? 0,
@@ -151,18 +162,17 @@ class BookingRecord {
           ? json['traveler_id'] as int
           : int.tryParse('${json['traveler_id']}') ?? 0,
       requestKey: json['request_key']?.toString() ?? '',
-      startsAt: DateTime.tryParse(json['starts_at']?.toString() ?? '') ??
-          DateTime.now(),
-      endsAt: DateTime.tryParse(json['ends_at']?.toString() ?? '') ??
-          DateTime.now(),
+      startsAt: parseBookingTimestamp(json['starts_at']),
+      endsAt: parseBookingTimestamp(json['ends_at']),
+      startsOnCalendarDate: (json['starts_at']?.toString().length ?? 0) == 10,
+      endsOnCalendarDate: (json['ends_at']?.toString().length ?? 0) == 10,
       quantity: json['quantity'] is int
           ? json['quantity'] as int
           : int.tryParse('${json['quantity']}') ?? 1,
       totalAmount: json['total_amount']?.toString() ?? '0',
       currency: json['currency']?.toString() ?? 'LKR',
       status: json['status']?.toString() ?? 'pending',
-      createdAt: DateTime.tryParse(json['created_at']?.toString() ?? '') ??
-          DateTime.now(),
+      createdAt: parseBookingTimestamp(json['created_at']) ?? DateTime.now(),
       bookingReference: json['booking_reference']?.toString(),
       slotId: json['slot_id'] is int
           ? json['slot_id'] as int
@@ -182,23 +192,59 @@ class BookingRecord {
   }
 
   BookingRecord withPayment(PaymentRecord payment) => BookingRecord(
-    id: id, listingId: listingId, travelerId: travelerId, requestKey: requestKey,
-    startsAt: startsAt, endsAt: endsAt, quantity: quantity, totalAmount: totalAmount,
-    currency: currency, status: status, createdAt: createdAt,
-    bookingReference: bookingReference, slotId: slotId, packageId: packageId,
-    rentalUnitIds: rentalUnitIds, roomIds: roomIds, travelerContact: travelerContact,
+    id: id,
+    listingId: listingId,
+    travelerId: travelerId,
+    requestKey: requestKey,
+    startsAt: startsAt,
+    endsAt: endsAt,
+    quantity: quantity,
+    totalAmount: totalAmount,
+    startsOnCalendarDate: startsOnCalendarDate,
+    endsOnCalendarDate: endsOnCalendarDate,
+    currency: currency,
+    status: status,
+    createdAt: createdAt,
+    bookingReference: bookingReference,
+    slotId: slotId,
+    packageId: packageId,
+    rentalUnitIds: rentalUnitIds,
+    roomIds: roomIds,
+    travelerContact: travelerContact,
     payments: [
       ...payments.where((existing) => existing.attemptNo != payment.attemptNo),
       payment,
     ],
   );
 
-  PaymentRecord? get latestPayment => payments.isEmpty ? null : payments.reduce((a, b) => a.attemptNo > b.attemptNo ? a : b);
+  String scheduleLabel({required bool showTime}) {
+    final start = formatBookingEndpoint(
+      startsAt,
+      calendarDate: startsOnCalendarDate,
+      showTime: showTime,
+    );
+    final end = formatBookingEndpoint(
+      endsAt,
+      calendarDate: endsOnCalendarDate,
+      showTime: showTime,
+    );
+    if (startsAt == null && endsAt == null) return 'Dates unavailable';
+    final hasTime =
+        (startsAt != null && !startsOnCalendarDate) ||
+        (endsAt != null && !endsOnCalendarDate);
+    return '$start to $end${showTime && hasTime ? ' (Sri Lanka time)' : ''}';
+  }
 
-  bool get hasAcceptedPaymentMethod => payments.any(
-        (p) => p.status == 'demo_succeeded' || p.status == 'unpaid',
-      );
+  String get referenceLabel => bookingReference ?? 'Booking #$id';
 
-  int get nextPaymentAttemptNo =>
-      payments.isEmpty ? 1 : (payments.map((p) => p.attemptNo).reduce((a, b) => a > b ? a : b) + 1);
+  PaymentRecord? get latestPayment => payments.isEmpty
+      ? null
+      : payments.reduce((a, b) => a.attemptNo > b.attemptNo ? a : b);
+
+  bool get hasAcceptedPaymentMethod =>
+      payments.any((p) => p.status == 'demo_succeeded' || p.status == 'unpaid');
+
+  int get nextPaymentAttemptNo => payments.isEmpty
+      ? 1
+      : (payments.map((p) => p.attemptNo).reduce((a, b) => a > b ? a : b) + 1);
 }

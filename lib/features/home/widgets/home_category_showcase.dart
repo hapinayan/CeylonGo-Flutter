@@ -72,7 +72,7 @@ class HomeCategoryShowcase extends StatelessWidget {
             keyName: 'home_activity_${a.id}',
             title: a.title,
             subtitle: '${a.locationLabel} • ${a.durationMinutes} min',
-            imageUrl: a.coverImageUrl,
+            imageUrl: a.displayCoverImageUrl,
             fallbackIcon: Icons.terrain_rounded,
             badge: a.category,
             badgeColor: const Color(0xFF0284C7),
@@ -98,7 +98,7 @@ class HomeCategoryShowcase extends StatelessWidget {
             title: g.title,
             subtitle:
                 '${g.locationLabel}${g.yearsOfExperience > 0 ? ' • ${g.yearsOfExperience} yrs exp' : ''}',
-            imageUrl: g.coverImageUrl,
+            imageUrl: g.displayCoverImageUrl,
             fallbackIcon: Icons.person_outline_rounded,
             badge: g.languages.isNotEmpty
                 ? g.languages.join(' • ')
@@ -128,7 +128,7 @@ class HomeCategoryShowcase extends StatelessWidget {
             title: r.vehicleName,
             subtitle:
                 '${r.locationLabel}${r.transmission != null ? ' • ${r.transmission}' : ''}',
-            imageUrl: r.primaryImageUrl,
+            imageUrl: r.displayCoverImageUrl,
             fallbackIcon: Icons.directions_bike_outlined,
             badge: r.vehicleType.toUpperCase(),
             badgeColor: const Color(0xFF0A4DF5),

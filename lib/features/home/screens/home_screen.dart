@@ -11,7 +11,7 @@ import '../../auth/models/user_model.dart';
 import '../../auth/services/auth_service.dart';
 import '../../auth/widgets/traveler_auth_gate.dart';
 import '../../categories/models/discovery_models.dart';
-import '../../categories/screens/homestays_category_screen.dart';
+import '../../destinations/destinations_screen.dart';
 import '../../categories/services/discovery_service.dart';
 import '../../profile/services/account_service.dart';
 import '../../profile/widgets/notifications_sheet.dart';
@@ -339,6 +339,12 @@ class _HomeScreenState extends State<HomeScreen>
   Widget _buildTravelerShortcuts(BuildContext context) {
     final items = [
       (
+        key: const Key('home_shortcut_my_bookings'),
+        icon: Icons.receipt_long_outlined,
+        label: 'My Bookings',
+        onTap: () { Navigator.pushNamed(context, '/bookings'); },
+      ),
+      (
         key: const Key('home_shortcut_map'),
         icon: Icons.map_outlined,
         label: 'Interactive Map',
@@ -544,11 +550,7 @@ class _HomeScreenState extends State<HomeScreen>
                       Navigator.push(
                         context,
                         MaterialPageRoute(
-                          builder: (_) => HomestaysCategoryScreen(
-                            initialDestination: query.trim().isEmpty
-                                ? null
-                                : query.trim(),
-                          ),
+                          builder: (_) => DestinationsScreen(initialQuery: query.trim()),
                         ),
                       );
                     },

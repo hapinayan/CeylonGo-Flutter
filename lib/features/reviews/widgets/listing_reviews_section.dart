@@ -40,7 +40,10 @@ class _ListingReviewsSectionState extends State<ListingReviewsSection> {
       _error = null;
     });
     try {
-      final res = await _service.getListingReviews(widget.listingId, page: page);
+      final res = await _service.getListingReviews(
+        widget.listingId,
+        page: page,
+      );
       if (!mounted) return;
       setState(() {
         _summary = res.summary;
@@ -71,8 +74,10 @@ class _ListingReviewsSectionState extends State<ListingReviewsSection> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            spacing: 12,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               const Text(
                 'Ratings & Reviews',
@@ -82,9 +87,12 @@ class _ListingReviewsSectionState extends State<ListingReviewsSection> {
                   color: AppTheme.primaryNavy,
                 ),
               ),
-              if (_summary != null && _summary!.totalReviews > 0)
+              if (_summary?.averageRating != null && _summary!.totalReviews > 0)
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
                     color: Colors.blue.shade50,
                     borderRadius: BorderRadius.circular(20),
@@ -111,10 +119,16 @@ class _ListingReviewsSectionState extends State<ListingReviewsSection> {
           ),
           const SizedBox(height: 12),
           if (_loading && _items.isEmpty)
-            const Center(child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator()))
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.all(12),
+                child: CircularProgressIndicator(),
+              ),
+            )
           else if (_error != null && _items.isEmpty)
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              spacing: 12,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text(_error!, style: const TextStyle(color: Colors.red)),
                 TextButton(
@@ -145,19 +159,24 @@ class _ListingReviewsSectionState extends State<ListingReviewsSection> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Expanded(
-                          child: Row(
+                          child: Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
-                              Flexible(
-                                child: Text(
-                                  r.reviewerName,
-                                  style: const TextStyle(fontWeight: FontWeight.w600),
-                                  overflow: TextOverflow.ellipsis,
+                              Text(
+                                r.reviewerName,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
                                 ),
+                                overflow: TextOverflow.ellipsis,
                               ),
                               if (r.verifiedBooking) ...[
-                                const SizedBox(width: 6),
                                 Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 2,
+                                  ),
                                   decoration: BoxDecoration(
                                     color: Colors.green.shade50,
                                     borderRadius: BorderRadius.circular(10),
@@ -187,7 +206,10 @@ class _ListingReviewsSectionState extends State<ListingReviewsSection> {
                     const SizedBox(height: 4),
                     Text(
                       r.createdAt.toLocal().toString().substring(0, 10),
-                      style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: Colors.grey.shade600,
+                      ),
                     ),
                     if (r.comment != null && r.comment!.isNotEmpty) ...[
                       const SizedBox(height: 6),
@@ -200,7 +222,9 @@ class _ListingReviewsSectionState extends State<ListingReviewsSection> {
             if (_page < _pages)
               Center(
                 child: OutlinedButton(
-                  onPressed: _loading ? null : () => _load(_page + 1, replace: false),
+                  onPressed: _loading
+                      ? null
+                      : () => _load(_page + 1, replace: false),
                   child: Text(_loading ? 'Loading...' : 'Show More Reviews'),
                 ),
               ),

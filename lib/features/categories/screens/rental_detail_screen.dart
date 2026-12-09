@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../reviews/widgets/listing_reviews_section.dart';
 import '../../../core/services/secure_storage_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/uuid_generator.dart';
@@ -121,12 +122,6 @@ class _RentalDetailScreenState extends State<RentalDetailScreen> {
   String _formatDate(DateTime d) =>
       '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
-  String _periodLabel(BuildContext context, DateTime instant) {
-    final local = _colombo(instant);
-    final time = MaterialLocalizations.of(context)
-        .formatTimeOfDay(TimeOfDay.fromDateTime(local));
-    return '${_formatDate(local)} $time';
-  }
 
   Future<void> _loadDetail() async {
     setState(() {
@@ -607,8 +602,7 @@ class _RentalDetailScreenState extends State<RentalDetailScreen> {
             booking: booking,
             service: _bookingService,
             serviceTitle: _vehicle?.vehicleName ?? 'Rental Booking',
-            summarySubtitle:
-                '${_periodLabel(context, _pickupAt)} → ${_periodLabel(context, _returnAt)} (Asia/Colombo) · $quantity vehicles',
+            summarySubtitle: '$quantity vehicle(s)',
           ),
         ),
       );
@@ -650,7 +644,11 @@ class _RentalDetailScreenState extends State<RentalDetailScreen> {
           ElevatedButton(
             onPressed: () {
               Navigator.pop(ctx);
-              Navigator.pushNamed(context, '/login', arguments: {'returnToCaller': true});
+              Navigator.pushNamed(
+                context,
+                '/login',
+                arguments: {'returnToCaller': true},
+              );
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: AppTheme.accentOrange,
@@ -766,7 +764,7 @@ class _RentalDetailScreenState extends State<RentalDetailScreen> {
                 children: [
                   Expanded(child: total),
                   const SizedBox(width: 12),
-                Expanded(flex: 2, child: action),
+                  Expanded(flex: 2, child: action),
                 ],
               );
             },
@@ -968,7 +966,8 @@ class _RentalDetailScreenState extends State<RentalDetailScreen> {
                       tilePadding: EdgeInsets.zero,
                       title: const Text('Rental conditions'),
                       children: [
-                        if (item.providerBusinessName?.trim().isNotEmpty == true)
+                        if (item.providerBusinessName?.trim().isNotEmpty ==
+                            true)
                           ListTile(title: Text(item.providerBusinessName!)),
                         if (item.vehicleName.startsWith('[DEMO'))
                           const ListTile(
@@ -1230,6 +1229,7 @@ class _RentalDetailScreenState extends State<RentalDetailScreen> {
                       ],
                     ),
                   ),
+                  ListingReviewsSection(listingId: item.id),
                 ],
               ),
             ),

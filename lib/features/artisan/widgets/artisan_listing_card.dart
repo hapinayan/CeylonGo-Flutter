@@ -1,6 +1,6 @@
-import '../../../core/constants/api_constants.dart';
 import 'package:flutter/material.dart';
 
+import '../../../core/widgets/ceylongo_network_image.dart';
 import '../../../core/theme/app_theme.dart';
 import '../models/artisan_listing_model.dart';
 import 'featured_badge.dart';
@@ -45,43 +45,25 @@ class ArtisanListingCard extends StatelessWidget {
                 SizedBox(
                   height: isCompact ? 100 : 140,
                   width: double.infinity,
-                  child: ApiConstants.resolveMediaUrl(coverUrl).isNotEmpty
-                      ? Image.network(
-                          ApiConstants.resolveMediaUrl(coverUrl),
-                          fit: BoxFit.cover,
-                          errorBuilder: (context, error, stackTrace) =>
-                              _buildImagePlaceholder(),
-                          loadingBuilder: (context, child, progress) {
-                            if (progress == null) return child;
-                            return Container(
-                              color: AppTheme.backgroundLight,
-                              child: const Center(
-                                child: SizedBox(
-                                  width: 24,
-                                  height: 24,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: AppTheme.accentOrange,
-                                  ),
-                                ),
-                              ),
-                            );
-                          },
-                        )
-                      : _buildImagePlaceholder(),
+                  child: CeylonGoNetworkImage(
+                    imageUrl: coverUrl,
+                    fit: BoxFit.cover,
+                    fallbackIcon: Icons.image_outlined,
+                    accentColor: AppTheme.primaryNavy,
+                    fallbackLabel: 'No image available',
+                  ),
                 ),
                 if (listing.isFeatured)
-                  const Positioned(
-                    top: 10,
-                    left: 10,
-                    child: FeaturedBadge(),
-                  ),
+                  const Positioned(top: 10, left: 10, child: FeaturedBadge()),
                 if (effectiveDistance != null)
                   Positioned(
                     bottom: 8,
                     right: 8,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
                       decoration: BoxDecoration(
                         color: Colors.black.withAlpha(180),
                         borderRadius: BorderRadius.circular(12),
@@ -89,7 +71,11 @@ class ArtisanListingCard extends StatelessWidget {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.near_me, size: 11, color: Colors.white),
+                          const Icon(
+                            Icons.near_me,
+                            size: 11,
+                            color: Colors.white,
+                          ),
                           const SizedBox(width: 4),
                           Text(
                             '${effectiveDistance.toStringAsFixed(1)} km',
@@ -121,8 +107,9 @@ class ArtisanListingCard extends StatelessWidget {
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
                             color: AppTheme.primaryNavy,
+                            height: 1.15,
                           ),
-                          maxLines: 1,
+                          maxLines: isCompact ? 1 : 2,
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
@@ -137,7 +124,10 @@ class ArtisanListingCard extends StatelessWidget {
                     Align(
                       alignment: Alignment.centerLeft,
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
                         decoration: BoxDecoration(
                           color: AppTheme.primarySubtle,
                           borderRadius: BorderRadius.circular(4),
@@ -157,7 +147,11 @@ class ArtisanListingCard extends StatelessWidget {
                     const SizedBox(height: 4),
                     Row(
                       children: [
-                        const Icon(Icons.location_on, size: 13, color: AppTheme.textMuted),
+                        const Icon(
+                          Icons.location_on,
+                          size: 13,
+                          color: AppTheme.textMuted,
+                        ),
                         const SizedBox(width: 2),
                         Expanded(
                           child: Text(
@@ -177,7 +171,10 @@ class ArtisanListingCard extends StatelessWidget {
                       children: [
                         Flexible(
                           child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
                             decoration: BoxDecoration(
                               color: AppTheme.primarySubtle,
                               borderRadius: BorderRadius.circular(4),
@@ -195,7 +192,11 @@ class ArtisanListingCard extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: 8),
-                        const Icon(Icons.location_on, size: 13, color: AppTheme.textMuted),
+                        const Icon(
+                          Icons.location_on,
+                          size: 13,
+                          color: AppTheme.textMuted,
+                        ),
                         const SizedBox(width: 2),
                         Expanded(
                           child: Text(
@@ -211,11 +212,16 @@ class ArtisanListingCard extends StatelessWidget {
                       ],
                     ),
                   ],
-                  if (listing.totalReviews > 0 && listing.averageRating != null) ...[
+                  if (listing.totalReviews > 0 &&
+                      listing.averageRating != null) ...[
                     const SizedBox(height: 6),
                     Row(
                       children: [
-                        const Icon(Icons.star, size: 14, color: Color(0xFFF59E0B)),
+                        const Icon(
+                          Icons.star,
+                          size: 14,
+                          color: Color(0xFFF59E0B),
+                        ),
                         const SizedBox(width: 3),
                         Text(
                           listing.averageRating!.toStringAsFixed(1),
@@ -237,29 +243,6 @@ class ArtisanListingCard extends StatelessWidget {
                     ),
                   ],
                 ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildImagePlaceholder() {
-    return Container(
-      color: AppTheme.primarySubtle,
-      child: const Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.palette_outlined, size: 36, color: AppTheme.primaryNavy),
-            SizedBox(height: 4),
-            Text(
-              'Artisan Workshop',
-              style: TextStyle(
-                fontSize: 11,
-                color: AppTheme.primaryNavy,
-                fontWeight: FontWeight.w500,
               ),
             ),
           ],

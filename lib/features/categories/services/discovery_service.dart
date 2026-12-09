@@ -15,6 +15,7 @@ class DiscoveryService {
     required T Function(Map<String, dynamic>) parse,
     required String district,
     required int cursor,
+    String? locality,
     String? category,
     int? guests,
     String? checkIn,
@@ -26,7 +27,9 @@ class DiscoveryService {
       auth: false,
       queryParameters: {
         'limit': '20',
-        if (district.trim().isNotEmpty) (stays ? 'district' : 'destination'): district,
+        if (stays && district.trim().isNotEmpty) 'district': district,
+        if (locality != null || (!stays && district.trim().isNotEmpty))
+          'destination': locality ?? district,
         if (stays && cursor > 0) 'before_id': '$cursor',
         if (!stays) 'offset': '$cursor',
         (stays ? 'property_type' : 'category'): ?category,
