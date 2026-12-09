@@ -1,3 +1,4 @@
+import '../../reviews/widgets/listing_reviews_section.dart';
 import '../../../core/constants/api_constants.dart';
 
 import 'package:url_launcher/url_launcher.dart';
@@ -1165,6 +1166,7 @@ class _HomestayDetailScreenState extends State<HomestayDetailScreen> {
                       ],
                     ),
                   ),
+                  ListingReviewsSection(listingId: item.id),
                 ],
               ),
             ),

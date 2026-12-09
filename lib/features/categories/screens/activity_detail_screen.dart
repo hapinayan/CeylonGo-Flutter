@@ -1,3 +1,4 @@
+import '../../reviews/widgets/listing_reviews_section.dart';
 import '../../../core/constants/api_constants.dart';
 
 import 'package:flutter/material.dart';
@@ -970,6 +971,7 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
                       ],
                     ),
                   ),
+                  ListingReviewsSection(listingId: item.id),
                 ],
               ),
             ),

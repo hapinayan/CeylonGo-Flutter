@@ -14,6 +14,7 @@ import '../services/provider_service.dart';
 import 'provider_bookings_screen.dart';
 import 'provider_dashboard_screen.dart';
 import 'provider_listings_screen.dart';
+import '../../reviews/screens/provider_reviews_screen.dart';
 
 /// Live Academic MVP Provider Portal Screen (`/provider/dashboard`)
 /// Fetches verification status, listings, bookings, and notifications from the backend,
@@ -72,10 +73,19 @@ class _ProviderPortalScreenState extends State<ProviderPortalScreen> {
       final titleByListingId = {for (final l in listings) l.id: l.title};
 
       final now = DateTime.now();
-      DateTime? displayStart(BookingRecord booking) =>
-          booking.startsOnCalendarDate
-          ? booking.startsAt
-          : booking.startsAt?.toLocal();
+      final colomboNow = colomboBookingTime(now);
+      final today = DateTime.utc(
+        colomboNow.year,
+        colomboNow.month,
+        colomboNow.day,
+      );
+      DateTime? displayStart(BookingRecord booking) {
+        final start = booking.startsAt;
+        return start == null || booking.startsOnCalendarDate
+            ? start
+            : colomboBookingTime(start);
+      }
+
       BookingItemModel toItem(BookingRecord b) {
         final start = displayStart(b);
         final date = start == null
@@ -97,9 +107,9 @@ class _ProviderPortalScreenState extends State<ProviderPortalScreen> {
             final date = displayStart(b);
             return b.status == 'confirmed' &&
                 date != null &&
-                date.year == now.year &&
-                date.month == now.month &&
-                date.day == now.day;
+                date.year == today.year &&
+                date.month == today.month &&
+                date.day == today.day;
           })
           .map(toItem)
           .toList();
@@ -113,7 +123,8 @@ class _ProviderPortalScreenState extends State<ProviderPortalScreen> {
           .where(
             (b) =>
                 b.status == 'confirmed' &&
-                (displayStart(b)?.isAfter(now) ?? false),
+                (b.startsAt?.isAfter(b.startsOnCalendarDate ? today : now) ??
+                    false),
           )
           .map(toItem)
           .toList();
@@ -210,6 +221,20 @@ class _ProviderPortalScreenState extends State<ProviderPortalScreen> {
               ),
             ),
             const SizedBox(height: 16),
+            OutlinedButton.icon(
+              onPressed: () {
+                Navigator.pop(ctx);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const ProviderReviewsScreen(),
+                  ),
+                );
+              },
+              icon: const Icon(Icons.star_outline),
+              label: const Text('Customer Reviews'),
+            ),
+            const SizedBox(height: 8),
             ElevatedButton.icon(
               onPressed: () async {
                 Navigator.pop(ctx);

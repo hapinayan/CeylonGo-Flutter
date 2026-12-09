@@ -4,6 +4,7 @@ import '../../../core/services/secure_storage_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/ceylongo_network_image.dart';
 import '../../auth/models/api_error.dart';
+import '../../reviews/widgets/listing_reviews_section.dart';
 import '../models/homestay_models.dart';
 import '../services/homestay_api_service.dart';
 import 'homestay_booking_screen.dart';
@@ -341,6 +342,7 @@ class _HomestayDetailScreenState extends State<HomestayDetailScreen> {
                           ],
                         ),
                       ),
+                      ListingReviewsSection(listingId: homestay.id),
                       if (_contact != null) ...[
                         const SizedBox(height: 16),
                         Container(

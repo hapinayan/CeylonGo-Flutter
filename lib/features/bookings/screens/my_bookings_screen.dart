@@ -8,13 +8,22 @@ import '../models/booking_listing.dart';
 import '../models/booking_models.dart';
 import '../services/booking_payment_service.dart';
 import '../widgets/booking_payment_sheet.dart';
+import '../../reviews/models/review_models.dart';
+import '../../reviews/services/reviews_service.dart';
+import '../../reviews/widgets/review_form_sheet.dart';
 
 /// Academic MVP Traveler My Bookings Screen (GET /api/v1/bookings/my).
 class MyBookingsScreen extends StatefulWidget {
   final BookingPaymentService? service;
+  final ReviewsService? reviewsService;
   final String? initialCategory;
 
-  const MyBookingsScreen({super.key, this.service, this.initialCategory});
+  const MyBookingsScreen({
+    super.key,
+    this.service,
+    this.reviewsService,
+    this.initialCategory,
+  });
 
   @override
   State<MyBookingsScreen> createState() => _MyBookingsScreenState();
@@ -22,6 +31,7 @@ class MyBookingsScreen extends StatefulWidget {
 
 class _MyBookingsScreenState extends State<MyBookingsScreen> {
   late final BookingPaymentService _service;
+  late final _reviewsService = widget.reviewsService ?? ReviewsService();
 
   bool _isLoading = true;
   String? _error;
@@ -266,6 +276,23 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
                         ),
                       ),
                     ),
+                  if (full.status == 'completed')
+                    ElevatedButton.icon(
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        _openReview(full, listing);
+                      },
+                      icon: const Icon(Icons.star_outline, size: 18),
+                      label: const Text('Rate & Review / View My Review'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppTheme.primaryNavy,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
                   if (canCancel) ...[
                     const SizedBox(height: 10),
                     OutlinedButton.icon(
@@ -293,6 +320,64 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
           ),
         );
       },
+    );
+  }
+
+  Future<void> _openReview(
+    BookingRecord booking,
+    BookingListing? listing,
+  ) async {
+    TravelerReviewItem? existing;
+    try {
+      existing = await _reviewsService.getBookingReview(booking.id);
+    } on ApiError catch (error) {
+      if (error.statusCode != 404) {
+        _showReviewLoadError(booking, listing);
+        return;
+      }
+    } catch (_) {
+      _showReviewLoadError(booking, listing);
+      return;
+    }
+    if (!mounted) return;
+    final saved = await showModalBottomSheet<TravelerReviewItem>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (_) => ReviewFormSheet(
+        bookingId: booking.id,
+        serviceName: listing?.title ?? booking.referenceLabel,
+        bookingReference: booking.bookingReference,
+        existingReview: existing,
+        service: _reviewsService,
+      ),
+    );
+    if (saved == null || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          saved.status == 'withdrawn'
+              ? 'Your review has been withdrawn.'
+              : 'Thank you! Your review has been saved.',
+        ),
+      ),
+    );
+  }
+
+  void _showReviewLoadError(BookingRecord booking, BookingListing? listing) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Text('Unable to load your review.'),
+        action: SnackBarAction(
+          label: 'Retry',
+          onPressed: () => _openReview(booking, listing),
+        ),
+      ),
     );
   }
 

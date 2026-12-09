@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/services/api_client.dart';
 import '../../../core/services/secure_storage_service.dart';
 import '../../auth/widgets/traveler_auth_gate.dart';
+import '../../reviews/services/reviews_service.dart';
 import '../services/booking_payment_service.dart';
 import 'my_bookings_screen.dart';
 
@@ -18,6 +19,7 @@ class MyBookingsEntry extends StatefulWidget {
 
 class _MyBookingsEntryState extends State<MyBookingsEntry> {
   late final _storage = widget.storageService ?? SecureStorageService();
+  late final _api = ApiClient(storageService: _storage);
   bool _allowed = false;
 
   @override
@@ -54,10 +56,8 @@ class _MyBookingsEntryState extends State<MyBookingsEntry> {
     if (_allowed) {
       return MyBookingsScreen(
         service:
-            widget.bookingService ??
-            BookingPaymentService(
-              apiClient: ApiClient(storageService: _storage),
-            ),
+            widget.bookingService ?? BookingPaymentService(apiClient: _api),
+        reviewsService: ReviewsService(apiClient: _api),
       );
     }
     return Scaffold(

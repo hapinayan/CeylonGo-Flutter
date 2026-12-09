@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../reviews/widgets/listing_reviews_section.dart';
 import '../../../core/services/secure_storage_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/uuid_generator.dart';
@@ -1228,6 +1229,7 @@ class _RentalDetailScreenState extends State<RentalDetailScreen> {
                       ],
                     ),
                   ),
+                  ListingReviewsSection(listingId: item.id),
                 ],
               ),
             ),
