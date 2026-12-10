@@ -64,7 +64,7 @@ class _HomeSearchBarState extends State<HomeSearchBar> {
               ),
               const SizedBox(height: 6),
               const Text(
-                'Find artisan workshops, homestays, eco tours, and attractions across Sri Lanka',
+                'Find a destination and explore local services',
                 style: TextStyle(
                   fontFamily: 'Inter',
                   fontSize: 13,
@@ -77,7 +77,7 @@ class _HomeSearchBarState extends State<HomeSearchBar> {
                 autofocus: true,
                 textInputAction: TextInputAction.search,
                 decoration: InputDecoration(
-                  hintText: 'e.g. Kandy, Masks, Homestay...',
+                  hintText: 'e.g. Kandy, Ella, Jaffna',
                   prefixIcon: const Icon(
                     Icons.search,
                     color: AppTheme.primaryNavy,

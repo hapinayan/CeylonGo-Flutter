@@ -1505,6 +1505,9 @@ void main() {
             if (request.url.path.endsWith('/my')) {
               return jsonResponse([booking]);
             }
+            if (request.url.path == '/api/v1/listings/13') {
+              return jsonResponse({'id': 13, 'title': 'Public listing'});
+            }
             if (++detailReads == 1) {
               return jsonResponse({'detail': 'Try again'}, 503);
             }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
@@ -11,6 +13,34 @@ import '../widgets/artisan_listing_card.dart';
 import 'artisan_business_detail_screen.dart';
 import 'artisan_product_catalog_screen.dart';
 import 'artisan_wishlist_screen.dart';
+
+const _sriLankanDistricts = <String>[
+  'Ampara',
+  'Anuradhapura',
+  'Badulla',
+  'Batticaloa',
+  'Colombo',
+  'Galle',
+  'Gampaha',
+  'Hambantota',
+  'Jaffna',
+  'Kalutara',
+  'Kandy',
+  'Kegalle',
+  'Kilinochchi',
+  'Kurunegala',
+  'Mannar',
+  'Matale',
+  'Matara',
+  'Monaragala',
+  'Mullaitivu',
+  'Nuwara Eliya',
+  'Polonnaruwa',
+  'Puttalam',
+  'Ratnapura',
+  'Trincomalee',
+  'Vavuniya',
+];
 
 class ArtisanDiscoveryScreen extends StatefulWidget {
   final ArtisanService? artisanService;
@@ -36,6 +66,8 @@ class _ArtisanDiscoveryScreenState extends State<ArtisanDiscoveryScreen> {
   final TextEditingController _searchController = TextEditingController();
   String _selectedCategory = 'All';
   String _selectedDistrict = 'All';
+  String _sortBy = 'newest';
+  bool _districtSelectedFromSearch = false;
   bool _featuredOnly = false;
   bool _isNearbyMode = false;
   bool _isAcquiringLocation = false;
@@ -47,14 +79,19 @@ class _ArtisanDiscoveryScreenState extends State<ArtisanDiscoveryScreen> {
   List<ArtisanListingSummary> _listings = [];
   List<ArtisanListingSummary> _featuredListings = [];
   List<String> _categories = ['All'];
-  List<String> _districts = ['All'];
 
   bool _isLoading = true;
   bool _isLoadingMore = false;
   String? _errorMessage;
+  String? _loadMoreError;
 
   int _currentPage = 1;
   int _totalPages = 1;
+  int _totalListings = 0;
+  int _featuredTotal = 0;
+  int? _showcaseTotal;
+  int _requestGeneration = 0;
+  Timer? _searchDebounce;
 
   final ScrollController _scrollController = ScrollController();
 
@@ -69,11 +106,25 @@ class _ArtisanDiscoveryScreenState extends State<ArtisanDiscoveryScreen> {
     _locationService = widget.locationService ?? ArtisanLocationService();
     _scrollController.addListener(_onScroll);
     _loadInitialData();
+    _loadShowcaseCount();
+  }
+
+  Future<void> _loadShowcaseCount() async {
+    try {
+      final pagination = await _artisanService.getShowcaseItems(
+        page: 1,
+        pageSize: 1,
+      );
+      if (mounted) setState(() => _showcaseTotal = pagination.total);
+    } catch (_) {
+      // Unknown catalog state keeps Browse All Products available.
+    }
   }
 
   @override
   void dispose() {
     _searchController.dispose();
+    _searchDebounce?.cancel();
     _scrollController.dispose();
     super.dispose();
   }
@@ -89,15 +140,18 @@ class _ArtisanDiscoveryScreenState extends State<ArtisanDiscoveryScreen> {
   }
 
   Future<void> _loadInitialData() async {
+    _searchDebounce?.cancel();
+    final generation = ++_requestGeneration;
     setState(() {
       _isLoading = true;
+      _isLoadingMore = false;
       _errorMessage = null;
+      _loadMoreError = null;
     });
 
     try {
       final futures = await Future.wait([
         _artisanService.getCategories().catchError((_) => <String>[]),
-        _artisanService.getDistricts().catchError((_) => <String>[]),
         _artisanService
             .getFeaturedListings(pageSize: 6)
             .catchError(
@@ -113,23 +167,27 @@ class _ArtisanDiscoveryScreenState extends State<ArtisanDiscoveryScreen> {
       ]);
 
       final fetchedCategories = futures[0] as List<String>;
-      final fetchedDistricts = futures[1] as List<String>;
-      final featuredPagination = futures[2] as ArtisanListingPagination;
-      final listingsPagination = futures[3] as ArtisanListingPagination;
+      final featuredPagination = futures[1] as ArtisanListingPagination;
+      final listingsPagination = futures[2] as ArtisanListingPagination;
 
       if (mounted) {
         setState(() {
           _categories = ['All', ...fetchedCategories];
-          _districts = ['All', ...fetchedDistricts];
           _featuredListings = featuredPagination.items;
-          _listings = listingsPagination.items;
-          _currentPage = listingsPagination.page;
-          _totalPages = listingsPagination.totalPages;
-          _isLoading = false;
+          _featuredTotal = featuredPagination.items.isEmpty
+              ? 0
+              : featuredPagination.total;
+          if (generation == _requestGeneration) {
+            _listings = listingsPagination.items;
+            _currentPage = listingsPagination.page;
+            _totalPages = listingsPagination.totalPages;
+            _totalListings = listingsPagination.total;
+            _isLoading = false;
+          }
         });
       }
     } catch (e) {
-      if (mounted) {
+      if (mounted && generation == _requestGeneration) {
         setState(() {
           _errorMessage = e.toString();
           _isLoading = false;
@@ -139,15 +197,16 @@ class _ArtisanDiscoveryScreenState extends State<ArtisanDiscoveryScreen> {
   }
 
   Future<ArtisanListingPagination> _fetchListingsPage(int page) async {
+    final rawSearch = _searchController.text.trim();
+    final exactDistrict = _districtForSearch(rawSearch);
+    final search = _isNearbyMode || exactDistrict == null ? rawSearch : null;
     if (_isNearbyMode && _userLatitude != null && _userLongitude != null) {
       final nearbyResult = await _artisanService.getNearbyListings(
         latitude: _userLatitude!,
         longitude: _userLongitude!,
         radiusKm: _searchRadiusKm,
         category: _selectedCategory == 'All' ? null : _selectedCategory,
-        search: _searchController.text.trim().isEmpty
-            ? null
-            : _searchController.text.trim(),
+        search: search?.isEmpty == true ? null : search,
         page: page,
         pageSize: 12,
       );
@@ -160,12 +219,11 @@ class _ArtisanDiscoveryScreenState extends State<ArtisanDiscoveryScreen> {
       );
     }
     return _artisanService.getListings(
-      search: _searchController.text.trim().isEmpty
-          ? null
-          : _searchController.text.trim(),
+      search: search?.isEmpty == true ? null : search,
       district: _selectedDistrict == 'All' ? null : _selectedDistrict,
       category: _selectedCategory == 'All' ? null : _selectedCategory,
       isFeatured: _featuredOnly ? true : null,
+      sortBy: _sortBy,
       page: page,
       pageSize: 12,
     );
@@ -260,24 +318,29 @@ class _ArtisanDiscoveryScreenState extends State<ArtisanDiscoveryScreen> {
   }
 
   Future<void> _applyFilters() async {
+    _searchDebounce?.cancel();
+    final generation = ++_requestGeneration;
     setState(() {
       _isLoading = true;
+      _isLoadingMore = false;
       _errorMessage = null;
+      _loadMoreError = null;
       _currentPage = 1;
     });
 
     try {
       final result = await _fetchListingsPage(1);
-      if (mounted) {
+      if (mounted && generation == _requestGeneration) {
         setState(() {
           _listings = result.items;
           _currentPage = result.page;
           _totalPages = result.totalPages;
+          _totalListings = result.total;
           _isLoading = false;
         });
       }
     } catch (e) {
-      if (mounted) {
+      if (mounted && generation == _requestGeneration) {
         setState(() {
           _errorMessage = e.toString();
           _isLoading = false;
@@ -287,36 +350,183 @@ class _ArtisanDiscoveryScreenState extends State<ArtisanDiscoveryScreen> {
   }
 
   Future<void> _loadMore() async {
+    final generation = _requestGeneration;
     setState(() {
       _isLoadingMore = true;
+      _loadMoreError = null;
     });
 
     try {
       final nextPage = _currentPage + 1;
       final result = await _fetchListingsPage(nextPage);
-      if (mounted) {
+      if (mounted && generation == _requestGeneration) {
         setState(() {
-          _listings.addAll(result.items);
+          final knownIds = _listings.map((item) => item.id).toSet();
+          _listings.addAll(result.items.where((item) => knownIds.add(item.id)));
           _currentPage = result.page;
           _totalPages = result.totalPages;
+          _totalListings = result.total;
           _isLoadingMore = false;
         });
       }
-    } catch (_) {
-      if (mounted) {
+    } catch (error) {
+      if (mounted && generation == _requestGeneration) {
         setState(() {
           _isLoadingMore = false;
+          _loadMoreError = error.toString();
         });
       }
     }
   }
 
+  void _onSearchChanged(String value) {
+    final matchedDistrict = _districtForSearch(value);
+    _requestGeneration++;
+    setState(() {
+      if (matchedDistrict != null) {
+        _selectedDistrict = matchedDistrict;
+        _districtSelectedFromSearch = true;
+        _isNearbyMode = false;
+        _userLatitude = null;
+        _userLongitude = null;
+      } else if (_districtSelectedFromSearch) {
+        _selectedDistrict = 'All';
+        _districtSelectedFromSearch = false;
+      }
+    });
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 350), _applyFilters);
+  }
+
+  String? _districtForSearch(String value) {
+    final normalized = _normalizeDistrict(value);
+    if (normalized.isEmpty) return null;
+    for (final district in _sriLankanDistricts) {
+      if (_normalizeDistrict(district) == normalized) return district;
+    }
+    return null;
+  }
+
+  String _normalizeDistrict(String value) =>
+      value.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+
+  Future<void> _selectDistrict() async {
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        final height = MediaQuery.sizeOf(sheetContext).height * 0.78;
+        final options = ['All', ..._sriLankanDistricts];
+        return Container(
+          height: height,
+          decoration: const BoxDecoration(
+            color: AppTheme.backgroundWhite,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+          ),
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 12, 12),
+                child: Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Choose a district',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: AppTheme.primaryNavy,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      key: const Key('close_district_sheet'),
+                      tooltip: 'Close district selector',
+                      onPressed: () => Navigator.pop(sheetContext),
+                      icon: const Icon(Icons.close),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(height: 1),
+              Expanded(
+                child: GridView.builder(
+                  key: const Key('district_grid'),
+                  padding: const EdgeInsets.all(16),
+                  itemCount: options.length,
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    mainAxisExtent: 52,
+                    crossAxisSpacing: 10,
+                    mainAxisSpacing: 10,
+                  ),
+                  itemBuilder: (context, index) {
+                    final district = options[index];
+                    final isSelected = _selectedDistrict == district;
+                    return Semantics(
+                      button: true,
+                      selected: isSelected,
+                      child: OutlinedButton(
+                        key: Key(
+                          'district_option_${district == 'All' ? 'all' : district.toLowerCase().replaceAll(' ', '_')}',
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: isSelected
+                              ? AppTheme.primaryNavy
+                              : AppTheme.backgroundWhite,
+                          foregroundColor: isSelected
+                              ? Colors.white
+                              : AppTheme.primaryNavy,
+                          side: BorderSide(
+                            color: isSelected
+                                ? AppTheme.primaryNavy
+                                : AppTheme.borderSlate,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        onPressed: () => Navigator.pop(sheetContext, district),
+                        child: Text(
+                          district == 'All' ? 'All Districts' : district,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+
+    if (selected != null && mounted) {
+      setState(() {
+        _selectedDistrict = selected;
+        _districtSelectedFromSearch = false;
+        _isNearbyMode = false;
+        _userLatitude = null;
+        _userLongitude = null;
+      });
+      _applyFilters();
+    }
+  }
+
   void _resetFilters() {
+    _searchDebounce?.cancel();
     _searchController.clear();
     setState(() {
       _selectedCategory = 'All';
       _selectedDistrict = 'All';
+      _districtSelectedFromSearch = false;
       _featuredOnly = false;
+      _sortBy = 'newest';
       _isNearbyMode = false;
       _userLatitude = null;
       _userLongitude = null;
@@ -345,20 +555,22 @@ class _ArtisanDiscoveryScreenState extends State<ArtisanDiscoveryScreen> {
               );
             },
           ),
-          IconButton(
-            icon: const Icon(Icons.shopping_bag_outlined),
-            tooltip: 'Browse All Products',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => ArtisanProductCatalogScreen(
-                    artisanService: _artisanService,
+          if (_showcaseTotal != 0)
+            IconButton(
+              key: const Key('nav_products_btn'),
+              icon: const Icon(Icons.shopping_bag_outlined),
+              tooltip: 'Browse All Products',
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => ArtisanProductCatalogScreen(
+                      artisanService: _artisanService,
+                    ),
                   ),
-                ),
-              );
-            },
-          ),
+                );
+              },
+            ),
           const SizedBox(width: 4),
         ],
       ),
@@ -452,8 +664,8 @@ class _ArtisanDiscoveryScreenState extends State<ArtisanDiscoveryScreen> {
                       padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
                       child: Text(
                         _featuredOnly
-                            ? 'Featured Workshops (${_listings.length})'
-                            : 'All Artisan Workshops (${_listings.length})',
+                            ? 'Featured Workshops ($_totalListings)'
+                            : 'All Artisan Workshops ($_totalListings)',
                         style: const TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.bold,
@@ -585,6 +797,16 @@ class _ArtisanDiscoveryScreenState extends State<ArtisanDiscoveryScreen> {
                         ),
                       ),
                     ),
+                  if (_loadMoreError != null)
+                    SliverToBoxAdapter(
+                      child: Center(
+                        child: TextButton.icon(
+                          onPressed: _loadMore,
+                          icon: const Icon(Icons.refresh),
+                          label: const Text('Could not load more. Retry'),
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -623,6 +845,120 @@ class _ArtisanDiscoveryScreenState extends State<ArtisanDiscoveryScreen> {
   }
 
   Widget _buildFixedFilterSection() {
+    final districtButton = OutlinedButton(
+      key: const Key('district_selector_button'),
+      onPressed: _selectDistrict,
+      style: OutlinedButton.styleFrom(
+        foregroundColor: AppTheme.primaryNavy,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        side: const BorderSide(color: AppTheme.borderSlate),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.location_on_outlined, size: 18),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              _selectedDistrict == 'All' ? 'All Districts' : _selectedDistrict,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 13),
+            ),
+          ),
+          const Icon(Icons.keyboard_arrow_down, size: 18),
+        ],
+      ),
+    );
+    final nearbyChip = FilterChip(
+      key: const Key('nearby_filter_chip'),
+      label: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (_isAcquiringLocation)
+            const SizedBox(
+              width: 12,
+              height: 12,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: AppTheme.accentOrange,
+              ),
+            )
+          else
+            const Icon(Icons.near_me, size: 13),
+          const SizedBox(width: 4),
+          Text(_isAcquiringLocation ? 'Locating...' : 'Nearby'),
+        ],
+      ),
+      selected: _isNearbyMode,
+      selectedColor: const Color(0xFFFFEDD5),
+      checkmarkColor: AppTheme.accentOrange,
+      labelStyle: TextStyle(
+        fontSize: 12,
+        fontWeight: _isNearbyMode ? FontWeight.bold : FontWeight.normal,
+        color: _isNearbyMode ? AppTheme.accentOrange : AppTheme.textSecondary,
+      ),
+      side: BorderSide(
+        color: _isNearbyMode ? AppTheme.accentOrange : AppTheme.borderSlate,
+      ),
+      onSelected: (_) => _toggleNearbyMode(),
+    );
+    final featuredChip = FilterChip(
+      key: const Key('featured_filter_chip'),
+      label: const Text('Featured'),
+      selected: _featuredOnly,
+      selectedColor: const Color(0xFFFEF3C7),
+      checkmarkColor: const Color(0xFF92400E),
+      labelStyle: TextStyle(
+        fontSize: 12,
+        fontWeight: _featuredOnly ? FontWeight.bold : FontWeight.normal,
+        color: _featuredOnly ? const Color(0xFF92400E) : AppTheme.textSecondary,
+      ),
+      side: BorderSide(
+        color: _featuredOnly ? const Color(0xFFFDE68A) : AppTheme.borderSlate,
+      ),
+      onSelected: (value) {
+        setState(() {
+          _featuredOnly = value;
+          if (value) {
+            _isNearbyMode = false;
+            _userLatitude = null;
+            _userLongitude = null;
+          }
+        });
+        _applyFilters();
+      },
+    );
+
+    final sortOptions = {
+      'newest': 'Newest',
+      'title': 'Name (A–Z)',
+      if (!ArtisanDemoService.isDemoMode) ...{
+        'price_asc': 'Price: Low to High',
+        'price_desc': 'Price: High to Low',
+      },
+    };
+    final sortButton = PopupMenuButton<String>(
+      key: const Key('artisan_sort_menu'),
+      tooltip: 'Sort artisan listings',
+      enabled: !_isNearbyMode,
+      initialValue: _sortBy,
+      icon: Icon(
+        Icons.sort,
+        color: !_isNearbyMode && _sortBy != 'newest'
+            ? AppTheme.accentOrange
+            : null,
+      ),
+      itemBuilder: (context) => [
+        for (final option in sortOptions.entries)
+          PopupMenuItem(value: option.key, child: Text(option.value)),
+      ],
+      onSelected: (value) {
+        setState(() => _sortBy = value);
+        _applyFilters();
+      },
+    );
+
     return Container(
       decoration: const BoxDecoration(
         color: AppTheme.backgroundWhite,
@@ -649,15 +985,18 @@ class _ArtisanDiscoveryScreenState extends State<ArtisanDiscoveryScreen> {
                       icon: const Icon(Icons.clear, size: 18),
                       onPressed: () {
                         _searchController.clear();
-                        _applyFilters();
+                        _onSearchChanged('');
                       },
                     )
                   : null,
             ),
-            onChanged: (_) {
-              setState(() {});
+            onChanged: _onSearchChanged,
+            onSubmitted: (value) {
+              _searchDebounce?.cancel();
+              _onSearchChanged(value);
+              _searchDebounce?.cancel();
+              _applyFilters();
             },
-            onSubmitted: (_) => _applyFilters(),
           ),
           const SizedBox(height: 12),
 
@@ -702,118 +1041,41 @@ class _ArtisanDiscoveryScreenState extends State<ArtisanDiscoveryScreen> {
           ),
           const SizedBox(height: 10),
 
-          // District & Featured Controls
-          Row(
-            children: [
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  decoration: BoxDecoration(
-                    border: Border.all(color: AppTheme.borderSlate),
-                    borderRadius: BorderRadius.circular(10),
-                    color: AppTheme.backgroundWhite,
-                  ),
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<String>(
-                      value: _districts.contains(_selectedDistrict)
-                          ? _selectedDistrict
-                          : 'All',
-                      isExpanded: true,
-                      icon: const Icon(
-                        Icons.arrow_drop_down,
-                        color: AppTheme.textSecondary,
-                      ),
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: AppTheme.textPrimary,
-                      ),
-                      items: _districts.map((d) {
-                        return DropdownMenuItem(
-                          value: d,
-                          child: Text(d == 'All' ? 'All Districts' : d),
-                        );
-                      }).toList(),
-                      onChanged: (val) {
-                        if (val != null) {
-                          setState(() {
-                            _selectedDistrict = val;
-                          });
-                          _applyFilters();
-                        }
-                      },
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              FilterChip(
-                key: const Key('featured_filter_chip'),
-                label: const Text('Featured'),
-                selected: _featuredOnly,
-                selectedColor: const Color(0xFFFEF3C7),
-                checkmarkColor: const Color(0xFF92400E),
-                labelStyle: TextStyle(
-                  fontSize: 12,
-                  fontWeight: _featuredOnly
-                      ? FontWeight.bold
-                      : FontWeight.normal,
-                  color: _featuredOnly
-                      ? const Color(0xFF92400E)
-                      : AppTheme.textSecondary,
-                ),
-                side: BorderSide(
-                  color: _featuredOnly
-                      ? const Color(0xFFFDE68A)
-                      : AppTheme.borderSlate,
-                ),
-                onSelected: (val) {
-                  setState(() {
-                    _featuredOnly = val;
-                  });
-                  _applyFilters();
-                },
-              ),
-              const SizedBox(width: 8),
-              FilterChip(
-                key: const Key('nearby_filter_chip'),
-                label: Row(
-                  mainAxisSize: MainAxisSize.min,
+          // District and location controls. Move Featured below on narrow phones.
+          LayoutBuilder(
+            builder: (context, constraints) {
+              if (constraints.maxWidth < 390) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (_isAcquiringLocation)
-                      const SizedBox(
-                        width: 12,
-                        height: 12,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: AppTheme.accentOrange,
-                        ),
-                      )
-                    else
-                      const Icon(Icons.near_me, size: 13),
-                    const SizedBox(width: 4),
-                    Text(_isAcquiringLocation ? 'Locating...' : 'Nearby'),
+                    Row(
+                      children: [
+                        Expanded(child: districtButton),
+                        const SizedBox(width: 8),
+                        nearbyChip,
+                        sortButton,
+                      ],
+                    ),
+                    if (_featuredTotal > 0) ...[
+                      const SizedBox(height: 4),
+                      featuredChip,
+                    ],
                   ],
-                ),
-                selected: _isNearbyMode,
-                selectedColor: const Color(0xFFFFEDD5),
-                checkmarkColor: AppTheme.accentOrange,
-                labelStyle: TextStyle(
-                  fontSize: 12,
-                  fontWeight: _isNearbyMode
-                      ? FontWeight.bold
-                      : FontWeight.normal,
-                  color: _isNearbyMode
-                      ? AppTheme.accentOrange
-                      : AppTheme.textSecondary,
-                ),
-                side: BorderSide(
-                  color: _isNearbyMode
-                      ? AppTheme.accentOrange
-                      : AppTheme.borderSlate,
-                ),
-                onSelected: (_) => _toggleNearbyMode(),
-              ),
-            ],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(child: districtButton),
+                  const SizedBox(width: 8),
+                  nearbyChip,
+                  sortButton,
+                  if (_featuredTotal > 0) ...[
+                    const SizedBox(width: 8),
+                    featuredChip,
+                  ],
+                ],
+              );
+            },
           ),
         ],
       ),

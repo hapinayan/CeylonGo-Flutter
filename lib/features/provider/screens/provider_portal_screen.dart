@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/utils/booking_dates.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../auth/models/api_error.dart';
 import '../../bookings/models/booking_models.dart';
@@ -69,29 +70,47 @@ class _ProviderPortalScreenState extends State<ProviderPortalScreen> {
       final bookings = results[1] as List<BookingRecord>;
       final unread = results[2] as int;
 
-      final titleByListingId = {
-        for (final l in listings) l.id: l.title,
-      };
+      final titleByListingId = {for (final l in listings) l.id: l.title};
 
       final now = DateTime.now();
+      final colomboNow = colomboBookingTime(now);
+      final today = DateTime.utc(
+        colomboNow.year,
+        colomboNow.month,
+        colomboNow.day,
+      );
+      DateTime? displayStart(BookingRecord booking) {
+        final start = booking.startsAt;
+        return start == null || booking.startsOnCalendarDate
+            ? start
+            : colomboBookingTime(start);
+      }
+
       BookingItemModel toItem(BookingRecord b) {
+        final start = displayStart(b);
+        final date = start == null
+            ? 'Date unavailable'
+            : formatBookingDate(start);
         return BookingItemModel(
           id: b.id.toString(),
           guestName: b.travelerContact?.fullName ?? 'Traveler #${b.travelerId}',
-          serviceTitle: titleByListingId[b.listingId] ?? 'Listing #${b.listingId}',
-          dateTimeDescription:
-              '${b.startsAt.toLocal().toString().substring(0, 10)} • Qty ${b.quantity}',
+          serviceTitle:
+              titleByListingId[b.listingId] ?? 'Listing #${b.listingId}',
+          dateTimeDescription: '$date • Qty ${b.quantity}',
           status: b.status,
           amount: formatLkrAmount(b.totalAmount),
         );
       }
 
       final todayBookings = bookings
-          .where((b) =>
-              b.startsAt.toLocal().year == now.year &&
-              b.startsAt.toLocal().month == now.month &&
-              b.startsAt.toLocal().day == now.day &&
-              b.status == 'confirmed')
+          .where((b) {
+            final date = displayStart(b);
+            return b.status == 'confirmed' &&
+                date != null &&
+                date.year == today.year &&
+                date.month == today.month &&
+                date.day == today.day;
+          })
           .map(toItem)
           .toList();
 
@@ -101,8 +120,12 @@ class _ProviderPortalScreenState extends State<ProviderPortalScreen> {
           .toList();
 
       final upcoming = bookings
-          .where((b) =>
-              b.status == 'confirmed' && b.startsAt.toLocal().isAfter(now))
+          .where(
+            (b) =>
+                b.status == 'confirmed' &&
+                (b.startsAt?.isAfter(b.startsOnCalendarDate ? today : now) ??
+                    false),
+          )
           .map(toItem)
           .toList();
 

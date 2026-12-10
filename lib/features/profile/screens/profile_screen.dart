@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/constants/api_constants.dart';
 import 'package:flutter/services.dart';
 
+import '../../../core/services/api_client.dart';
 import '../../../core/services/secure_storage_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../artisan/services/artisan_demo_service.dart';
@@ -11,6 +12,8 @@ import '../../auth/models/user_model.dart';
 import '../../auth/services/auth_service.dart';
 import '../../auth/widgets/traveler_auth_gate.dart';
 import '../../home/widgets/home_bottom_navigation_bar.dart';
+import '../../reviews/screens/my_reviews_screen.dart';
+import '../../reviews/services/reviews_service.dart';
 import '../models/traveler_profile_photo_models.dart';
 import '../services/traveler_profile_photo_picker.dart';
 import '../services/traveler_profile_photo_storage.dart';
@@ -500,6 +503,26 @@ class _ProfileScreenState extends State<ProfileScreen>
     }
   }
 
+  Future<void> _openMyReviews() async {
+    final authenticated = await TravelerAuthGate.requireLogin(
+      context,
+      actionDescription: 'view your reviews',
+      storageService: _storageService,
+    );
+    if (!authenticated || !mounted) return;
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => MyReviewsScreen(
+          service: ReviewsService(
+            apiClient: ApiClient(storageService: _storageService),
+          ),
+        ),
+      ),
+    );
+    if (mounted && _isGuest) _loadUser();
+  }
+
   Future<void> _onMenuTap(String title) async {
     if (_isGuest) {
       final authed = await TravelerAuthGate.requireLogin(
@@ -644,6 +667,16 @@ class _ProfileScreenState extends State<ProfileScreen>
 
                         const SizedBox(height: 20),
 
+                        _buildAnimatedMenuCard(
+                          key: const Key('menu_my_bookings'),
+                          icon: Icons.receipt_long_outlined,
+                          title: 'My Bookings',
+                          subtitle: 'View and manage your bookings',
+                          interval: const Interval(0.20, 0.65, curve: Curves.easeOutCubic),
+                          onTap: () => Navigator.pushNamed(context, '/bookings'),
+                        ),
+                        const SizedBox(height: 10),
+
                         // 4. Five Menu Cards with staggered entrance
                         _buildAnimatedMenuCard(
                           key: const Key('menu_personal_details'),
@@ -681,7 +714,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                           title: 'Reviews & Ratings',
                           subtitle: 'Your reviews on stays, guides and activities',
                           interval: const Interval(0.44, 0.89, curve: Curves.easeOutCubic),
-                          onTap: () => _onMenuTap('Reviews & Ratings'),
+                          onTap: _openMyReviews,
                         ),
                         const SizedBox(height: 10),
 

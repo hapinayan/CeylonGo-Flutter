@@ -1,5 +1,5 @@
 import '../../../core/widgets/ceylongo_network_image.dart';
-import '../../../core/constants/api_constants.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/services/secure_storage_service.dart';
@@ -15,6 +15,8 @@ import '../models/showcase_item_model.dart';
 import '../services/artisan_demo_service.dart';
 import '../services/artisan_launcher_service.dart';
 import '../services/artisan_service.dart';
+import '../utils/artisan_opening_hours.dart';
+import '../widgets/artisan_gallery_viewer.dart';
 import '../widgets/artisan_product_card.dart';
 import '../widgets/featured_badge.dart';
 import '../widgets/promotion_banner_card.dart';
@@ -27,12 +29,14 @@ class ArtisanBusinessDetailScreen extends StatefulWidget {
   final int listingId;
   final ArtisanService? artisanService;
   final SecureStorageService? storageService;
+  final DateTime Function()? now;
 
   const ArtisanBusinessDetailScreen({
     super.key,
     required this.listingId,
     this.artisanService,
     this.storageService,
+    this.now,
   });
 
   @override
@@ -46,6 +50,7 @@ class _ArtisanBusinessDetailScreenState
   late final SecureStorageService _storageService;
 
   ArtisanListingResponse? _listing;
+  List<ArtisanBusinessHourModel> _publishedBusinessHours = [];
   List<ShowcaseItemSummary> _products = [];
   bool _isSavedToWishlist = false;
   List<ArtisanPromotionModel> _promotions = [];
@@ -65,7 +70,8 @@ class _ArtisanBusinessDetailScreenState
   @override
   void initState() {
     super.initState();
-    _artisanService = widget.artisanService ??
+    _artisanService =
+        widget.artisanService ??
         (ArtisanDemoService.isDemoMode
             ? ArtisanDemoService.instance
             : ArtisanService());
@@ -99,31 +105,48 @@ class _ArtisanBusinessDetailScreenState
             ),
         _artisanService
             .checkWishlistStatus(widget.listingId)
-            .catchError((_) => const ArtisanWishlistCheckModel(
-                  listingId: 0,
-                  isSaved: false,
-                )),
+            .catchError(
+              (_) =>
+                  const ArtisanWishlistCheckModel(listingId: 0, isSaved: false),
+            ),
+        if (isDemo) ...[
+          _artisanService
+              .getActivePromotions(listingId: widget.listingId)
+              .catchError(
+                (_) => const ArtisanPromotionPaginationModel(
+                  items: [],
+                  total: 0,
+                  page: 1,
+                  pageSize: 10,
+                  totalPages: 0,
+                ),
+              ),
+        ],
           _artisanService
               .getListingReviewSummary(widget.listingId)
-              .catchError((_) => ArtisanReviewSummaryModel(
-                    listingId: widget.listingId,
-                    listingTitle: '',
-                    averageRating: 0.0,
-                    totalReviews: 0,
-                    ratingBreakdown: {'5': 0, '4': 0, '3': 0, '2': 0, '1': 0},
-                    verifiedReviewsCount: 0,
-                  )),
+              .catchError(
+                (_) => ArtisanReviewSummaryModel(
+                  listingId: widget.listingId,
+                  listingTitle: '',
+                  averageRating: 0.0,
+                  totalReviews: 0,
+                  ratingBreakdown: {'5': 0, '4': 0, '3': 0, '2': 0, '1': 0},
+                  verifiedReviewsCount: 0,
+                ),
+              ),
           _artisanService
               .getListingReviews(widget.listingId, pageSize: 10)
-              .catchError((_) => const ArtisanReviewPaginationModel(
-                    items: [],
-                    total: 0,
-                    page: 1,
-                    pageSize: 10,
-                    totalPages: 0,
-                    averageRating: 0.0,
-                    totalReviews: 0,
-                  )),
+              .catchError(
+                (_) => const ArtisanReviewPaginationModel(
+                  items: [],
+                  total: 0,
+                  page: 1,
+                  pageSize: 10,
+                  totalPages: 0,
+                  averageRating: 0.0,
+                  totalReviews: 0,
+                ),
+              ),
         if (!isDemo)
           _artisanService
               .getAvailableSlots(widget.listingId)
@@ -131,14 +154,17 @@ class _ArtisanBusinessDetailScreenState
       ]);
 
       if (mounted) {
+        final listing = futures[0] as ArtisanListingResponse;
         setState(() {
-          _listing = futures[0] as ArtisanListingResponse;
+          _listing = listing;
+          _publishedBusinessHours = [];
           final prodPagination = futures[1] as ShowcaseItemPagination;
           _products = prodPagination.items;
           final wishlistCheck = futures[2] as ArtisanWishlistCheckModel;
           _isSavedToWishlist = wishlistCheck.isSaved;
           if (isDemo && futures.length >= 6) {
-            final promoPagination = futures[3] as ArtisanPromotionPaginationModel;
+            final promoPagination =
+                futures[3] as ArtisanPromotionPaginationModel;
             _promotions = promoPagination.items;
             _reviewSummary = futures[4] as ArtisanReviewSummaryModel;
             final reviewPagination = futures[5] as ArtisanReviewPaginationModel;
@@ -156,6 +182,7 @@ class _ArtisanBusinessDetailScreenState
           }
           _isLoading = false;
         });
+        if (!isDemo) _loadPublishedBusinessHours(listing);
       }
     } catch (e) {
       if (mounted) {
@@ -164,6 +191,19 @@ class _ArtisanBusinessDetailScreenState
           _isLoading = false;
         });
       }
+    }
+  }
+
+  Future<void> _loadPublishedBusinessHours(
+    ArtisanListingResponse listing,
+  ) async {
+    try {
+      final hours = await _artisanService.getListingBusinessHours(listing.id);
+      if (mounted && identical(_listing, listing) && hours.isNotEmpty) {
+        setState(() => _publishedBusinessHours = hours);
+      }
+    } catch (_) {
+      // Keep the schedule already supplied by the listing detail.
     }
   }
 
@@ -211,7 +251,9 @@ class _ArtisanBusinessDetailScreenState
         });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(e is ApiError ? e.message : 'Wishlist update failed.'),
+            content: Text(
+              e is ApiError ? e.message : 'Wishlist update failed.',
+            ),
             backgroundColor: AppTheme.errorRed,
           ),
         );
@@ -227,7 +269,10 @@ class _ArtisanBusinessDetailScreenState
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text(
           'Login Required',
-          style: TextStyle(fontWeight: FontWeight.bold, color: AppTheme.primaryNavy),
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            color: AppTheme.primaryNavy,
+          ),
         ),
         content: Text(
           'Please sign in to your CeylonGo traveler account to $actionDescription.',
@@ -266,9 +311,9 @@ class _ArtisanBusinessDetailScreenState
       final completedReservations = await _artisanService.getMyReservations(
         status: 'completed',
       );
-      final eligible = completedReservations.where(
-        (r) => r.artisanListingId == widget.listingId,
-      ).toList();
+      final eligible = completedReservations
+          .where((r) => r.artisanListingId == widget.listingId)
+          .toList();
 
       if (eligible.isEmpty) {
         if (!mounted) return;
@@ -276,10 +321,15 @@ class _ArtisanBusinessDetailScreenState
           context: context,
           builder: (ctx) => AlertDialog(
             backgroundColor: AppTheme.backgroundWhite,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
             title: const Row(
               children: [
-                Icon(Icons.verified_user_outlined, color: AppTheme.accentOrange),
+                Icon(
+                  Icons.verified_user_outlined,
+                  color: AppTheme.accentOrange,
+                ),
                 SizedBox(width: 8),
                 Text(
                   'Verified Review Policy',
@@ -309,7 +359,11 @@ class _ArtisanBusinessDetailScreenState
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(e is ApiError ? e.message : 'Unable to verify review eligibility.'),
+            content: Text(
+              e is ApiError
+                  ? e.message
+                  : 'Unable to verify review eligibility.',
+            ),
             backgroundColor: AppTheme.errorRed,
           ),
         );
@@ -366,7 +420,10 @@ class _ArtisanBusinessDetailScreenState
                     const SizedBox(height: 6),
                     Text(
                       'Verified in-store pickup booking #${reservation.id}',
-                      style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppTheme.textSecondary,
+                      ),
                     ),
                     const SizedBox(height: 16),
                     Center(
@@ -400,7 +457,8 @@ class _ArtisanBusinessDetailScreenState
                       maxLength: 150,
                       decoration: const InputDecoration(
                         labelText: 'Headline (Optional)',
-                        hintText: 'e.g. Masterful woodcarving and hospitable family',
+                        hintText:
+                            'e.g. Masterful woodcarving and hospitable family',
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -417,7 +475,10 @@ class _ArtisanBusinessDetailScreenState
                       const SizedBox(height: 10),
                       Text(
                         modalError!,
-                        style: const TextStyle(fontSize: 12, color: AppTheme.errorRed),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppTheme.errorRed,
+                        ),
                       ),
                     ],
                     const SizedBox(height: 16),
@@ -440,7 +501,8 @@ class _ArtisanBusinessDetailScreenState
                                     title: titleController.text.trim().isEmpty
                                         ? null
                                         : titleController.text.trim(),
-                                    comment: commentController.text.trim().isEmpty
+                                    comment:
+                                        commentController.text.trim().isEmpty
                                         ? null
                                         : commentController.text.trim(),
                                   );
@@ -455,14 +517,18 @@ class _ArtisanBusinessDetailScreenState
                                     _loadDetails();
                                     ScaffoldMessenger.of(context).showSnackBar(
                                       const SnackBar(
-                                        content: Text('Your verified review has been published.'),
+                                        content: Text(
+                                          'Your verified review has been published.',
+                                        ),
                                         backgroundColor: AppTheme.successGreen,
                                       ),
                                     );
                                   }
                                 } catch (e) {
                                   setModalState(() {
-                                    modalError = e is ApiError ? e.message : e.toString();
+                                    modalError = e is ApiError
+                                        ? e.message
+                                        : e.toString();
                                     isSubmitting = false;
                                   });
                                 }
@@ -518,7 +584,11 @@ class _ArtisanBusinessDetailScreenState
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.error_outline, size: 48, color: AppTheme.errorRed),
+                const Icon(
+                  Icons.error_outline,
+                  size: 48,
+                  color: AppTheme.errorRed,
+                ),
                 const SizedBox(height: 12),
                 const Text(
                   'Failed to Load Details',
@@ -532,7 +602,10 @@ class _ArtisanBusinessDetailScreenState
                 Text(
                   _errorMessage ?? 'Listing not found.',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 13, color: AppTheme.textSecondary),
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: AppTheme.textSecondary,
+                  ),
                 ),
                 const SizedBox(height: 16),
                 ElevatedButton.icon(
@@ -552,13 +625,61 @@ class _ArtisanBusinessDetailScreenState
     }
 
     final listing = _listing!;
-    final coverUrl = listing.fullCoverImageUrl;
+    final officialCover = listing.fullCoverImageUrl;
+    final coverUrl = officialCover.isNotEmpty
+        ? officialCover
+        : listing.images
+            .map((image) => image.fullImageUrl)
+            .firstWhere((url) => url.isNotEmpty, orElse: () => '');
+    final phone = listing.phone?.trim();
+    final whatsappNumber = listing.whatsappNumber?.trim();
+    final whatsappLink =
+        ArtisanLauncherService.normalizeWebsiteUrl(listing.whatsappLink) ??
+        ArtisanLauncherService.buildWhatsAppUrl(whatsappNumber);
+    final email = listing.email?.trim();
+    final websiteUrl = ArtisanLauncherService.normalizeWebsiteUrl(
+      listing.websiteUrl,
+    );
+    final hasPhone = phone != null && phone.isNotEmpty;
+    final hasWhatsApp = whatsappLink != null;
+    final hasEmail = email != null && email.isNotEmpty;
+    final hasWebsite = websiteUrl != null;
+    final hasContactDetails = hasPhone || hasWhatsApp || hasEmail || hasWebsite;
+    final socialLinks = <String, String>{};
+    for (final entry in listing.socialLinks.entries) {
+      final url = ArtisanLauncherService.normalizeWebsiteUrl(entry.value);
+      if (url != null) socialLinks[entry.key] = url;
+    }
+    final storyFields = {
+      'Description': listing.description?.trim(),
+      'Business Background': listing.businessBackground?.trim(),
+      'Artisan Information': listing.artisanInformation?.trim(),
+    };
+    final businessHours = _publishedBusinessHours.isEmpty
+        ? listing.businessHours
+        : _publishedBusinessHours;
+    final groupedHours = groupArtisanOpeningHours(businessHours);
+    final openStatus = evaluateArtisanOpenStatus(
+      businessHours,
+      (widget.now ?? DateTime.now)(),
+    );
+    final openingHoursText = listing.openingHours?.trim();
+    final galleryImages = [
+      if (coverUrl.isNotEmpty &&
+          !listing.images.any((image) => image.fullImageUrl == coverUrl))
+        ArtisanGalleryImage(url: coverUrl, caption: listing.title),
+      for (final image in listing.images)
+        ArtisanGalleryImage(url: image.fullImageUrl, caption: image.caption),
+    ];
+    final coverGalleryIndex = galleryImages.indexWhere(
+      (image) => image.url == coverUrl,
+    );
 
     return Scaffold(
       backgroundColor: AppTheme.backgroundLight,
       body: CustomScrollView(
         slivers: [
-          // App Bar with Cover Photo
+          // 1. Workshop Cover Image
           SliverAppBar(
             expandedHeight: 220,
             pinned: true,
@@ -571,7 +692,9 @@ class _ArtisanBusinessDetailScreenState
                   _isSavedToWishlist ? Icons.favorite : Icons.favorite_border,
                   color: _isSavedToWishlist ? AppTheme.errorRed : Colors.white,
                 ),
-                tooltip: _isSavedToWishlist ? 'Remove from Wishlist' : 'Add to Wishlist',
+                tooltip: _isSavedToWishlist
+                    ? 'Remove from Wishlist'
+                    : 'Add to Wishlist',
                 onPressed: _toggleWishlist,
               ),
               IconButton(
@@ -591,25 +714,27 @@ class _ArtisanBusinessDetailScreenState
               ),
             ],
             flexibleSpace: FlexibleSpaceBar(
-              title: Text(
-                listing.title,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  shadows: [Shadow(color: Color(0xCC000000), blurRadius: 4)],
+              background: GestureDetector(
+                key: const Key('artisan_cover_image_tap'),
+                behavior: HitTestBehavior.opaque,
+                onTap: galleryImages.isEmpty
+                    ? null
+                    : () => ArtisanGalleryViewer.open(
+                        context,
+                        images: galleryImages,
+                        initialIndex: coverGalleryIndex >= 0
+                            ? coverGalleryIndex
+                            : 0,
+                        title: listing.title,
+                      ),
+                child: CeylonGoNetworkImage(
+                  imageUrl: coverUrl,
+                  fit: BoxFit.cover,
+                  fallbackIcon: Icons.image_outlined,
+                  accentColor: AppTheme.primaryNavy,
+                  fallbackLabel: 'No image available',
                 ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
               ),
-              background: ApiConstants.resolveMediaUrl(coverUrl).isNotEmpty
-                  ? Image.network(
-                      ApiConstants.resolveMediaUrl(coverUrl),
-                      fit: BoxFit.cover,
-                      errorBuilder: (context, error, stackTrace) =>
-                          _buildCoverPlaceholder(),
-                    )
-                  : _buildCoverPlaceholder(),
             ),
           ),
 
@@ -620,8 +745,35 @@ class _ArtisanBusinessDetailScreenState
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Badges Row
-                  Row(
+                  // 2. Artisan Name & Provider Context
+                  Text(
+                    listing.title,
+                    style: const TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                      color: AppTheme.primaryNavy,
+                      height: 1.2,
+                    ),
+                  ),
+                  if (listing.providerBusinessName != null &&
+                      listing.providerBusinessName!.trim().isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      'Operated by ${listing.providerBusinessName}',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: AppTheme.textSecondary,
+                        fontStyle: FontStyle.italic,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+
+                  // 3. Category and Verification Information
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Container(
                         padding: const EdgeInsets.symmetric(
@@ -641,17 +793,14 @@ class _ArtisanBusinessDetailScreenState
                           ),
                         ),
                       ),
-                      if (listing.isVerified) ...[
-                        const SizedBox(width: 8),
+                      if (listing.isVerified)
                         VerificationBadge(isVerified: listing.isVerified),
-                      ],
-                      if (listing.isFeatured) ...[
-                        const SizedBox(width: 8),
-                        const FeaturedBadge(),
-                      ],
-                      const SizedBox(width: 8),
+                      if (listing.isFeatured) const FeaturedBadge(),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
                           color: const Color(0xFFE8F1FF),
                           borderRadius: BorderRadius.circular(6),
@@ -669,133 +818,63 @@ class _ArtisanBusinessDetailScreenState
                           ),
                         ),
                       ),
+                      if (listing.businessType case final type?
+                          when type.trim().isNotEmpty)
+                        Text(type),
+                      if (listing.averageRating case final rating?
+                          when listing.totalReviews > 0)
+                        Text('★ ${rating.toStringAsFixed(1)} (${listing.totalReviews})'),
                     ],
                   ),
                   const SizedBox(height: 12),
                   _buildVisitAndAppointmentSection(listing),
-                  const SizedBox(height: 12),
-
-                  // Title & Provider Context
-                  Text(
-                    listing.title,
-                    style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                      color: AppTheme.primaryNavy,
-                    ),
-                  ),
-                  if (listing.providerBusinessName != null) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      'Operated by ${listing.providerBusinessName}',
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: AppTheme.textSecondary,
-                        fontStyle: FontStyle.italic,
-                      ),
-                    ),
-                  ],
                   const SizedBox(height: 16),
 
-                  // Contact & Direction Action Buttons
-                  Row(
-                    children: [
-                      Expanded(
-                        child: ElevatedButton.icon(
-                          onPressed: () {
-                            ArtisanLauncherService.showContactModal(
-                              context,
-                              title: listing.title,
-                              phone: listing.whatsappNumber ?? listing.phone,
-                              email: listing.email,
-                            );
-                          },
-                          icon: const Icon(Icons.contact_phone, size: 18),
-                          label: const Text('Contact Seller'),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppTheme.accentOrange,
-                            foregroundColor: Colors.white,
-                          ),
-                        ),
+                  // 4. Contact Information
+                  if (email == 'demo.artisan.${listing.id}@example.com')
+                    const Padding(
+                      padding: EdgeInsets.only(bottom: 8),
+                      child: Text(
+                        'Academic demonstration contact and hours',
+                        style: TextStyle(color: AppTheme.textSecondary),
                       ),
-                      const SizedBox(width: 10),
-                      if (listing.hasCoordinates)
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: () {
-                              ArtisanLauncherService.showDirectionsModal(
-                                context,
-                                title: listing.title,
-                                latitude: listing.latitude!,
-                                longitude: listing.longitude!,
-                                address: listing.address,
-                                city: listing.city,
-                              );
-                            },
-                            icon: const Icon(Icons.directions, size: 18),
-                            label: const Text('Directions'),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: AppTheme.primaryNavy,
-                              side: const BorderSide(color: AppTheme.primaryNavy),
-                            ),
-                          ),
-                        ),
-                    ],
+                    ),
+                  _buildContactSection(
+                    listing: listing,
+                    phone: hasPhone ? phone : null,
+                    whatsappNumber:
+                        (whatsappNumber != null && whatsappNumber.isNotEmpty)
+                        ? whatsappNumber
+                        : null,
+                    whatsappLink:
+                        (whatsappLink != null && whatsappLink.isNotEmpty)
+                        ? whatsappLink
+                        : null,
+                    email: hasEmail ? email : null,
+                    websiteUrl: websiteUrl,
+                    hasContactDetails: hasContactDetails,
+                    socialLinks: socialLinks,
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 14),
 
-                  // Location and Address Card
-                  Card(
-                    elevation: 0,
-                    color: AppTheme.backgroundWhite,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      side: const BorderSide(color: AppTheme.borderSlate),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(14.0),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Row(
-                            children: [
-                              Icon(Icons.location_on, size: 18, color: AppTheme.accentOrange),
-                              SizedBox(width: 6),
-                              Text(
-                                'Workshop Location',
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppTheme.primaryNavy,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          if (listing.address != null && listing.address!.isNotEmpty)
-                            Text(
-                              listing.address!,
-                              style: const TextStyle(fontSize: 13, color: AppTheme.textPrimary),
-                            ),
-                          Text(
-                            '${listing.city}, ${listing.district} District, Sri Lanka',
-                            style: const TextStyle(fontSize: 13, color: AppTheme.textSecondary),
-                          ),
-                          if (listing.hasCoordinates) ...[
-                            const SizedBox(height: 6),
-                            Text(
-                              'GPS: ${listing.latitude!.toStringAsFixed(4)}, ${listing.longitude!.toStringAsFixed(4)}',
-                              style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
+                  // 5. Opening Hours
+                  _buildOpeningHoursSection(
+                    groupedHours: groupedHours,
+                    openStatus: openStatus,
+                    openingHoursText:
+                        (openingHoursText != null &&
+                            openingHoursText.isNotEmpty)
+                        ? openingHoursText
+                        : null,
                   ),
+                  const SizedBox(height: 14),
+
+                  // 6. Workshop Location and Directions
+                  _buildLocationSection(listing),
                   const SizedBox(height: 16),
 
-                  // Artisan Story & Description
-                  if (listing.description != null && listing.description!.isNotEmpty) ...[
+                  // 7. Artisan Story & Craftsmanship
+                  if (storyFields.values.any((value) => value?.isNotEmpty == true)) ...[
                     const Text(
                       'Artisan Story & Craftsmanship',
                       style: TextStyle(
@@ -805,71 +884,30 @@ class _ArtisanBusinessDetailScreenState
                       ),
                     ),
                     const SizedBox(height: 6),
-                    Text(
-                      listing.description!,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        color: AppTheme.textSecondary,
-                        height: 1.5,
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                  ],
-
-                  // Opening Hours Table
-                  if (listing.businessHours.isNotEmpty) ...[
-                    const Text(
-                      'Opening Hours',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: AppTheme.primaryNavy,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Card(
-                      elevation: 0,
-                      color: AppTheme.backgroundWhite,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        side: const BorderSide(color: AppTheme.borderSlate),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                        child: Column(
-                          children: listing.businessHours.map((h) {
-                            return Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 4),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Text(
-                                    h.dayName,
-                                    style: const TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w500,
-                                      color: AppTheme.textPrimary,
-                                    ),
-                                  ),
-                                  Text(
-                                    h.formattedHours,
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                      color: h.isClosed ? AppTheme.errorRed : AppTheme.successGreen,
-                                    ),
-                                  ),
-                                ],
+                    for (final field in storyFields.entries)
+                      if (field.value case final value? when value.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (field.key != 'Description')
+                                Text(field.key, style: const TextStyle(fontWeight: FontWeight.w600)),
+                              Text(
+                                value,
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  color: AppTheme.textSecondary,
+                                  height: 1.5,
+                                ),
                               ),
-                            );
-                          }).toList(),
+                            ],
+                          ),
                         ),
-                      ),
-                    ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 16),
                   ],
 
-                  // Active Promotions Section
+                  // Active Promotions Section (Demo only)
                   if (_promotions.isNotEmpty) ...[
                     const Text(
                       'Special Offers & Discounts',
@@ -880,11 +918,13 @@ class _ArtisanBusinessDetailScreenState
                       ),
                     ),
                     const SizedBox(height: 8),
-                    ..._promotions.map((p) => PromotionBannerCard(promotion: p)),
+                    ..._promotions.map(
+                      (p) => PromotionBannerCard(promotion: p),
+                    ),
                     const SizedBox(height: 16),
                   ],
 
-                  // Photo Gallery
+                  // 8. Workshop Gallery
                   if (listing.images.isNotEmpty) ...[
                     const Text(
                       'Workshop Gallery',
@@ -899,60 +939,56 @@ class _ArtisanBusinessDetailScreenState
                       height: 110,
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
-                        itemCount: listing.images.length,
-                        separatorBuilder: (context, index) => const SizedBox(width: 8),
+                        itemCount: galleryImages.length,
+                        separatorBuilder: (context, index) =>
+                            const SizedBox(width: 8),
                         itemBuilder: (context, index) {
-                          final img = listing.images[index];
-                          return ClipRRect(
-                            borderRadius: BorderRadius.circular(8),
-                            child: SizedBox(
-                              width: 140,
-                              child: CeylonGoNetworkImage(
-                                imageUrl: img.fullImageUrl,
-                                fallbackIcon: Icons.image,
+                          final img = galleryImages[index];
+                          return GestureDetector(
+                            key: Key('artisan_gallery_item_$index'),
+                            onTap: () => ArtisanGalleryViewer.open(
+                              context,
+                              images: galleryImages,
+                              initialIndex: index,
+                              title: listing.title,
+                            ),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: SizedBox(
+                                width: 140,
+                                child: CeylonGoNetworkImage(
+                                  imageUrl: img.url,
+                                  fallbackIcon: Icons.image,
+                                  accentColor: AppTheme.primaryNavy,
+                                  fallbackLabel: 'No image available',
+                                ),
                               ),
                             ),
                           );
                         },
                       ),
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 20),
                   ],
 
-                  // Product & Service Offerings Header
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'Products & Experiences (${_products.length})',
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: AppTheme.primaryNavy,
-                        ),
+                  if (_products.isNotEmpty) ...[
+                    Text(
+                      'Products & Experiences (${_products.length})',
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: AppTheme.primaryNavy,
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                 ],
               ),
             ),
           ),
 
           // Products Grid
-          if (_products.isEmpty)
-            const SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-                child: Center(
-                  child: Text(
-                    'No showcase products currently available for this workshop.',
-                    style: TextStyle(color: AppTheme.textMuted, fontSize: 13),
-                  ),
-                ),
-              ),
-            )
-          else
+          if (_products.isNotEmpty)
             SliverPadding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               sliver: SliverGrid(
@@ -962,26 +998,23 @@ class _ArtisanBusinessDetailScreenState
                   crossAxisSpacing: 10,
                   mainAxisSpacing: 10,
                 ),
-                delegate: SliverChildBuilderDelegate(
-                  (context, index) {
-                    final prod = _products[index];
-                    return ArtisanProductCard(
-                      product: prod,
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => ArtisanProductDetailScreen(
-                              productId: prod.id,
-                              artisanService: _artisanService,
-                            ),
+                delegate: SliverChildBuilderDelegate((context, index) {
+                  final prod = _products[index];
+                  return ArtisanProductCard(
+                    product: prod,
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => ArtisanProductDetailScreen(
+                            productId: prod.id,
+                            artisanService: _artisanService,
                           ),
-                        );
-                      },
-                    );
-                  },
-                  childCount: _products.length,
-                ),
+                        ),
+                      );
+                    },
+                  );
+                }, childCount: _products.length),
               ),
             ),
 
@@ -989,7 +1022,10 @@ class _ArtisanBusinessDetailScreenState
           if (ArtisanDemoService.isDemoMode)
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -1008,13 +1044,22 @@ class _ArtisanBusinessDetailScreenState
                         ElevatedButton.icon(
                           key: const Key('write_review_btn'),
                           onPressed: _handleWriteReview,
-                          icon: const Icon(Icons.rate_review_outlined, size: 16),
+                          icon: const Icon(
+                            Icons.rate_review_outlined,
+                            size: 16,
+                          ),
                           label: const Text('Write Review'),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: AppTheme.accentOrange,
                             foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                            textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            textStyle: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
                       ],
@@ -1040,7 +1085,10 @@ class _ArtisanBusinessDetailScreenState
                           child: Text(
                             'No traveler reviews submitted yet. Complete an in-store pickup to be the first to review!',
                             textAlign: TextAlign.center,
-                            style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppTheme.textMuted,
+                            ),
                           ),
                         ),
                       )
@@ -1053,6 +1101,558 @@ class _ArtisanBusinessDetailScreenState
 
           const SliverToBoxAdapter(child: SizedBox(height: 40)),
         ],
+      ),
+    );
+  }
+
+  Widget _buildContactSection({
+    required ArtisanListingResponse listing,
+    required String? phone,
+    required String? whatsappNumber,
+    required String? whatsappLink,
+    required String? email,
+    required String? websiteUrl,
+    required bool hasContactDetails,
+    required Map<String, String> socialLinks,
+  }) {
+    final hasWhatsApp = whatsappLink != null;
+
+    return Card(
+      key: const Key('artisan_contact_section'),
+      elevation: 0,
+      color: AppTheme.backgroundWhite,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: const BorderSide(color: AppTheme.borderSlate),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(
+                  Icons.contact_phone_outlined,
+                  size: 18,
+                  color: AppTheme.accentOrange,
+                ),
+                const SizedBox(width: 6),
+                const Expanded(
+                  child: Text(
+                    'Contact Information',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                      color: AppTheme.primaryNavy,
+                    ),
+                  ),
+                ),
+                if (hasContactDetails) ...[
+                  const SizedBox(width: 8),
+                  ElevatedButton.icon(
+                    key: const Key('artisan_contact_seller_btn'),
+                    onPressed: () {
+                      ArtisanLauncherService.showContactModal(
+                        context,
+                        title: listing.title,
+                        phone: phone,
+                        whatsappNumber: whatsappNumber,
+                        whatsappLink: whatsappLink,
+                        email: email,
+                        websiteUrl: websiteUrl,
+                      );
+                    },
+                    icon: const Icon(Icons.contact_phone, size: 14),
+                    label: const Text('Contact Seller'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.accentOrange,
+                      foregroundColor: Colors.white,
+                      visualDensity: VisualDensity.compact,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      minimumSize: Size.zero,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      textStyle: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: 10),
+            if (!hasContactDetails && socialLinks.isEmpty)
+              const Text(
+                'Contact details unavailable',
+                style: TextStyle(fontSize: 13, color: AppTheme.textMuted),
+              )
+            else ...[
+              if (phone != null)
+                _buildContactRow(
+                  key: const Key('artisan_contact_phone_row'),
+                  icon: Icons.phone_outlined,
+                  value: phone,
+                  copyLabel: 'Phone number',
+                  onTap: () =>
+                      ArtisanLauncherService.launchPhoneCall(context, phone),
+                ),
+              if (whatsappNumber != null && whatsappNumber != phone)
+                _buildContactRow(
+                  key: const Key('artisan_contact_whatsapp_row'),
+                  icon: Icons.chat_outlined,
+                  value: whatsappNumber,
+                  copyLabel: 'WhatsApp number',
+                  onTap: () => ArtisanLauncherService.launchWhatsApp(
+                    context,
+                    phone: whatsappNumber,
+                    whatsappLink: whatsappLink,
+                  ),
+                ),
+              if (email != null)
+                _buildContactRow(
+                  key: const Key('artisan_contact_email_row'),
+                  icon: Icons.email_outlined,
+                  value: email,
+                  copyLabel: 'Email address',
+                  onTap: () => ArtisanLauncherService.launchEmail(
+                    context,
+                    email,
+                    subject: 'Inquiry: ${listing.title}',
+                  ),
+                ),
+              if (websiteUrl != null)
+                _buildContactRow(
+                  key: const Key('artisan_contact_website_row'),
+                  icon: Icons.language,
+                  value: websiteUrl,
+                  copyLabel: 'Website link',
+                  onTap: () =>
+                      ArtisanLauncherService.launchWebsite(context, websiteUrl),
+                ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  if (phone != null)
+                    OutlinedButton.icon(
+                      key: const Key('artisan_call_action'),
+                      onPressed: () =>
+                          ArtisanLauncherService.launchPhoneCall(context, phone),
+                      icon: const Icon(Icons.call, size: 15),
+                      label: const Text('Call'),
+                      style: _compactContactActionStyle(),
+                    ),
+                  if (hasWhatsApp)
+                    OutlinedButton.icon(
+                      key: const Key('artisan_whatsapp_action'),
+                      onPressed: () => ArtisanLauncherService.launchWhatsApp(
+                        context,
+                        phone: whatsappNumber,
+                        whatsappLink: whatsappLink,
+                      ),
+                      icon: const Icon(Icons.chat, size: 15),
+                      label: const Text('WhatsApp'),
+                      style: _compactContactActionStyle(
+                        foreground: const Color(0xFF15803D),
+                        border: const Color(0xFF86EFAC),
+                      ),
+                    ),
+                  if (email != null)
+                    OutlinedButton.icon(
+                      key: const Key('artisan_email_action'),
+                      onPressed: () => ArtisanLauncherService.launchEmail(
+                        context,
+                        email,
+                        subject: 'Inquiry: ${listing.title}',
+                      ),
+                      icon: const Icon(Icons.email, size: 15),
+                      label: const Text('Email'),
+                      style: _compactContactActionStyle(),
+                    ),
+                  if (websiteUrl != null)
+                    OutlinedButton.icon(
+                      key: const Key('artisan_website_action'),
+                      onPressed: () => ArtisanLauncherService.launchWebsite(
+                        context,
+                        websiteUrl,
+                      ),
+                      icon: const Icon(Icons.open_in_new, size: 15),
+                      label: const Text('Website'),
+                      style: _compactContactActionStyle(),
+                    ),
+                ],
+              ),
+            ],
+            for (final entry in socialLinks.entries)
+              _buildContactRow(
+                key: Key('artisan_social_${entry.key}'),
+                icon: Icons.link,
+                value: entry.key[0].toUpperCase() + entry.key.substring(1),
+                copyValue: entry.value,
+                copyLabel: 'Social link',
+                onTap: () => ArtisanLauncherService.launchWebsite(context, entry.value),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  ButtonStyle _compactContactActionStyle({
+    Color foreground = AppTheme.primaryNavy,
+    Color border = AppTheme.borderSlate,
+  }) {
+    return OutlinedButton.styleFrom(
+      foregroundColor: foreground,
+      side: BorderSide(color: border),
+      visualDensity: VisualDensity.compact,
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      minimumSize: Size.zero,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+    );
+  }
+
+  Widget _buildContactRow({
+    Key? key,
+    required IconData icon,
+    required String value,
+    String? copyValue,
+    required String copyLabel,
+    required VoidCallback onTap,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: InkWell(
+              key: key,
+              borderRadius: BorderRadius.circular(6),
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  children: [
+                    Icon(icon, size: 16, color: AppTheme.textSecondary),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        value,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: AppTheme.primaryNavy,
+                          decoration: TextDecoration.underline,
+                          decorationColor: AppTheme.borderSlate,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.copy, size: 16, color: AppTheme.textMuted),
+            tooltip: 'Copy $copyLabel',
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+            onPressed: () => ArtisanLauncherService.copyToClipboard(
+              context,
+              copyValue ?? value,
+              copyLabel,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLocationSection(ArtisanListingResponse listing) {
+    final hasValidCoords = ArtisanLauncherService.hasValidCoordinates(
+      listing.latitude,
+      listing.longitude,
+    );
+    final formattedAddress = ArtisanLauncherService.formatWorkshopAddress(
+      address: listing.address,
+      city: listing.city,
+      district: listing.district,
+    );
+
+    void openDirections() {
+      ArtisanLauncherService.launchDirections(
+        context,
+        title: listing.title,
+        latitude: listing.latitude,
+        longitude: listing.longitude,
+        address: listing.address,
+        city: listing.city,
+        district: listing.district,
+      );
+    }
+
+    return Card(
+      key: const Key('artisan_location_section'),
+      elevation: 0,
+      color: AppTheme.backgroundWhite,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: const BorderSide(color: AppTheme.borderSlate),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(
+              children: [
+                Icon(Icons.location_on, size: 18, color: AppTheme.accentOrange),
+                SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Workshop Location',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                      color: AppTheme.primaryNavy,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            InkWell(
+              key: const Key('artisan_location_tap_area'),
+              borderRadius: BorderRadius.circular(8),
+              onTap: openDirections,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (listing.address != null && listing.address!.isNotEmpty)
+                      Text(
+                        listing.address!,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: AppTheme.textPrimary,
+                        ),
+                      ),
+                    Text(
+                      '${listing.city}, ${listing.district} District, Sri Lanka',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: AppTheme.textSecondary,
+                      ),
+                    ),
+                    if (hasValidCoords) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        'GPS: ${listing.latitude!.toStringAsFixed(4)}, ${listing.longitude!.toStringAsFixed(4)}',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AppTheme.textMuted,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            if (hasValidCoords) ...[
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: ElevatedButton.icon(
+                  key: const Key('artisan_directions_btn'),
+                  onPressed: openDirections,
+                  icon: const Icon(Icons.directions, size: 18),
+                  label: const Text('Get Directions'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.primaryNavy,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size(double.infinity, 48),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    textStyle: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                if (formattedAddress.isNotEmpty)
+                  OutlinedButton.icon(
+                    key: const Key('artisan_copy_address_btn'),
+                    onPressed: () => ArtisanLauncherService.copyToClipboard(
+                      context,
+                      formattedAddress,
+                      'Workshop address',
+                    ),
+                    icon: const Icon(Icons.copy, size: 14),
+                    label: const Text('Copy Address'),
+                    style: _compactContactActionStyle(),
+                  ),
+                if (hasValidCoords)
+                  OutlinedButton.icon(
+                    key: const Key('artisan_copy_coords_btn'),
+                    onPressed: () => ArtisanLauncherService.copyToClipboard(
+                      context,
+                      ArtisanLauncherService.formatCoordinates(
+                        listing.latitude!,
+                        listing.longitude!,
+                      ),
+                      'Coordinates',
+                    ),
+                    icon: const Icon(Icons.my_location, size: 14),
+                    label: const Text('Copy Coordinates'),
+                    style: _compactContactActionStyle(),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildOpeningHoursSection({
+    required List<GroupedOpeningHoursRow> groupedHours,
+    required ArtisanOpenStatus? openStatus,
+    required String? openingHoursText,
+  }) {
+    return Card(
+      key: const Key('artisan_opening_hours_section'),
+      elevation: 0,
+      color: AppTheme.backgroundWhite,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: const BorderSide(color: AppTheme.borderSlate),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(
+                  Icons.access_time,
+                  size: 18,
+                  color: AppTheme.accentOrange,
+                ),
+                const SizedBox(width: 6),
+                const Expanded(
+                  child: Text(
+                    'Opening Hours',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                      color: AppTheme.primaryNavy,
+                    ),
+                  ),
+                ),
+                if (openStatus != null)
+                  Container(
+                    key: const Key('artisan_open_status_badge'),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: openStatus.isOpen
+                          ? const Color(0xFFDCFCE7)
+                          : const Color(0xFFFEE2E2),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      openStatus.label,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: openStatus.isOpen
+                            ? const Color(0xFF15803D)
+                            : AppTheme.errorRed,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            if (openingHoursText != null)
+              Text(
+                openingHoursText,
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: AppTheme.textPrimary,
+                ),
+              ),
+            if (groupedHours.isNotEmpty) ...[
+              if (openingHoursText != null) const SizedBox(height: 6),
+              ...groupedHours.map(
+                (row) => Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        flex: 5,
+                        child: Text(
+                          row.dayLabel,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                            color: AppTheme.textPrimary,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        flex: 6,
+                        child: Text(
+                          row.hoursLabel,
+                          textAlign: TextAlign.end,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: row.isClosed
+                                ? AppTheme.errorRed
+                                : AppTheme.successGreen,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ] else if (openingHoursText == null)
+              const Text(
+                'Opening hours not provided',
+                style: TextStyle(fontSize: 13, color: AppTheme.textMuted),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -1103,7 +1703,11 @@ class _ArtisanBusinessDetailScreenState
                   ),
                   if (r.isVerifiedBooking) ...[
                     const SizedBox(width: 6),
-                    const Icon(Icons.verified, size: 14, color: AppTheme.successGreen),
+                    const Icon(
+                      Icons.verified,
+                      size: 14,
+                      color: AppTheme.successGreen,
+                    ),
                   ],
                 ],
               ),
@@ -1130,7 +1734,10 @@ class _ArtisanBusinessDetailScreenState
             const SizedBox(height: 4),
             Text(
               r.comment!,
-              style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+              style: const TextStyle(
+                fontSize: 12,
+                color: AppTheme.textSecondary,
+              ),
             ),
           ],
           if (isAuthor) ...[
@@ -1140,12 +1747,18 @@ class _ArtisanBusinessDetailScreenState
               children: [
                 TextButton.icon(
                   onPressed: () => _handleDeleteReview(r.id),
-                  icon: const Icon(Icons.delete_outline, size: 14, color: AppTheme.errorRed),
+                  icon: const Icon(
+                    Icons.delete_outline,
+                    size: 14,
+                    color: AppTheme.errorRed,
+                  ),
                   label: const Text(
                     'Delete',
                     style: TextStyle(fontSize: 11, color: AppTheme.errorRed),
                   ),
-                  style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                  ),
                 ),
               ],
             ),
@@ -1161,10 +1774,18 @@ class _ArtisanBusinessDetailScreenState
       builder: (ctx) => AlertDialog(
         backgroundColor: AppTheme.backgroundWhite,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Delete Review', style: TextStyle(fontWeight: FontWeight.bold)),
-        content: const Text('Are you sure you want to permanently delete this review?'),
+        title: const Text(
+          'Delete Review',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+        content: const Text(
+          'Are you sure you want to permanently delete this review?',
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx, true),
             style: ElevatedButton.styleFrom(backgroundColor: AppTheme.errorRed),
@@ -1190,7 +1811,9 @@ class _ArtisanBusinessDetailScreenState
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(e is ApiError ? e.message : 'Failed to delete review.'),
+              content: Text(
+                e is ApiError ? e.message : 'Failed to delete review.',
+              ),
               backgroundColor: AppTheme.errorRed,
             ),
           );
@@ -1198,7 +1821,6 @@ class _ArtisanBusinessDetailScreenState
       }
     }
   }
-
   Widget _buildVisitAndAppointmentSection(ArtisanListingResponse listing) {
     final hoursText = (listing.openingDays != null &&
             listing.openingDays!.isNotEmpty &&
@@ -1364,14 +1986,5 @@ class _ArtisanBusinessDetailScreenState
         SnackBar(content: Text(e.toString())),
       );
     }
-  }
-
-  Widget _buildCoverPlaceholder() {
-    return Container(
-      color: AppTheme.primaryNavy,
-      child: const Center(
-        child: Icon(Icons.storefront, size: 64, color: Colors.white54),
-      ),
-    );
   }
 }

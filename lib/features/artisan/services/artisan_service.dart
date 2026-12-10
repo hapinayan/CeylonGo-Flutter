@@ -87,6 +87,7 @@ class ArtisanService {
     String? search,
     String? district,
     String? category,
+    String sortBy = 'newest',
     bool? isFeatured,
     int page = 1,
     int pageSize = 12,
@@ -94,6 +95,7 @@ class ArtisanService {
     final queryParams = <String, String>{
       'page': page.toString(),
       'page_size': pageSize.toString(),
+      if (sortBy != 'newest') 'sort_by': sortBy,
     };
     if (search != null && search.trim().isNotEmpty) {
       queryParams['search'] = search.trim();
@@ -289,6 +291,26 @@ class ArtisanService {
     } on http.ClientException {
       throw ApiError.network();
     }
+  }
+
+  /// Fetch the published structured schedule used by the Artisan web profile.
+  Future<List<ArtisanBusinessHourModel>> getListingBusinessHours(int id) async {
+    final uri = Uri.parse(
+      '${ApiConstants.apiV1}/artisan-listings/$id/business-hours',
+    );
+    final response = await _client
+        .get(uri, headers: ApiConstants.defaultHeaders)
+        .timeout(const Duration(seconds: 20));
+    if (response.statusCode != 200) throw _parseError(response);
+
+    final payload = jsonDecode(utf8.decode(response.bodyBytes));
+    if (payload is! List) {
+      throw const FormatException('Invalid Artisan business hours response.');
+    }
+    return [
+      for (final entry in payload)
+        ArtisanBusinessHourModel.fromJson(ApiClient.requireObject(entry)),
+    ];
   }
 
   // ============================================================================
