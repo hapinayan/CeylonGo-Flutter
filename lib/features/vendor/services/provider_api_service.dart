@@ -1375,4 +1375,166 @@ class ProviderApiService {
         return 'Server error ($status). Please try again later.';
     }
   }
+
+  // ============================================================================
+  // Artisan Visit Settings, Appointment Slots & Paid Listing Subscription
+  // ============================================================================
+
+  Future<Map<String, dynamic>> getArtisanVisitSettings(
+    String accessToken,
+    int listingId,
+  ) async {
+    _ensureToken(accessToken);
+    final url = Uri.parse(
+      '${ApiConstants.apiV1}/provider/listings/$listingId/visit-settings',
+    );
+    final response = await _client
+        .get(url, headers: ApiConstants.authHeaders(accessToken))
+        .timeout(timeoutDuration);
+    final data = _decodeJson(response);
+    if (response.statusCode == 200) return data;
+    throw _parseApiError(response.statusCode, data);
+  }
+
+  Future<Map<String, dynamic>> updateArtisanVisitSettings(
+    String accessToken,
+    int listingId,
+    Map<String, dynamic> payload,
+  ) async {
+    _ensureToken(accessToken);
+    final url = Uri.parse(
+      '${ApiConstants.apiV1}/provider/listings/$listingId/visit-settings',
+    );
+    final response = await _client
+        .put(
+          url,
+          headers: ApiConstants.authHeaders(accessToken),
+          body: jsonEncode(payload),
+        )
+        .timeout(timeoutDuration);
+    final data = _decodeJson(response);
+    if (response.statusCode == 200) return data;
+    throw _parseApiError(response.statusCode, data);
+  }
+
+  Future<List<Map<String, dynamic>>> getArtisanSlots(
+    String accessToken,
+    int listingId,
+  ) async {
+    _ensureToken(accessToken);
+    final url = Uri.parse(
+      '${ApiConstants.apiV1}/provider/listings/$listingId/slots',
+    );
+    final response = await _client
+        .get(url, headers: ApiConstants.authHeaders(accessToken))
+        .timeout(timeoutDuration);
+    if (response.statusCode == 200) {
+      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+      if (decoded is List) {
+        return decoded.whereType<Map<String, dynamic>>().toList();
+      }
+      return [];
+    }
+    throw _parseApiError(response.statusCode, _decodeJson(response));
+  }
+
+  Future<Map<String, dynamic>> createArtisanSlot(
+    String accessToken,
+    int listingId,
+    Map<String, dynamic> payload,
+  ) async {
+    _ensureToken(accessToken);
+    final url = Uri.parse(
+      '${ApiConstants.apiV1}/provider/listings/$listingId/slots',
+    );
+    final response = await _client
+        .post(
+          url,
+          headers: ApiConstants.authHeaders(accessToken),
+          body: jsonEncode(payload),
+        )
+        .timeout(timeoutDuration);
+    final data = _decodeJson(response);
+    if (response.statusCode == 201 || response.statusCode == 200) return data;
+    throw _parseApiError(response.statusCode, data);
+  }
+
+  Future<Map<String, dynamic>> updateArtisanSlot(
+    String accessToken,
+    int listingId,
+    int slotId,
+    Map<String, dynamic> payload,
+  ) async {
+    _ensureToken(accessToken);
+    final url = Uri.parse(
+      '${ApiConstants.apiV1}/provider/listings/$listingId/slots/$slotId',
+    );
+    final response = await _client
+        .patch(
+          url,
+          headers: ApiConstants.authHeaders(accessToken),
+          body: jsonEncode(payload),
+        )
+        .timeout(timeoutDuration);
+    final data = _decodeJson(response);
+    if (response.statusCode == 200) return data;
+    throw _parseApiError(response.statusCode, data);
+  }
+
+  Future<void> deleteArtisanSlot(
+    String accessToken,
+    int listingId,
+    int slotId,
+  ) async {
+    _ensureToken(accessToken);
+    final url = Uri.parse(
+      '${ApiConstants.apiV1}/provider/listings/$listingId/slots/$slotId',
+    );
+    final response = await _client
+        .delete(url, headers: ApiConstants.authHeaders(accessToken))
+        .timeout(timeoutDuration);
+    if (response.statusCode == 204 || response.statusCode == 200) return;
+    throw _parseApiError(response.statusCode, _decodeJson(response));
+  }
+
+  Future<Map<String, dynamic>> getArtisanSubscription(
+    String accessToken,
+    int listingId,
+  ) async {
+    _ensureToken(accessToken);
+    final url = Uri.parse(
+      '${ApiConstants.apiV1}/provider/listings/$listingId/subscription',
+    );
+    final response = await _client
+        .get(url, headers: ApiConstants.authHeaders(accessToken))
+        .timeout(timeoutDuration);
+    final data = _decodeJson(response);
+    if (response.statusCode == 200) return data;
+    throw _parseApiError(response.statusCode, data);
+  }
+
+  Future<Map<String, dynamic>> payArtisanSubscription(
+    String accessToken,
+    int listingId, {
+    required bool confirmPayment,
+    required String requestKey,
+  }) async {
+    _ensureToken(accessToken);
+    final url = Uri.parse(
+      '${ApiConstants.apiV1}/provider/listings/$listingId/subscription/pay',
+    );
+    final response = await _client
+        .post(
+          url,
+          headers: ApiConstants.authHeaders(accessToken),
+          body: jsonEncode({
+            'confirm_payment': confirmPayment,
+            'request_key': requestKey,
+          }),
+        )
+        .timeout(timeoutDuration);
+    final data = _decodeJson(response);
+    if (response.statusCode == 200) return data;
+    throw _parseApiError(response.statusCode, data);
+  }
 }

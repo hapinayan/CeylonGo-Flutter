@@ -51,6 +51,12 @@ class _ArtisanBusinessDetailScreenState
   List<ArtisanPromotionModel> _promotions = [];
   ArtisanReviewSummaryModel? _reviewSummary;
   List<ArtisanReviewModel> _reviews = [];
+  List<ArtisanSlotModel> _availableSlots = [];
+  String? _selectedSlotDate;
+  int? _selectedSlotId;
+  int _visitorCount = 1;
+  bool _isBookingAppointment = false;
+  String? _appointmentConfirmationMsg;
   int? _currentUserId;
 
   bool _isLoading = true;
@@ -97,16 +103,6 @@ class _ArtisanBusinessDetailScreenState
                   listingId: 0,
                   isSaved: false,
                 )),
-        if (isDemo) ...[
-          _artisanService
-              .getActivePromotions(listingId: widget.listingId)
-              .catchError((_) => const ArtisanPromotionPaginationModel(
-                    items: [],
-                    total: 0,
-                    page: 1,
-                    pageSize: 10,
-                    totalPages: 0,
-                  )),
           _artisanService
               .getListingReviewSummary(widget.listingId)
               .catchError((_) => ArtisanReviewSummaryModel(
@@ -128,7 +124,10 @@ class _ArtisanBusinessDetailScreenState
                     averageRating: 0.0,
                     totalReviews: 0,
                   )),
-        ],
+        if (!isDemo)
+          _artisanService
+              .getAvailableSlots(widget.listingId)
+              .catchError((_) => <ArtisanSlotModel>[]),
       ]);
 
       if (mounted) {
@@ -144,10 +143,16 @@ class _ArtisanBusinessDetailScreenState
             _reviewSummary = futures[4] as ArtisanReviewSummaryModel;
             final reviewPagination = futures[5] as ArtisanReviewPaginationModel;
             _reviews = reviewPagination.items;
+            _availableSlots = [];
           } else {
             _promotions = [];
-            _reviewSummary = null;
-            _reviews = [];
+            _reviewSummary = futures.length > 3 ? futures[3] as ArtisanReviewSummaryModel : null;
+            _reviews = futures.length > 4 ? (futures[4] as ArtisanReviewPaginationModel).items : [];
+            _availableSlots = futures.length > 5 ? futures[5] as List<ArtisanSlotModel> : [];
+            if (_availableSlots.isNotEmpty) {
+              _selectedSlotDate = _availableSlots.first.slotDate;
+              _selectedSlotId = _availableSlots.first.id;
+            }
           }
           _isLoading = false;
         });
@@ -644,8 +649,30 @@ class _ArtisanBusinessDetailScreenState
                         const SizedBox(width: 8),
                         const FeaturedBadge(),
                       ],
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFE8F1FF),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          listing.visitMode == 'appointment'
+                              ? 'Appointment Based'
+                              : listing.visitMode == 'both'
+                                  ? 'Appointment & Walk-in'
+                                  : 'Walk-in Available',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: AppTheme.primaryNavy,
+                          ),
+                        ),
+                      ),
                     ],
                   ),
+                  const SizedBox(height: 12),
+                  _buildVisitAndAppointmentSection(listing),
                   const SizedBox(height: 12),
 
                   // Title & Provider Context
@@ -1169,6 +1196,173 @@ class _ArtisanBusinessDetailScreenState
           );
         }
       }
+    }
+  }
+
+  Widget _buildVisitAndAppointmentSection(ArtisanListingResponse listing) {
+    final hoursText = (listing.openingDays != null &&
+            listing.openingDays!.isNotEmpty &&
+            listing.openingTime != null &&
+            listing.closingTime != null)
+        ? '${listing.openingDays!.join(', ')} · ${listing.openingTime} - ${listing.closingTime}'
+        : (listing.openingHours != null && listing.openingHours!.trim().isNotEmpty)
+            ? listing.openingHours!.trim()
+            : 'Opening Hours Not Provided';
+
+    final supportsAppointments =
+        listing.visitMode == 'appointment' || listing.visitMode == 'both';
+    final dates = _availableSlots.map((s) => s.slotDate).toSet().toList()..sort();
+    final daySlots = _selectedSlotDate == null
+        ? <ArtisanSlotModel>[]
+        : _availableSlots.where((s) => s.slotDate == _selectedSlotDate && s.remainingVisitors > 0).toList();
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FBFF),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFBFDBFE)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Opening Hours: $hoursText',
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.primaryNavy),
+          ),
+          if (listing.visitorInstructions != null && listing.visitorInstructions!.trim().isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              listing.visitorInstructions!,
+              style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
+            ),
+          ],
+          if (listing.visitMode == 'walk_in') ...[
+            const SizedBox(height: 8),
+            const Text(
+              'Walk-ins Welcome · Visit directly during opening hours (No appointment needed).',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF0066FF)),
+            ),
+          ],
+          if (supportsAppointments) ...[
+            const SizedBox(height: 10),
+            const Text(
+              'Book a Free Visit (LKR 0)',
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppTheme.primaryNavy),
+            ),
+            if (_appointmentConfirmationMsg != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                _appointmentConfirmationMsg!,
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF065F46)),
+              ),
+            ],
+            if (dates.isEmpty)
+              const Padding(
+                padding: EdgeInsets.only(top: 6),
+                child: Text(
+                  'No upcoming appointment slots available right now.',
+                  style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
+                ),
+              )
+            else ...[
+              const SizedBox(height: 8),
+              DropdownButtonFormField<String>(
+                initialValue: _selectedSlotDate,
+                decoration: const InputDecoration(
+                  labelText: 'Select Date',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+                items: dates
+                    .map((d) => DropdownMenuItem(value: d, child: Text(d)))
+                    .toList(),
+                onChanged: (val) {
+                  setState(() {
+                    _selectedSlotDate = val;
+                    final first = _availableSlots.where((s) => s.slotDate == val).toList();
+                    _selectedSlotId = first.isNotEmpty ? first.first.id : null;
+                  });
+                },
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: daySlots.map((s) {
+                  final selected = s.id == _selectedSlotId;
+                  return ChoiceChip(
+                    label: Text('${s.startTime}-${s.endTime} (${s.remainingVisitors} left)'),
+                    selected: selected,
+                    onSelected: (_) => setState(() => _selectedSlotId = s.id),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  const Text('Visitors:', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                  const SizedBox(width: 8),
+                  IconButton(
+                    icon: const Icon(Icons.remove_circle_outline),
+                    onPressed: _visitorCount > 1 ? () => setState(() => _visitorCount--) : null,
+                  ),
+                  Text('$_visitorCount', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+                  IconButton(
+                    icon: const Icon(Icons.add_circle_outline),
+                    onPressed: () => setState(() => _visitorCount++),
+                  ),
+                  const Spacer(),
+                  ElevatedButton(
+                    onPressed: (_isBookingAppointment || _selectedSlotId == null)
+                        ? null
+                        : () => _bookFreeAppointment(listing.id),
+                    child: Text(_isBookingAppointment ? 'Booking...' : 'Book a Visit'),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+
+  Future<void> _bookFreeAppointment(int listingId) async {
+    final token = await _storageService.getToken();
+    if (token == null || token.isEmpty) {
+      if (!mounted) return;
+      final ok = await TravelerAuthGate.requireLogin(
+        context,
+        actionDescription: 'book a free artisan appointment',
+        storageService: _storageService,
+      );
+      if (!ok) return;
+    }
+    if (_selectedSlotId == null) return;
+    setState(() => _isBookingAppointment = true);
+    try {
+      final res = await _artisanService.bookAppointment(
+        listingId: listingId,
+        slotId: _selectedSlotId!,
+        visitorCount: _visitorCount,
+      );
+      if (!mounted) return;
+      setState(() {
+        _isBookingAppointment = false;
+        _appointmentConfirmationMsg =
+            'Confirmed! Ref: ${res['booking_reference'] ?? res['id']} · Status: ${res['status']}';
+      });
+      final refreshed = await _artisanService.getAvailableSlots(listingId);
+      if (mounted) {
+        setState(() => _availableSlots = refreshed);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isBookingAppointment = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString())),
+      );
     }
   }
 
