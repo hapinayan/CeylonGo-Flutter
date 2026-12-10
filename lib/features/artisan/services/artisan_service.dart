@@ -592,7 +592,7 @@ class ArtisanService {
     }
 
     final uri = Uri.parse(
-      '${ApiConstants.apiV1}/artisan-listings/$listingId/reviews',
+      '${ApiConstants.apiV1}/listings/$listingId/reviews',
     ).replace(queryParameters: queryParams);
 
     try {
@@ -617,7 +617,7 @@ class ArtisanService {
   /// GET /api/v1/artisan-listings/{listing_id}/reviews/summary
   Future<ArtisanReviewSummaryModel> getListingReviewSummary(int listingId) async {
     final uri = Uri.parse(
-      '${ApiConstants.apiV1}/artisan-listings/$listingId/reviews/summary',
+      '${ApiConstants.apiV1}/listings/$listingId/rating-summary',
     );
 
     try {
@@ -923,6 +923,68 @@ class ArtisanService {
       throw ApiError.timeout();
     } on FormatException {
       throw ApiError.generic(500, 'Invalid response from Artisan service.');
+    } on http.ClientException {
+      throw ApiError.network();
+    }
+  }
+
+  /// Fetch available future appointment slots for an Artisan listing.
+  Future<List<ArtisanSlotModel>> getAvailableSlots(int listingId, {String? date}) async {
+    final queryParams = <String, String>{};
+    if (date != null && date.trim().isNotEmpty) {
+      queryParams['date'] = date.trim();
+    }
+    final uri = Uri.parse('${ApiConstants.apiV1}/artisan-listings/$listingId/slots')
+        .replace(queryParameters: queryParams.isEmpty ? null : queryParams);
+    try {
+      final response = await _client.get(uri, headers: ApiConstants.defaultHeaders).timeout(const Duration(seconds: 20));
+      if (response.statusCode == 200) {
+        final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+        if (decoded is List) {
+          return decoded
+              .whereType<Map<String, dynamic>>()
+              .map(ArtisanSlotModel.fromJson)
+              .toList();
+        }
+        return [];
+      }
+      throw _parseError(response);
+    } on SocketException {
+      throw ApiError.network();
+    } on TimeoutException {
+      throw ApiError.timeout();
+    } on http.ClientException {
+      throw ApiError.network();
+    }
+  }
+
+  /// Book a free LKR 0 Artisan appointment slot.
+  Future<Map<String, dynamic>> bookAppointment({
+    required int listingId,
+    required int slotId,
+    required int visitorCount,
+  }) async {
+    final headers = await _getAuthHeaders();
+    final uri = Uri.parse('${ApiConstants.apiV1}/artisan-listings/$listingId/appointments');
+    try {
+      final response = await _client
+          .post(
+            uri,
+            headers: headers,
+            body: jsonEncode({
+              'slot_id': slotId,
+              'visitor_count': visitorCount,
+            }),
+          )
+          .timeout(const Duration(seconds: 20));
+      if (response.statusCode == 201 || response.statusCode == 200) {
+        return ApiClient.requireObject(jsonDecode(utf8.decode(response.bodyBytes)));
+      }
+      throw _parseError(response);
+    } on SocketException {
+      throw ApiError.network();
+    } on TimeoutException {
+      throw ApiError.timeout();
     } on http.ClientException {
       throw ApiError.network();
     }

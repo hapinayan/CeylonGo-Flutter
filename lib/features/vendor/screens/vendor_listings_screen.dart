@@ -11,6 +11,7 @@ import '../services/vendor_photo_picker.dart';
 import '../widgets/vendor_bottom_nav_bar.dart';
 import '../widgets/vendor_listing_image.dart';
 import '../widgets/vendor_listing_photo_section.dart';
+import 'vendor_artisan_operations_screen.dart';
 import 'vendor_real_listing_form_screen.dart';
 
 /// Vendor Listing Management Screen.
@@ -670,6 +671,24 @@ class _VendorListingsScreenState extends State<VendorListingsScreen> {
                                                 color: Color(0xFF475569),
                                               ),
                                             ),
+                                            if (item.category == 'artisan' && _accessToken != null) ...[
+                                              const SizedBox(height: 6),
+                                              TextButton.icon(
+                                                onPressed: () {
+                                                  Navigator.of(context).push(
+                                                    MaterialPageRoute(
+                                                      builder: (_) => VendorArtisanOperationsScreen(
+                                                        listingId: item.id,
+                                                        listingTitle: item.title,
+                                                        accessToken: _accessToken!,
+                                                      ),
+                                                    ),
+                                                  );
+                                                },
+                                                icon: const Icon(Icons.event_available, size: 18),
+                                                label: const Text('Visit & Subscription'),
+                                              ),
+                                            ],
                                           ],
                                         ),
                                       ),
