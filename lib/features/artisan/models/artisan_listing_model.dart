@@ -161,6 +161,11 @@ class ArtisanListingSummary {
   final String approvalStatus;
   final double? averageRating;
   final int totalReviews;
+  final String visitMode;
+  final List<String>? openingDays;
+  final String? openingTime;
+  final String? closingTime;
+  final String? visitorInstructions;
   final double? distanceKm;
 
   const ArtisanListingSummary({
@@ -179,6 +184,11 @@ class ArtisanListingSummary {
     this.approvalStatus = 'approved',
     this.averageRating,
     this.totalReviews = 0,
+    this.visitMode = 'walk_in',
+    this.openingDays,
+    this.openingTime,
+    this.closingTime,
+    this.visitorInstructions,
     this.distanceKm,
   });
 
@@ -215,6 +225,13 @@ class ArtisanListingSummary {
       totalReviews: json['total_reviews'] is int
           ? json['total_reviews'] as int
           : int.tryParse('${json['total_reviews']}') ?? 0,
+      visitMode: (json['visit_mode'] ?? 'walk_in').toString(),
+      openingDays: (json['opening_days'] is List)
+          ? (json['opening_days'] as List).map((e) => e.toString()).toList()
+          : null,
+      openingTime: json['opening_time'] as String?,
+      closingTime: json['closing_time'] as String?,
+      visitorInstructions: json['visitor_instructions'] as String?,
       distanceKm: json['distance_km'] != null
           ? double.tryParse('${json['distance_km']}')
           : null,
@@ -277,6 +294,11 @@ class ArtisanListingResponse extends ArtisanListingSummary {
     super.approvalStatus = 'approved',
     super.averageRating,
     super.totalReviews = 0,
+    super.visitMode = 'walk_in',
+    super.openingDays,
+    super.openingTime,
+    super.closingTime,
+    super.visitorInstructions,
     super.distanceKm,
     this.description,
     this.address,
@@ -351,6 +373,13 @@ class ArtisanListingResponse extends ArtisanListingSummary {
       totalReviews: json['total_reviews'] is int
           ? json['total_reviews'] as int
           : int.tryParse('${json['total_reviews']}') ?? 0,
+      visitMode: (json['visit_mode'] ?? 'walk_in').toString(),
+      openingDays: (json['opening_days'] is List)
+          ? (json['opening_days'] as List).map((e) => e.toString()).toList()
+          : null,
+      openingTime: json['opening_time'] as String?,
+      closingTime: json['closing_time'] as String?,
+      visitorInstructions: json['visitor_instructions'] as String?,
       description: json['description'] as String?,
       address: json['address'] as String?,
       phone: json['phone'] as String?,
@@ -483,6 +512,54 @@ class ArtisanNearbyListingPagination {
       radiusKm: json['radius_km'] != null
           ? double.tryParse('${json['radius_km']}') ?? 50.0
           : 50.0,
+    );
+  }
+}
+class ArtisanSlotModel {
+  final int id;
+  final int listingId;
+  final String slotDate;
+  final String startTime;
+  final String endTime;
+  final int maxVisitors;
+  final int bookedVisitors;
+  final int remainingVisitors;
+  final bool isOpen;
+  final bool hasBookings;
+
+  const ArtisanSlotModel({
+    required this.id,
+    required this.listingId,
+    required this.slotDate,
+    required this.startTime,
+    required this.endTime,
+    required this.maxVisitors,
+    required this.bookedVisitors,
+    required this.remainingVisitors,
+    required this.isOpen,
+    this.hasBookings = false,
+  });
+
+  factory ArtisanSlotModel.fromJson(Map<String, dynamic> json) {
+    return ArtisanSlotModel(
+      id: json['id'] is int ? json['id'] as int : int.tryParse('${json['id']}') ?? 0,
+      listingId: json['listing_id'] is int
+          ? json['listing_id'] as int
+          : int.tryParse('${json['listing_id']}') ?? 0,
+      slotDate: (json['slot_date'] ?? '').toString(),
+      startTime: (json['start_time'] ?? '').toString(),
+      endTime: (json['end_time'] ?? '').toString(),
+      maxVisitors: json['max_visitors'] is int
+          ? json['max_visitors'] as int
+          : int.tryParse('${json['max_visitors']}') ?? 1,
+      bookedVisitors: json['booked_visitors'] is int
+          ? json['booked_visitors'] as int
+          : int.tryParse('${json['booked_visitors']}') ?? 0,
+      remainingVisitors: json['remaining_visitors'] is int
+          ? json['remaining_visitors'] as int
+          : int.tryParse('${json['remaining_visitors']}') ?? 0,
+      isOpen: json['is_open'] == true,
+      hasBookings: json['has_bookings'] == true,
     );
   }
 }
